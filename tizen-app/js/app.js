@@ -2963,9 +2963,15 @@
         if (had && !had.closest('#track-menu') && !had.closest('#file-info') && !had.closest('#picker'))
             trackMenuReturnTo = had;
     }
+    /* Where the cursor and the list were when the CC menu last closed, and
+     * for which file.  Opening it again on the same file goes back there;
+     * it used to start from the playing track every time, and the list was
+     * seen scrolling up to it (issue #196). */
+    var trackMenuLeftAt = null;
     function openTrackMenu() {
         var keepFocus = focusedTrackRow();
-        if (document.getElementById('track-menu').classList.contains('hidden')) rememberMenuOpener();
+        var fresh = document.getElementById('track-menu').classList.contains('hidden');
+        if (fresh) rememberMenuOpener();
         var t = Player.getTracks();
         var aUL = document.getElementById('audio-tracks');
         var sUL = document.getElementById('subtitle-tracks');
@@ -3020,10 +3026,18 @@
 
         document.getElementById('track-menu').classList.remove('hidden');
         UI.refreshFocusables();
-        // Where the user already was, if this is a re-render.  Otherwise the
-        // currently-active track, else the first real (non-muted) track item,
-        // else the Close button.
+        // Where the user already was, if this is a re-render.  Otherwise
+        // where they left the menu on this file, else the currently-active
+        // track, else the first real (non-muted) track item, else the Close
+        // button.
         if (restoreTrackRowFocus(keepFocus)) return;
+        if (fresh) {
+            var body = document.getElementById('track-menu-body');
+            var left = trackMenuLeftAt && trackMenuLeftAt.uri === state.playingUri ? trackMenuLeftAt : null;
+            // Set before the cursor lands, so the list is not seen moving.
+            body.scrollTop = left ? left.scroll : 0;
+            if (left && restoreTrackRowFocus(left.row)) return;
+        }
         var first = document.querySelector('#track-menu .active') ||
                     document.querySelector('#track-menu .track-section li:not(.muted)') ||
                     document.querySelector('#track-menu button');
@@ -3038,6 +3052,11 @@
     function closeTrackMenu() {
         var wasOpen = !document.getElementById('track-menu').classList.contains('hidden') ||
                       !document.getElementById('file-info').classList.contains('hidden');
+        if (!document.getElementById('track-menu').classList.contains('hidden')) {
+            trackMenuLeftAt = { uri:    state.playingUri,
+                                row:    focusedTrackRow(),
+                                scroll: document.getElementById('track-menu-body').scrollTop };
+        }
         document.getElementById('track-menu').classList.add('hidden');
         document.getElementById('file-info').classList.add('hidden');
         UI.refreshFocusables();
