@@ -2372,6 +2372,12 @@ var Player = (function () {
         return out;
     }
 
+    /* Is `wanted` a different audio track from the one playing?  An unknown
+     * current track (-1) counts as different: better a switch too many than
+     * a pick that does nothing. */
+    function audioSwitchNeeded(currentIdx, wanted) {
+        return currentIdx < 0 || currentIdx !== wanted;
+    }
     function setAudioTrack(index) {
         if (backend === BACKEND_AVPLAY) {
             /* Tizen 5.0 firmware bugs piled on each other:
@@ -2382,8 +2388,13 @@ var Player = (function () {
              *      draining whatever it had already buffered with the old
              *      track — so the user hears no change unless we force a
              *      buffer flush.  A seek to where playback already is does
-             *      it; this used to go 750 ms back, which with the TV's own
-             *      rounding showed as a jump of a second or two (issue #196).
+             *      it, but a seek lands on the keyframe before its target,
+             *      so the picture steps back a second or two however exact
+             *      the target is (issue #196).  That step is the price of
+             *      the switch being heard on older TVs, so it stays.
+             *
+             * Picking the track that is already playing does nothing at
+             * all: there is nothing to switch, so nothing to restart.
              *
              * Sequence:
              *   - record saved state + time + current AUDIO index
@@ -2414,6 +2425,10 @@ var Player = (function () {
             if (typeof Debug !== 'undefined')
                 Debug.player('setSelectTrack AUDIO ' + index + ' (state=' + savedState +
                              ' t=' + savedMs + 'ms before=' + beforeIdx + ')');
+            if (!audioSwitchNeeded(beforeIdx, index)) {
+                if (typeof Debug !== 'undefined') Debug.player('  already on that track, nothing to do');
+                return;
+            }
 
             var resumedFromPause = false;
             if (savedState === 'PAUSED') {
@@ -2830,7 +2845,9 @@ var Player = (function () {
         module.exports = { parseAssCues: parseAssCues, parseTxtCues: parseTxtCues,
                            // The native-cue timer and what holds it (issue #174).
                            showSubtitleText: showSubtitleText, renderCues: renderCues,
-                           pause: pause, play: play, seekTo: seekTo };
+                           pause: pause, play: play, seekTo: seekTo,
+                           // Audio switch rule (issue #196).
+                           audioSwitchNeeded: audioSwitchNeeded };
     }
 
     return {
