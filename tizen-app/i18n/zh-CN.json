@@ -50,6 +50,7 @@
   "info.container": "封装格式",
   "info.sdr": "SDR — 无 HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision（配置 {0}）— 此电视不支持 Dolby Vision，将播放 HDR10 层",
   "info.dv5": "Dolby Vision 配置 5 — 没有 HDR10 层，此电视上的颜色会不正确",

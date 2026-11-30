@@ -50,6 +50,7 @@
   "info.container": "Säiliö",
   "info.sdr": "SDR — ei HDR:ää",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (profiili {0}) — tässä televisiossa ei ole Dolby Visionia, joten se toistaa HDR10-kerroksen",
   "info.dv5": "Dolby Vision profiili 5 — ei HDR10-kerrosta, joten värit näkyvät väärin tässä televisiossa",

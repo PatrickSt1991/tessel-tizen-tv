@@ -50,6 +50,7 @@
   "info.container": "컨테이너",
   "info.sdr": "SDR — HDR 없음",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (프로필 {0}) — 이 TV는 Dolby Vision을 지원하지 않아 HDR10 레이어를 재생합니다",
   "info.dv5": "Dolby Vision 프로필 5 — HDR10 레이어가 없어 이 TV에서는 색상이 잘못 표시됩니다",

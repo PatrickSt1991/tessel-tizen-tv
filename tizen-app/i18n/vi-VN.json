@@ -50,6 +50,7 @@
   "info.container": "Định dạng chứa",
   "info.sdr": "SDR — không có HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (hồ sơ {0}) — TV này không có Dolby Vision và phát lớp HDR10",
   "info.dv5": "Dolby Vision hồ sơ 5 — không có lớp HDR10, nên màu sắc sẽ sai trên TV này",

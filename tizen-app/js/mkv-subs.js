@@ -150,8 +150,10 @@ var MkvSubs = (function () {
         var t = {
             number: 0, type: 0, codec: '', lang: '', langIetf: '', name: '',
             isDefault: false, forced: false, hearingImpaired: false, priv: '',
-            width: 0, height: 0, transfer: 0, dolbyVision: false, dvProfile: 0
+            width: 0, height: 0, transfer: 0, dolbyVision: false, dvProfile: 0,
+            nalLengthSize: 4
         };
+        var privByte21 = -1;
         walk(view, off, end, function (id, o, e) {
             switch (id) {
                 case ID_VIDEO:
@@ -190,9 +192,15 @@ var MkvSubs = (function () {
                 case ID_FLAGHEARIMP: t.hearingImpaired = !!readUint(view, o, e - o); break;
                 /* For S_TEXT/ASS this is the whole script header, styles
                  * included — the only place an MKV keeps [V4+ Styles]. */
-                case ID_CODECPRIVATE: t.priv = readUtf8(view, o, e - o); break;
+                case ID_CODECPRIVATE:
+                    t.priv = readUtf8(view, o, e - o);
+                    if (e - o > 21) privByte21 = view.getUint8(o + 21);
+                    break;
             }
         });
+        // An HEVC track's private data is its hvcC: the low two bits of
+        // byte 21 are the size of each NAL unit's length, less one.
+        if (privByte21 >= 0 && /^V_MPEGH\/ISO\/HEVC/.test(t.codec)) t.nalLengthSize = (privByte21 & 3) + 1;
         t.lang = bestLangTag(t);
         return t;
     }
@@ -215,8 +223,8 @@ var MkvSubs = (function () {
     /* The dynamic range the header declares for the (first) video track:
      * { kind: 'DV' | 'HDR10' | 'HLG' | 'SDR', profile } — null without a
      * video track.  HDR10+ can't be told from HDR10 here (it lives in the
-     * frames), and a file with no Colour element at all is taken as SDR,
-     * which is what every muxer leaves out for SDR and writes for HDR. */
+     * frames), and a file with no Colour element at all reads as SDR;
+     * readFirstVideoFrame() and HdrSei settle both (issue #200). */
     function describeHdr(tracks) {
         var v = null;
         for (var i = 0; i < (tracks || []).length; i++)
@@ -641,7 +649,8 @@ var MkvSubs = (function () {
             tracksSize:       0,
             cuesPos:          -1,        // Cues body, absolute; -1 when unknown
             cuesSize:         0,
-            cuesElementPos:   -1         // Cues element start, from the SeekHead
+            cuesElementPos:   -1,        // Cues element start, from the SeekHead
+            firstClusterPos:  -1         // first Cluster element, absolute
         };
 
         var pos        = 0;
@@ -755,7 +764,7 @@ var MkvSubs = (function () {
                     /* Tracks precedes the media in anything we can play, so
                      * once the clusters start there is nothing left to
                      * find. */
-                    if (el.id === ID_CLUSTER) { finish(); return; }
+                    if (el.id === ID_CLUSTER) { layout.firstClusterPos = base + at; finish(); return; }
 
                     at = endAbs - base;
                     if (endAbs >= segmentEnd) { finish(); return; }
@@ -782,6 +791,65 @@ var MkvSubs = (function () {
                 if (id === ID_TRACKENTRY) out.push(parseTrackEntry(view, o, e));
             });
             done(null, out);
+        });
+    }
+
+    /* ── The first video frame ─────────────────────────────────────────
+     *
+     * Read the start of the first block of the file's HEVC video track
+     * and call cb(err, bytes, nalLengthSize) with it, for HdrSei.scan():
+     * the SEI messages in front of the first slice say whether the film
+     * is HDR10+, which no header does (issue #200).  bytes is null when
+     * there is no HEVC track or its first block lies outside the window.
+     * layout is what listTracks() returned. */
+    var FRAME_WINDOW_BYTES = 128 * 1024;
+
+    function firstBlockOf(view, trackNumber) {
+        var len = view.byteLength, found = null;
+        function payload(off, end) {
+            var tv;
+            try { tv = readVint(view, off, false); } catch (e) { return null; }
+            var p = off + tv.length + 3;                  // i16 timestamp, u8 flags
+            if (tv.value !== trackNumber || p >= end) return null;
+            return new Uint8Array(view.buffer, view.byteOffset + p, end - p);
+        }
+        // Like walk(), but an element the window cuts short is still
+        // looked at: the first keyframe is usually longer than the window.
+        function scan(at, stop, inGroup) {
+            while (!found && at + 2 <= stop) {
+                var el;
+                try { el = readElement(view, at); } catch (e) { return; }
+                var end = Math.min(el.bodyEnd, stop);
+                if (el.bodyOff >= end) return;
+                if (el.id === (inGroup ? ID_BLOCK : ID_SIMPLEBLOCK)) found = payload(el.bodyOff, end);
+                else if (!inGroup && el.id === ID_BLOCKGROUP) scan(el.bodyOff, end, true);
+                if (!(el.bodyEnd > at) || el.bodyEnd > stop) return;
+                at = el.bodyEnd;
+            }
+        }
+        var cluster;
+        try { cluster = readElement(view, 0); } catch (e) { return null; }
+        if (cluster.id !== ID_CLUSTER) return null;
+        scan(cluster.bodyOff, len, false);
+        return found;
+    }
+
+    function readFirstVideoFrame(source, layout, cb) {
+        var track = null, tracks = (layout && layout.tracks) || [];
+        for (var i = 0; i < tracks.length && !track; i++)
+            if (isVideoTrack(tracks[i])) track = tracks[i];
+        if (!track || !/^V_MPEGH\/ISO\/HEVC/.test(track.codec) || !(layout.firstClusterPos >= 0)) {
+            cb(null, null, 0);
+            return;
+        }
+        openRangeReader(source, function (oerr, reader) {
+            if (oerr) { cb(oerr, null, 0); return; }
+            var len = Math.min(FRAME_WINDOW_BYTES, layout.size - layout.firstClusterPos);
+            reader.readRange(layout.firstClusterPos, len, function (err, buf) {
+                if (reader !== source && reader.close) { try { reader.close(); } catch (e) {} }
+                if (err) { cb(err, null, 0); return; }
+                cb(null, firstBlockOf(new DataView(buf), track.number), track.nalLengthSize);
+            });
         });
     }
 
@@ -1188,6 +1256,7 @@ var MkvSubs = (function () {
         extract:             extract,
         extractTrack:        extractTrack,
         listTracks:          listTracks,
+        readFirstVideoFrame: readFirstVideoFrame,
         isSubtitleTrack:     isSubtitleTrack,
         isVideoTrack:        isVideoTrack,
         isAudioTrack:        isAudioTrack,

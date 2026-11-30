@@ -50,6 +50,7 @@
   "info.container": "Kapsayıcı",
   "info.sdr": "SDR — HDR yok",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (profil {0}) — bu TV’de Dolby Vision yok, HDR10 katmanı oynatılır",
   "info.dv5": "Dolby Vision profil 5 — HDR10 katmanı yok, bu TV’de renkler yanlış görünecek",

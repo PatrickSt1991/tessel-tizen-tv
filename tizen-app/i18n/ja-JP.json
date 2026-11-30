@@ -50,6 +50,7 @@
   "info.container": "コンテナ",
   "info.sdr": "SDR — HDRなし",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision（プロファイル {0}）— このテレビはDolby Visionに非対応のため、HDR10レイヤーを再生します",
   "info.dv5": "Dolby Vision プロファイル5 — HDR10レイヤーがないため、このテレビでは色が正しく表示されません",

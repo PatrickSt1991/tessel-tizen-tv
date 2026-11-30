@@ -50,6 +50,7 @@
   "info.container": "Konténer",
   "info.sdr": "SDR — nincs HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision ({0}. profil) — ennek a tévének nincs Dolby Visionje, a HDR10 réteget játssza le",
   "info.dv5": "Dolby Vision 5. profil — nincs HDR10 réteg, ezért a színek hibásak lesznek ezen a tévén",

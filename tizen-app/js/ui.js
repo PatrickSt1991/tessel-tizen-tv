@@ -129,8 +129,28 @@ var UI = (function () {
             return;
         }
         // Generic "scroll into view" so settings rows / picker items / etc.
-        // always stay visible when navigated to.
-        try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+        // always stay visible when navigated to.  The first row of a
+        // section brings its heading along: going back up to the first
+        // audio track left "Audio" scrolled out of the CC menu (issue #200).
+        var show = el, head = headingOf(el);
+        if (head) {
+            var box = scrollerOf(head);
+            if (box && head.getBoundingClientRect().top < box.getBoundingClientRect().top) show = head;
+        }
+        try { show.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+    }
+
+    /* The heading right above the list el is the first row of, or null. */
+    function headingOf(el) {
+        var list = el.parentNode;
+        var head = !el.previousElementSibling && list && list.previousElementSibling;
+        return head && /^H[1-6]$/.test(head.tagName) ? head : null;
+    }
+    /* The nearest ancestor that scrolls, or null. */
+    function scrollerOf(el) {
+        for (var p = el.parentNode; p && p.nodeType === 1; p = p.parentNode)
+            if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+        return null;
     }
 
     /* Put the cursor on row of a list just drawn (default: the first row). */
@@ -156,8 +176,9 @@ var UI = (function () {
      * Play (issue #115).  Among those, one that shares a row (Left/Right) or
      * column (Up/Down) with the focused element beats one that doesn't.
      *
-     * At an edge, a plain list or row wraps round (last entry → first); a
-     * grid, like the URL screen's buttons and chips, stops there.
+     * At an edge, a plain list or row wraps round (last entry → first), and
+     * so does a menu (the pickers, the CC menu); a grid, like the URL
+     * screen's buttons and chips, stops there.
      * When `noWrap` is set, returns false without touching focus instead —
      * useful for callers that want to scroll a container instead. */
     var EDGE_SLACK = 8;   // px two neighbours' borders/shadows may overlap by
@@ -192,12 +213,26 @@ var UI = (function () {
                 : Math.abs((r.top + r.bottom) / 2 - (cr.top + cr.bottom) / 2);
         }
 
+        // In a menu, a row scrolled out of its list still has a place on
+        // the page, and it can be right under the Cancel button below that
+        // list: Down on Cancel landed halfway down the languages instead
+        // of wrapping to the first (issue #200).  Only rows of the list
+        // the focus is in count while out of sight.
+        var menu = vertical && current.closest ? current.closest('.picker, .track-menu') : null;
+        function scrolledOut(el, r) {
+            var box = scrollerOf(el);
+            if (!box || !menu.contains(box) || box.contains(current)) return false;
+            var b = box.getBoundingClientRect();
+            return r.bottom <= b.top + 1 || r.top >= b.bottom - 1;
+        }
+
         var best = null, bestScore = Infinity;
         for (var i = 0; i < focusable.length; i++) {
             var el = focusable[i]; if (el === current) continue;
             var r = el.getBoundingClientRect();
             var gap = gapTowards(dir, r);
             if (gap < -EDGE_SLACK) continue;
+            if (menu && scrolledOut(el, r)) continue;
             var off = offAxis(r);
             var score = (off > 0 ? 1e6 : 0) + Math.max(0, gap) + off * 2 + centreOffset(r) * 0.5;
             if (score < bestScore) { bestScore = score; best = el; }
@@ -205,6 +240,16 @@ var UI = (function () {
 
         if (best) { focusOn(best); return true; }
         if (noWrap) return false;
+
+        // A menu is one column whatever the widths: Up on its first row
+        // goes to the last thing in it and Down on the last to the first.
+        // The rule below let Down wrap but not Up, as the Cancel button
+        // under a list is narrower than the rows (issue #200).
+        if (menu) {
+            var end = focusable[dir === 'up' ? focusable.length - 1 : 0];
+            if (end && end !== current) focusOn(end);
+            return false;
+        }
 
         // Wrap to the far end, but only in a plain list or row: every element
         // has to straddle the focused one's centre line.  (Overlapping isn't

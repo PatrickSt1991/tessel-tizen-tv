@@ -209,6 +209,10 @@
     <!-- Top bar: title -->
     <div class="osd osd-top hidden" id="osd-top">
         <span id="osd-title" data-i18n="common.loading">Loading…</span>
+        <!-- HDR10, HDR10+ or HLG, once the file says so (issue #200). -->
+        <span class="osd-hdr hidden" id="osd-hdr"></span>
+        <!-- Which file of the folder or playlist this is, "2 / 10" (issue #200). -->
+        <div class="osd-count hidden" id="osd-count"></div>
     </div>
 
     <!-- Center spinner while opening -->
@@ -541,6 +545,7 @@
 <script src="js/sub-match.js"></script>
 <script src="js/browser.js"></script>
 <script src="js/ass-style.js"></script>
+<script src="js/hdr-sei.js"></script>
 <script src="js/mp4-subs.js"></script>
 <script src="js/mkv-subs.js"></script>
 <script src="js/player.js"></script>
