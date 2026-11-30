@@ -50,6 +50,7 @@
   "info.container": "מיכל",
   "info.sdr": "SDR — ללא HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (פרופיל {0}) — לטלוויזיה הזו אין Dolby Vision והיא מנגנת את שכבת ה-HDR10",
   "info.dv5": "Dolby Vision פרופיל 5 — אין שכבת HDR10, לכן הצבעים יהיו שגויים בטלוויזיה הזו",

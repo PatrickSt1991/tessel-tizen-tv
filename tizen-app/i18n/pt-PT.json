@@ -50,6 +50,7 @@
   "info.container": "Contentor",
   "info.sdr": "SDR — sem HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (perfil {0}) — esta TV não tem Dolby Vision e reproduz a camada HDR10",
   "info.dv5": "Dolby Vision perfil 5 — sem camada HDR10, as cores ficarão erradas nesta TV",

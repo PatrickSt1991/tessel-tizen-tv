@@ -314,6 +314,7 @@
         Player.setListener('onsubnotice', function (msg) {
             if (msg) UI.toast(msg);
         });
+        Player.setListener('oninfoupdated', function () { updateOsdHdr(false); });
         Player.setListener('onsubsupdated', function () {
             // Tracks the container declared but AVPlay never listed land
             // here — give an unmatched language preference another go.
@@ -1604,6 +1605,8 @@
         }
 
         document.getElementById('osd-title').textContent = title || uri;
+        updateOsdCount();
+        updateOsdHdr(true);
         var isAudio = FileTypes.kind(title || '') === 'audio' ||
                       FileTypes.kind(String(uri).split('?')[0]) === 'audio';
         document.getElementById('audio-card').classList.toggle('hidden', !isAudio);
@@ -1913,6 +1916,25 @@
         playUri(item.uri, item.title, { subtitles: item.subtitles || [], file: item.file || null, tagSrc: item.tagSrc || null,
                                         background: state.background });
         return true;
+    }
+    /* Under the title: which file of the folder or playlist is playing,
+     * "2 / 10" (issue #200).  Nothing for a single file. */
+    function updateOsdCount() {
+        var el = document.getElementById('osd-count');
+        var n = state.playlist.length, i = state.playlistIndex;
+        var show = n > 1 && i >= 0 && i < n;
+        el.textContent = show ? (i + 1) + ' / ' + n : '';
+        el.classList.toggle('hidden', !show);
+    }
+    /* Next to the title: HDR10, HDR10+ or HLG, once the player has read it
+     * out of the file (issue #200).  clear empties it for a file just opened. */
+    function updateOsdHdr(clear) {
+        var el = document.getElementById('osd-hdr'), text = '';
+        if (!clear && typeof HdrSei !== 'undefined') {
+            try { text = HdrSei.badge(Player.describe().hdr); } catch (e) {}
+        }
+        el.textContent = text;
+        el.classList.toggle('hidden', !text);
     }
     /* Dim the prev/next OSD buttons when there's nothing on that side.
      * Prev stays lit once the file is far enough in to restart. */
@@ -2881,6 +2903,7 @@
             state.playlist = shufflePlaylist(state.playlist, state.playlistIndex);
             state.playlistIndex = 0;
             updateNextPrevButtons();
+            updateOsdCount();
         }
     }
     function updateShuffleButton() {
@@ -3096,7 +3119,8 @@
             if (h.kind === 'DV') {
                 warn = true;
                 text = h.profile === 5 ? I18n.t('info.dv5') : I18n.t('info.dv', h.profile || '?');
-            } else text = I18n.t(h.kind === 'HDR10' ? 'info.hdr10' : h.kind === 'HLG' ? 'info.hlg' : 'info.sdr');
+            } else text = I18n.t(h.kind === 'HDR10+' ? 'info.hdr10plus' : h.kind === 'HDR10' ? 'info.hdr10'
+                               : h.kind === 'HLG' ? 'info.hlg' : 'info.sdr');
             row(I18n.t('info.hdr'), text, warn);
         }
         row(I18n.t('tracks.audio'), d.audio.length ? d.audio : '');

@@ -62,9 +62,11 @@ var Player = (function () {
         onsubsupdated:  null,   // fired when extracted-from-MP4 subs land in
                                 // playerSubtitles after open() — lets the CC
                                 // menu re-render if it's currently visible
-        onsubnotice:    null    // user-facing subtitle message (a track being
+        onsubnotice:    null,   // user-facing subtitle message (a track being
                                 // read out of the container, or one that
                                 // couldn't be) — app.js toasts it
+        oninfoupdated:  null    // describe() has more to say: the container
+                                // header or the first video frame was read
     };
     function setListener(name, fn) { if (name in listeners) listeners[name] = fn; }
     function emit(name) {
@@ -1056,6 +1058,8 @@ var Player = (function () {
     var containerSubTracks     = [];
     var containerTracks        = [];   // every track the MKV header lists (describe())
     var mp4Tracks              = [];   // every track the MP4 moov lists (describe())
+    var frameHdr               = '';   // what HdrSei.scan() found in the first video frame
+    var frameHdrToken          = 0;
     var lastContainerListToken = 0;
 
     /* Which container an embedded-subtitle extractor exists for — 'MP4',
@@ -1084,14 +1088,33 @@ var Player = (function () {
     }
     function looksLikeMatroska(url) { return embeddedSubContainer(url) === 'MKV'; }
 
+    /* What the first video frame says about HDR, for describe(): the
+     * header can't tell HDR10+ from HDR10, and says nothing at all in a
+     * file muxed without colour information (issue #200).  One short read
+     * once the header is in; arg is the MKV layout or the MP4 track list. */
+    function readFrameHdr(container, source, arg) {
+        frameHdr = '';
+        if (typeof HdrSei === 'undefined' || !container.readFirstVideoFrame) return;
+        var token = ++frameHdrToken;
+        try {
+            container.readFirstVideoFrame(source, arg, function (err, bytes, nalLengthSize) {
+                if (token !== frameHdrToken || err || !bytes) return;
+                frameHdr = HdrSei.scan(bytes, nalLengthSize);
+                if (typeof Debug !== 'undefined') Debug.player('first frame HDR: ' + (frameHdr || 'nothing declared'));
+                if (frameHdr) emit('oninfoupdated');
+            });
+        } catch (e) {}
+    }
+
     function listContainerSubTracks(uri, file) {
+        ++frameHdrToken; frameHdr = '';
         containerSubTracks = [];
         containerTracks = [];
         var token = ++lastContainerListToken;
         if (!looksLikeMatroska(uri)) return;
         if (typeof MkvSubs === 'undefined' || !MkvSubs.listTracks) return;
 
-        MkvSubs.listTracks(file || uri, function (err, tracks) {
+        MkvSubs.listTracks(file || uri, function (err, tracks, layout) {
             if (token !== lastContainerListToken) return;   // another file opened
             if (err) {
                 if (typeof Debug !== 'undefined')
@@ -1099,6 +1122,8 @@ var Player = (function () {
                 return;
             }
             containerTracks = tracks;
+            emit('oninfoupdated');
+            readFrameHdr(MkvSubs, file || uri, layout);
             containerSubTracks = tracks.filter(MkvSubs.isSubtitleTrack);
             if (typeof Debug !== 'undefined')
                 Debug.player('MKV header declares ' + containerSubTracks.length +
@@ -1593,6 +1618,8 @@ var Player = (function () {
                 onContainer: function (tracks) {
                     if (token !== lastExtractToken || label !== 'MP4') return;
                     mp4Tracks = tracks || [];
+                    emit('oninfoupdated');
+                    readFrameHdr(Mp4Subs, file || url, mp4Tracks);
                 },
                 onTracks: function (tracks) {
                     if (token !== lastExtractToken) return;
@@ -1966,6 +1993,7 @@ var Player = (function () {
             }
             d.hdr = Mp4Subs.describeHdr(mp4Tracks);
         }
+        if (typeof HdrSei !== 'undefined') d.hdr = HdrSei.refine(d.hdr, frameHdr);
         return d;
     }
     function state() {

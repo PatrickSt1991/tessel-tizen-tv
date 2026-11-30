@@ -50,6 +50,7 @@
   "info.container": "Beholder",
   "info.sdr": "SDR — ingen HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (profil {0}) — denne TV-en har ikke Dolby Vision og spiller HDR10-laget",
   "info.dv5": "Dolby Vision profil 5 — ingen HDR10-lag, så fargene blir feil på denne TV-en",

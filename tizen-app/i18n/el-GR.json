@@ -50,6 +50,7 @@
   "info.container": "Container",
   "info.sdr": "SDR — χωρίς HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (προφίλ {0}) — αυτή η τηλεόραση δεν έχει Dolby Vision και παίζει το επίπεδο HDR10",
   "info.dv5": "Dolby Vision προφίλ 5 — χωρίς επίπεδο HDR10, τα χρώματα θα είναι λάθος σε αυτή την τηλεόραση",

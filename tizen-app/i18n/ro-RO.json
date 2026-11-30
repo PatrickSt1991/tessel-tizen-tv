@@ -50,6 +50,7 @@
   "info.container": "Container",
   "info.sdr": "SDR — fără HDR",
   "info.hdr10": "HDR10",
+  "info.hdr10plus": "HDR10+",
   "info.hlg": "HLG",
   "info.dv": "Dolby Vision (profil {0}) — acest televizor nu are Dolby Vision și redă stratul HDR10",
   "info.dv5": "Dolby Vision profil 5 — fără strat HDR10, culorile vor fi greșite pe acest televizor",

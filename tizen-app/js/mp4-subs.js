@@ -120,7 +120,7 @@ var Mp4Subs = (function () {
         if (e + 86 > end) return null;
         var size = view.getUint32(e), entryEnd = Math.min(end, e + size);
         var v = { codec: fourcc(view, e + 4), width: view.getUint16(e + 32), height: view.getUint16(e + 34),
-                  transfer: 0, dolbyVision: false, dvProfile: 0 };
+                  transfer: 0, dolbyVision: false, dvProfile: 0, nalLengthSize: 4 };
         var p = e + 86;
         while (p + 8 <= entryEnd) {
             var bs = view.getUint32(p), bt = fourcc(view, p + 4);
@@ -128,6 +128,9 @@ var Mp4Subs = (function () {
             if (bt === 'colr') {
                 var ct = fourcc(view, p + 8);
                 if ((ct === 'nclx' || ct === 'nclc') && p + 16 <= entryEnd) v.transfer = view.getUint16(p + 14);
+            } else if (bt === 'hvcC') {
+                // The low two bits of byte 21: the size of each NAL unit's length, less one.
+                if (p + 30 <= entryEnd) v.nalLengthSize = (view.getUint8(p + 29) & 3) + 1;
             } else if (bt === 'dvcC' || bt === 'dvvC' || bt === 'dvwC') {
                 v.dolbyVision = true;
                 // dv_version_major, dv_version_minor, then 7 bits of profile.
@@ -303,7 +306,9 @@ var Mp4Subs = (function () {
      * { kind: 'DV' | 'HDR10' | 'HLG' | 'SDR', profile } — null without a
      * video track.  The same shape MkvSubs.describeHdr gives, so the panel
      * doesn't care which container it came from.  HDR10+ lives in the
-     * frames and can't be told from HDR10 here. */
+     * frames and can't be told from HDR10 here, and a file without a colr
+     * box reads as SDR; readFirstVideoFrame() and HdrSei settle both
+     * (issue #200). */
     function describeHdr(tracks) {
         var t = videoTrack(tracks);
         if (!t) return null;
@@ -312,6 +317,26 @@ var Mp4Subs = (function () {
         if (v.transfer === 16) return { kind: 'HDR10', profile: 0 };
         if (v.transfer === 18) return { kind: 'HLG', profile: 0 };
         return { kind: 'SDR', profile: 0 };
+    }
+    /* Read the start of the first sample of the file's HEVC video track
+     * and call cb(err, bytes, nalLengthSize) with it, for HdrSei.scan().
+     * bytes is null when there is no HEVC track or the moov doesn't say
+     * where its first sample is (a fragmented file).  tracks is what
+     * parseMp4 returned. */
+    var FRAME_WINDOW_BYTES = 64 * 1024;
+    function readFirstVideoFrame(source, tracks, cb) {
+        var t = videoTrack(tracks);
+        var at = t && t.chunkOffsets && t.chunkOffsets.length ? t.chunkOffsets[0] : 0;
+        if (!t || CODEC_NAMES[t.video.codec] !== 'HEVC' || !(at > 0)) { cb(null, null, 0); return; }
+        var len = Math.min(FRAME_WINDOW_BYTES, (t.sampleSizes && t.sampleSizes[0]) || FRAME_WINDOW_BYTES);
+        openIncrementalReader(source, normalizeIncrementalOptions({}), function (oerr, reader) {
+            if (oerr) { cb(oerr, null, 0); return; }
+            reader.readRange(at, len, function (err, buf) {
+                if (reader !== source && reader.close) { try { reader.close(); } catch (e) {} }
+                if (err) { cb(err, null, 0); return; }
+                cb(null, new Uint8Array(buf), t.video.nalLengthSize);
+            });
+        });
     }
     /* 'hvc1' → 'HEVC': the name a person knows a codec by; '' when unsure. */
     var CODEC_NAMES = { hvc1: 'HEVC', hev1: 'HEVC', dvh1: 'HEVC', dvhe: 'HEVC',
@@ -1440,6 +1465,7 @@ var Mp4Subs = (function () {
         isVideoTrack:  isVideoTrack,
         videoTrack:    videoTrack,
         describeHdr:   describeHdr,
+        readFirstVideoFrame: readFirstVideoFrame,
         codecName:     codecName
     };
 })();
