@@ -32,3 +32,52 @@ test('centredScrollTop: a list that fits does not scroll', function () {
     for (var i = 0; i < 6; i++) assert.equal(scrollFor(i, 6), 0);
     assert.equal(scrollFor(9, 10), 0);
 });
+
+/* Up and Down in a menu walk it in its own order (issue #200). */
+test('menuStep: one entry up or down inside the menu', function () {
+    assert.deepStrictEqual(UI.menuStep(3, 10, 'down'), { index: 4, wrapped: false });
+    assert.deepStrictEqual(UI.menuStep(3, 10, 'up'),   { index: 2, wrapped: false });
+});
+
+test('menuStep: Up on the first entry goes to the last, Down on the last to the first', function () {
+    assert.deepStrictEqual(UI.menuStep(0, 10, 'up'),   { index: 9, wrapped: true });
+    assert.deepStrictEqual(UI.menuStep(9, 10, 'down'), { index: 0, wrapped: true });
+});
+
+test('menuStep: Up from the button under a list is the last row of the list, however far it is scrolled', function () {
+    // 40 languages and Cancel: Cancel is entry 40, the last language 39.
+    assert.deepStrictEqual(UI.menuStep(40, 41, 'up'),   { index: 39, wrapped: false });
+    assert.deepStrictEqual(UI.menuStep(40, 41, 'down'), { index: 0,  wrapped: true });
+});
+
+test('menuStep: a menu of one entry stays on it, an empty one has nowhere to go', function () {
+    assert.deepStrictEqual(UI.menuStep(0, 1, 'up'),   { index: 0, wrapped: true });
+    assert.deepStrictEqual(UI.menuStep(0, 1, 'down'), { index: 0, wrapped: true });
+    assert.strictEqual(UI.menuStep(0, 0, 'down').index, -1);
+    assert.strictEqual(UI.menuStep(-1, 5, 'up').index, 0, 'the cursor was not in the menu');
+});
+
+/* The CC menu scrolls only as far as needed.  A view 400 px high. */
+test('nearestScrollTop: a row in view leaves the menu where it is', function () {
+    assert.equal(UI.nearestScrollTop(120, 170, 400, 100), 100);
+    assert.equal(UI.nearestScrollTop(100, 150, 400, 100), 100);
+    assert.equal(UI.nearestScrollTop(450, 500, 400, 100), 100);
+});
+
+test('nearestScrollTop: a row above comes to the top, one below to the bottom', function () {
+    assert.equal(UI.nearestScrollTop(40, 90, 400, 100), 40);
+    assert.equal(UI.nearestScrollTop(600, 650, 400, 100), 250);
+    // The last row of a 900 px menu, from the top: the end of the scroll range.
+    assert.equal(UI.nearestScrollTop(850, 900, 400, 0), 500);
+});
+
+test('nearestScrollTop: the first row of a section brings its heading along', function () {
+    // Heading from 0, its first row ends at 80; the menu was scrolled to 300.
+    assert.equal(UI.nearestScrollTop(0, 80, 400, 300), 0);
+    // A heading 30 px above the fold with its row in view comes back too.
+    assert.equal(UI.nearestScrollTop(270, 350, 400, 300), 270);
+});
+
+test('nearestScrollTop: something taller than the view shows its top', function () {
+    assert.equal(UI.nearestScrollTop(500, 1000, 400, 0), 500);
+});

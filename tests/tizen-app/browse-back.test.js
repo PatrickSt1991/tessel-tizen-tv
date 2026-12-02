@@ -42,3 +42,34 @@ test('nothing known: one folder up, as before', function () {
     assert.strictEqual(Browser.upTarget(undefined, null, null), 'parent');
     assert.strictEqual(Browser.upTarget(ROOT + '/Series', null, null), 'parent');
 });
+
+/* Back twice from two folders down (issue #200): the folders come off the
+ * trail of what was opened, not off File.parent. */
+function dir(path) { return { fullPath: path }; }
+
+test('parentPath: one folder up, with or without a trailing slash', function () {
+    assert.strictEqual(Browser.parentPath(ROOT + '/Series/Bleach'), ROOT + '/Series');
+    assert.strictEqual(Browser.parentPath(ROOT + '/Series/'), ROOT);
+    assert.strictEqual(Browser.parentPath('removable_sda1/Shows'), 'removable_sda1');
+    assert.strictEqual(Browser.parentPath('removable_sda1'), '');
+    assert.strictEqual(Browser.parentPath(''), '');
+    assert.strictEqual(Browser.parentPath(undefined), '');
+});
+
+test('Back twice from two folders down ends at the top of the drive', function () {
+    var top = dir(ROOT), series = dir(ROOT + '/Series');
+    var trail = [top, series];                       // opened Series, then Bleach
+    assert.strictEqual(Browser.upTrail(trail, ROOT + '/Series/Bleach'), series);
+    // Listed again from File.parent, the folder's path ends in a slash.
+    assert.strictEqual(Browser.upTrail(trail, ROOT + '/Series/'), top);
+    assert.deepStrictEqual(trail, []);
+    assert.strictEqual(Browser.upTarget(top.fullPath, ROOT, null), 'roots', 'and from there to the drives');
+});
+
+test('a trail that does not lead to this folder is dropped', function () {
+    var trail = [dir(ROOT), dir(ROOT + '/Series')];
+    assert.strictEqual(Browser.upTrail(trail, ROOT + '/Music/Albums'), null);
+    assert.deepStrictEqual(trail, [], 'none of it is used for a later Back either');
+    assert.strictEqual(Browser.upTrail([], ROOT + '/Series'), null);
+    assert.strictEqual(Browser.upTrail([dir(ROOT)], ''), null);
+});

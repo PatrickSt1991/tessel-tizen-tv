@@ -245,6 +245,28 @@ var Browser = (function () {
         return 'parent';
     }
 
+    /* The path of the folder above dirPath, '' when there is none. */
+    function parentPath(dirPath) {
+        var at = String(dirPath || '').replace(/\/+$/, '');
+        var cut = at.lastIndexOf('/');
+        return cut > 0 ? at.slice(0, cut) : '';
+    }
+
+    /* Going up from the folder at dirPath: take the folder the user came
+     * down through off trail (the folders opened on the way, as Files) and
+     * return it.  File.parent can't be counted on for more than one step:
+     * the parent of a File that itself came from .parent is null on some
+     * firmware, so Back went from a folder to its parent and from there
+     * to the list of drives, skipping the top of the drive (issue #200).
+     * A trail that doesn't lead here (the folder was reached another way)
+     * is emptied, and null returned. */
+    function upTrail(trail, dirPath) {
+        var want = parentPath(dirPath), top = trail.pop();
+        if (top && want && String(top.fullPath || '').replace(/\/+$/, '') === want) return top;
+        trail.length = 0;
+        return null;
+    }
+
     /* Build the URI to hand to the player for a local File.  We use tizen's
      * own toURI() — file:///opt/media/USBDriveXX/... — which the WebView's
      * HTML5 <video> element can load (AVPlay can't on this firmware). */
@@ -427,6 +449,8 @@ var Browser = (function () {
         listDir:          listDir,
         parentOf:         parentOf,
         upTarget:         upTarget,
+        parentPath:       parentPath,
+        upTrail:          upTrail,
         avplayURI:        avplayURI,
         isMedia:          isMedia,
         isSubtitle:       isSubtitle,

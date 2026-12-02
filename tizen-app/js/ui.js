@@ -132,11 +132,19 @@ var UI = (function () {
         // always stay visible when navigated to.  The first row of a
         // section brings its heading along: going back up to the first
         // audio track left "Audio" scrolled out of the CC menu (issue #200).
-        var show = el, head = headingOf(el);
-        if (head) {
-            var box = scrollerOf(head);
-            if (box && head.getBoundingClientRect().top < box.getBoundingClientRect().top) show = head;
+        var show = el, head = headingOf(el), box = scrollerOf(el);
+        // In the CC menu the scrolling is done here, in one step and only
+        // as far as needed.  scrollIntoView animates, and on Tizen 4.0 it
+        // takes the options for alignToTop, so the menu was seen bouncing
+        // when the cursor wrapped round (issue #200).
+        if (box && el.closest && el.closest('.track-menu')) {
+            var b = box.getBoundingClientRect(), base = box.scrollTop - b.top - box.clientTop;
+            box.scrollTop = nearestScrollTop((head || el).getBoundingClientRect().top + base,
+                                             el.getBoundingClientRect().bottom + base,
+                                             box.clientHeight, box.scrollTop);
+            return;
         }
+        if (head && box && head.getBoundingClientRect().top < box.getBoundingClientRect().top) show = head;
         try { show.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
     }
 
@@ -167,6 +175,28 @@ var UI = (function () {
         return Math.round(Math.max(0, Math.min(t, content - view)));
     }
 
+    /* Return the scrollTop that brings content from top to bottom (px from
+     * the start of the content) into a view px high now at scrollTop,
+     * moving no further than needed.  Something taller than the view shows
+     * its top. */
+    function nearestScrollTop(top, bottom, view, scrollTop) {
+        if (top < scrollTop) return Math.max(0, Math.round(top));
+        if (bottom > scrollTop + view) return Math.max(0, Math.round(Math.min(top, bottom - view)));
+        return scrollTop;
+    }
+
+    /* Up or Down in a menu of count entries with the cursor on entry at:
+     * the entry before or after it in the menu's own order, round to the
+     * other end from the first and the last.  wrapped says it went round. */
+    function menuStep(at, count, dir) {
+        if (count < 1) return { index: -1, wrapped: false };
+        if (at < 0) return { index: 0, wrapped: false };
+        var to = at + (dir === 'up' ? -1 : 1);
+        if (to < 0) return { index: count - 1, wrapped: true };
+        if (to >= count) return { index: 0, wrapped: true };
+        return { index: to, wrapped: false };
+    }
+
     /* Geometric next-element search by direction.  Returns true if focus
      * moved geometrically, false otherwise.
      *
@@ -176,9 +206,11 @@ var UI = (function () {
      * Play (issue #115).  Among those, one that shares a row (Left/Right) or
      * column (Up/Down) with the focused element beats one that doesn't.
      *
-     * At an edge, a plain list or row wraps round (last entry → first), and
-     * so does a menu (the pickers, the CC menu); a grid, like the URL
-     * screen's buttons and chips, stops there.
+     * At an edge, a plain list or row wraps round (last entry → first); a
+     * grid, like the URL screen's buttons and chips, stops there.
+     *
+     * Up and Down in a menu (the pickers, the CC menu) do not go by
+     * geometry at all: a menu is one column, walked in its own order.
      * When `noWrap` is set, returns false without touching focus instead —
      * useful for callers that want to scroll a container instead. */
     var EDGE_SLACK = 8;   // px two neighbours' borders/shadows may overlap by
@@ -213,17 +245,21 @@ var UI = (function () {
                 : Math.abs((r.top + r.bottom) / 2 - (cr.top + cr.bottom) / 2);
         }
 
-        // In a menu, a row scrolled out of its list still has a place on
-        // the page, and it can be right under the Cancel button below that
-        // list: Down on Cancel landed halfway down the languages instead
-        // of wrapping to the first (issue #200).  Only rows of the list
-        // the focus is in count while out of sight.
+        // A menu is one column whatever the widths, so Up and Down walk it
+        // in its own order and go round at the ends.  By geometry a row
+        // scrolled out of the list still had a place on the page: Up from
+        // Cancel landed on the last row in view, not the last of the list,
+        // and Down from it halfway down the languages (issue #200).
         var menu = vertical && current.closest ? current.closest('.picker, .track-menu') : null;
-        function scrolledOut(el, r) {
-            var box = scrollerOf(el);
-            if (!box || !menu.contains(box) || box.contains(current)) return false;
-            var b = box.getBoundingClientRect();
-            return r.bottom <= b.top + 1 || r.top >= b.bottom - 1;
+        if (menu) {
+            // Only what is in the menu: INFO is drawn over the player, whose
+            // controls are in the list as well.
+            var rows = focusable.filter(function (el) { return menu.contains(el); });
+            var step = menuStep(rows.indexOf(current), rows.length, dir);
+            if (step.wrapped && noWrap) return false;
+            var to = rows[step.index];
+            if (to && to !== current) focusOn(to);
+            return !step.wrapped;
         }
 
         var best = null, bestScore = Infinity;
@@ -232,7 +268,6 @@ var UI = (function () {
             var r = el.getBoundingClientRect();
             var gap = gapTowards(dir, r);
             if (gap < -EDGE_SLACK) continue;
-            if (menu && scrolledOut(el, r)) continue;
             var off = offAxis(r);
             var score = (off > 0 ? 1e6 : 0) + Math.max(0, gap) + off * 2 + centreOffset(r) * 0.5;
             if (score < bestScore) { bestScore = score; best = el; }
@@ -240,16 +275,6 @@ var UI = (function () {
 
         if (best) { focusOn(best); return true; }
         if (noWrap) return false;
-
-        // A menu is one column whatever the widths: Up on its first row
-        // goes to the last thing in it and Down on the last to the first.
-        // The rule below let Down wrap but not Up, as the Cancel button
-        // under a list is narrower than the rows (issue #200).
-        if (menu) {
-            var end = focusable[dir === 'up' ? focusable.length - 1 : 0];
-            if (end && end !== current) focusOn(end);
-            return false;
-        }
 
         // Wrap to the far end, but only in a plain list or row: every element
         // has to straddle the focused one's centre line.  (Overlapping isn't
@@ -308,6 +333,8 @@ var UI = (function () {
         focusOn:           focusOn,
         focusInList:       focusInList,
         centredScrollTop:  centredScrollTop,
+        nearestScrollTop:  nearestScrollTop,
+        menuStep:          menuStep,
         moveFocus:         moveFocus,
         moveFocusCyclic:   moveFocusCyclic,
         activateFocused:   activateFocused,

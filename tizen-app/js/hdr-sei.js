@@ -89,22 +89,27 @@ var HdrSei = (function () {
     }
 
     /* Combine what the container header declares ({ kind, profile } or
-     * null) with what scan() found in the first frame.  Dolby Vision stays
-     * as the header has it; otherwise the frame wins where it says more:
-     * HDR10+ over anything, and HDR10 or HLG over a header that declared
-     * nothing. */
+     * null) with what scan() found in the first frame.  The frame wins
+     * where it says more: HDR10+ over anything, and HDR10 or HLG over a
+     * header that declared nothing.  Dolby Vision stays Dolby Vision, but
+     * such a file can carry HDR10+ as well, and a TV without Dolby Vision
+     * then plays that instead of plain HDR10: base says so (issue #200). */
     function refine(header, frameKind) {
-        if (!header || !frameKind || header.kind === 'DV') return header;
+        if (!header || !frameKind) return header;
+        if (header.kind === 'DV')
+            return frameKind === 'HDR10+' && header.profile !== 5
+                ? { kind: 'DV', profile: header.profile, base: 'HDR10+' } : header;
         if (frameKind === 'HDR10+' || header.kind === 'SDR') return { kind: frameKind, profile: 0 };
         return header;
     }
 
     /* The short tag for the playback overlay, next to the title: what the
      * TV is showing.  '' for SDR; a Dolby Vision file plays as its HDR10
-     * layer here, and profile 5 has none. */
+     * layer here, or as HDR10+ when it carries that too, and profile 5
+     * has neither. */
     function badge(hdr) {
         if (!hdr || hdr.kind === 'SDR') return '';
-        if (hdr.kind === 'DV') return hdr.profile === 5 ? '' : 'HDR10';
+        if (hdr.kind === 'DV') return hdr.profile === 5 ? '' : (hdr.base || 'HDR10');
         return hdr.kind;
     }
 
