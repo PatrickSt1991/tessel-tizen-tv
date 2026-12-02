@@ -98,6 +98,7 @@
         browseAtRoot: true,        // true when listing the virtual roots
         browseRoot: null,          // { name, fullPath } of the virtual root being browsed, if known
         browsePinned: null,        // { id, path } of the pinned folder opened from Favorites, if any
+        browseTrail: [],           // the folders opened on the way down to browseDir, for Back
         playingUri: null,
         playingTitle: '',
         // Where the current playback was launched from, so exiting the
@@ -715,6 +716,7 @@
                 li.addEventListener('click', function () {
                     state.browseAtRoot = false;
                     state.browseRoot   = { name: r.name, fullPath: r.fullPath };
+                    state.browseTrail  = [];
                     listInto(r.dir);
                 });
                 ul.appendChild(li);
@@ -804,6 +806,7 @@
                 li.addEventListener('click', function () {
                     switch (e.kind) {
                         case 'dir':
+                            state.browseTrail.push(dir);
                             listInto(e.file); return;
                         case 'video': case 'audio':
                             var idx = playlist.findIndex(function (p) { return p.uri === e.uri; });
@@ -1004,6 +1007,7 @@
             state.browseRoot   = root;
             // Back from this folder goes to Favorites (browseUp).
             state.browsePinned = { id: f.id, path: dir.fullPath };
+            state.browseTrail  = [];
             UI.showView('view-browse'); state.view = 'browse';
             listInto(dir);
         }
@@ -1105,7 +1109,10 @@
 
     /* Go up a level, with the cursor on the folder that was listed.  From
      * a pinned folder that is the Favorites list, from the top of a drive
-     * the list of drives (issue #183). */
+     * the list of drives (issue #183).  The folder above is the one the
+     * user came down through when that is known, else File.parent, else
+     * looked up by its path: File.parent is null two steps up on some
+     * firmware, which sent Back to the list of drives early (issue #200). */
     function browseUp() {
         if (state.browseAtRoot) { backToHome(); return; }
         var here = state.browseDir && state.browseDir.fullPath;
@@ -1113,9 +1120,25 @@
                                   state.browsePinned && state.browsePinned.path);
         if (to === 'favorites') { backToFavorites(state.browsePinned.id); return; }
         if (to === 'roots') { openBrowserAtRoot(state.browseRoot.fullPath); return; }
-        var p = Browser.parentOf(state.browseDir);
-        if (!p) { openBrowserAtRoot(here); return; }
-        listInto(p, Browser.avplayURI(state.browseDir));
+        var from = state.browseDir;
+        var p = Browser.upTrail(state.browseTrail, here) || Browser.parentOf(from);
+        if (p) { listInto(p, Browser.avplayURI(from)); return; }
+        var up = Browser.parentPath(here), root = state.browseRoot, tries = [];
+        var rootPath = root ? String(root.fullPath || '').replace(/\/+$/, '') : '';
+        // Through the virtual root first, as for a pinned folder.
+        if (up && root && root.name && rootPath && (up + '/').indexOf(rootPath + '/') === 0)
+            tries.push(root.name + up.slice(rootPath.length));
+        if (up) tries.push(up);
+        (function next(i) {
+            if (i >= tries.length || typeof tizen === 'undefined' || !tizen.filesystem) { openBrowserAtRoot(here); return; }
+            try {
+                tizen.filesystem.resolve(tries[i], function (dir) {
+                    if (state.browseDir !== from || state.view !== 'browse') return;   // left meanwhile
+                    if (!dir || !dir.isDirectory) { next(i + 1); return; }
+                    listInto(dir, Browser.avplayURI(from));
+                }, function () { next(i + 1); }, 'r');
+            } catch (e) { next(i + 1); }
+        })(0);
     }
 
     function openRecent() {
@@ -3116,7 +3139,11 @@
         if (d.video.bitrate > 0) row(I18n.t('info.bitrate'), (d.video.bitrate / 1e6).toFixed(1) + ' Mbps');
         if (d.hdr) {
             var h = d.hdr, text, warn = false;
-            if (h.kind === 'DV') {
+            if (h.kind === 'DV' && h.base) {
+                // Dolby Vision with HDR10+ along: the TV plays the HDR10+,
+                // so there is nothing to warn about (issue #200).
+                text = I18n.t('info.hdr10plus') + ' (Dolby Vision ' + (h.profile || '?') + ')';
+            } else if (h.kind === 'DV') {
                 warn = true;
                 text = h.profile === 5 ? I18n.t('info.dv5') : I18n.t('info.dv', h.profile || '?');
             } else text = I18n.t(h.kind === 'HDR10+' ? 'info.hdr10plus' : h.kind === 'HDR10' ? 'info.hdr10'

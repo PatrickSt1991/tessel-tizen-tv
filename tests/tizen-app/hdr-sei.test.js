@@ -72,7 +72,11 @@ test('the frame refines what the header declared', function () {
     assert.deepStrictEqual(HdrSei.refine(sdr, 'HLG'), { kind: 'HLG', profile: 0 });
     assert.strictEqual(HdrSei.refine({ kind: 'HLG', profile: 0 }, 'HDR10').kind, 'HLG', 'the header keeps what it declared');
     assert.strictEqual(HdrSei.refine(sdr, ''), sdr);
-    assert.strictEqual(HdrSei.refine(dv, 'HDR10+'), dv, 'Dolby Vision keeps its warning');
+    assert.strictEqual(HdrSei.refine(dv, 'HDR10'), dv, 'Dolby Vision keeps its warning');
+    assert.deepStrictEqual(HdrSei.refine(dv, 'HDR10+'), { kind: 'DV', profile: 8, base: 'HDR10+' },
+                           'Dolby Vision with HDR10+ along says so');
+    var dv5 = { kind: 'DV', profile: 5 };
+    assert.strictEqual(HdrSei.refine(dv5, 'HDR10+'), dv5, 'profile 5 has no layer a TV without Dolby Vision plays');
     assert.strictEqual(HdrSei.refine(null, 'HDR10+'), null, 'no video track');
 });
 
@@ -213,4 +217,6 @@ test('the overlay tag names what the TV shows, and nothing for SDR', function ()
     assert.strictEqual(HdrSei.badge({ kind: 'HLG', profile: 0 }), 'HLG');
     assert.strictEqual(HdrSei.badge({ kind: 'DV', profile: 8 }), 'HDR10', 'the HDR10 layer is what plays');
     assert.strictEqual(HdrSei.badge({ kind: 'DV', profile: 5 }), '', 'profile 5 has no HDR10 layer');
+    assert.strictEqual(HdrSei.badge({ kind: 'DV', profile: 8, base: 'HDR10+' }), 'HDR10+',
+                       'the HDR10+ in a Dolby Vision file is what plays');
 });
