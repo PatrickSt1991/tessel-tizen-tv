@@ -45,6 +45,11 @@ var Settings = (function () {
         // subfolders (issues #159, #174).  Off for those who only browse
         // video and find the two rows in the way.
         folderPlayRows:   true,
+        // Where the cursor sits while a long list scrolls: 'middle' keeps
+        // it mid-screen with rows above and below it (issue #156), 'edge'
+        // lets it run to the top or bottom row before the list moves
+        // (issue #200).
+        listScroll:       'middle',    // 'middle' | 'edge'
         // The Ko-fi QR block at the top of Settings.
         showSupport:      true,
         // Network access level (see js/network-access.js): 'all'; 'own',
