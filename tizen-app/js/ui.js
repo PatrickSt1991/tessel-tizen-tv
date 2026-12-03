@@ -107,6 +107,10 @@ var UI = (function () {
         // use.keypad.without.useraction metadata.  OK unlocks it (app.js,
         // issue #174).
         if (el.tagName === 'INPUT' && active !== el) el.readOnly = true;
+        // focus() scrolls the row into view by itself, to the middle in some
+        // browsers, so the 'edge' scrolling below goes by where the list was.
+        var list = el.parentNode;
+        var scrolledTo = list ? list.scrollTop : 0;
         el.focus({ preventScroll: false });
         // A list row can't take DOM focus, so a button the cursor just left
         // kept it, and its :focus style with it: Close in the CC menu stayed
@@ -120,12 +124,16 @@ var UI = (function () {
 
         // A row of a scrolling list goes to the middle of the list, as far
         // as the list's ends allow.  Not scrollIntoView({ block: 'center' }):
-        // Tizen 4.0 takes any options object as alignToTop.
-        var list = el.parentNode;
+        // Tizen 4.0 takes any options object as alignToTop.  With Settings →
+        // Scrolling in lists on 'edge' the list waits until the cursor gets
+        // to its top or bottom row instead (issue #200).
         if (list && /auto|scroll/.test(getComputedStyle(list).overflowY)) {
             var top = el.getBoundingClientRect().top - list.getBoundingClientRect().top
                     - list.clientTop + list.scrollTop;
-            list.scrollTop = centredScrollTop(top, el.offsetHeight, list.clientHeight, list.scrollHeight);
+            var edge = typeof Settings !== 'undefined' && Settings.get('listScroll') === 'edge';
+            list.scrollTop = edge
+                ? edgeScrollTop(top, el.offsetHeight, list.clientHeight, list.scrollHeight, scrolledTo)
+                : centredScrollTop(top, el.offsetHeight, list.clientHeight, list.scrollHeight);
             return;
         }
         // Generic "scroll into view" so settings rows / picker items / etc.
@@ -195,6 +203,21 @@ var UI = (function () {
         if (to < 0) return { index: count - 1, wrapped: true };
         if (to >= count) return { index: 0, wrapped: true };
         return { index: to, wrapped: false };
+    }
+
+    /* Return the scrollTop that leaves a list scrolled to `current` alone
+     * while the row (offset top, height) is in view, and otherwise moves it
+     * just far enough to show the row at the edge it went out by.  A row
+     * more than a step away, like the file a folder opens on, is centred
+     * instead: it would land on the bottom edge with nothing below it. */
+    function edgeScrollTop(top, height, view, content, current) {
+        var above = current - top;                       // px cut off at the top
+        var below = top + height - (current + view);     // … and at the bottom
+        if (above <= 0 && below <= 0) return current;
+        if (Math.max(above, below) > height * 1.5)
+            return centredScrollTop(top, height, view, content);
+        var t = above > 0 ? top : top + height - view;
+        return Math.round(Math.max(0, Math.min(t, content - view)));
     }
 
     /* Geometric next-element search by direction.  Returns true if focus
@@ -333,6 +356,7 @@ var UI = (function () {
         focusOn:           focusOn,
         focusInList:       focusInList,
         centredScrollTop:  centredScrollTop,
+        edgeScrollTop:     edgeScrollTop,
         nearestScrollTop:  nearestScrollTop,
         menuStep:          menuStep,
         moveFocus:         moveFocus,

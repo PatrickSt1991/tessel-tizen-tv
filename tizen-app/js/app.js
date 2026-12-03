@@ -432,6 +432,7 @@
             case 'setting-browse-filter': openBrowseFilterPicker(); break;
             case 'setting-show-hidden':   openShowHiddenPicker(); break;
             case 'setting-folder-play':   openFolderPlayPicker(); break;
+            case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
             case 'setting-slideshow-interval': openSlideshowPicker(); break;
             case 'setting-subtitle-size':     openSubtitlePicker('subtitleSize',     I18n.t('settings.subSize'),     SubtitleStyle.forSize());     break;
@@ -2475,6 +2476,7 @@
         document.getElementById('setting-browse-filter-value').textContent = browseFilterName(Settings.get('browseFilter'));
         document.getElementById('setting-show-hidden-value').textContent   = I18n.t(Settings.get('showHidden') ? 'common.on' : 'common.off');
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
+        document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
         document.getElementById('setting-show-support-value').textContent  = I18n.t(Settings.get('showSupport') ? 'common.on' : 'common.off');
         document.getElementById('support-block').classList.toggle('hidden', !Settings.get('showSupport'));
@@ -2752,6 +2754,21 @@
             Settings.set('folderPlayRows', val === 'on');
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.folderPlayRows'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
+    /* Where the cursor sits while a long list scrolls (issue #200). */
+    function listScrollName(code) {
+        return I18n.t(code === 'edge' ? 'listScroll.edge' : 'listScroll.middle');
+    }
+    function openListScrollPicker() {
+        pickerSetting = 'listScroll';
+        openPicker(I18n.t('settings.listScroll'), [
+            { code: 'middle', name: I18n.t('listScroll.middle') },
+            { code: 'edge',   name: I18n.t('listScroll.edge') }
+        ], Settings.get('listScroll'), function (val) {
+            Settings.set('listScroll', val);
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.listScroll'), listScrollName(val)));
         });
     }
     /* The Ko-fi block at the top of Settings; someone who already donated

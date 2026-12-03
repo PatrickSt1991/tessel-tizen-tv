@@ -81,3 +81,31 @@ test('nearestScrollTop: the first row of a section brings its heading along', fu
 test('nearestScrollTop: something taller than the view shows its top', function () {
     assert.equal(UI.nearestScrollTop(500, 1000, 400, 0), 500);
 });
+
+/* The same list with Settings → Scrolling in lists on 'edge'. */
+function edgeFor(index, rows, current) {
+    return UI.edgeScrollTop(index * ROW, ROW, VIEW, rows * ROW, current);
+}
+
+test('edgeScrollTop: a row in view leaves the list where it is', function () {
+    for (var i = 20; i < 30; i++) assert.equal(edgeFor(i, 100, 20 * ROW), 20 * ROW);
+});
+
+test('edgeScrollTop: a step past the bottom or top moves the list one row', function () {
+    assert.equal(edgeFor(30, 100, 20 * ROW), 21 * ROW);
+    assert.equal(edgeFor(19, 100, 20 * ROW), 19 * ROW);
+});
+
+test('edgeScrollTop: going round from one end lands on the other', function () {
+    assert.equal(edgeFor(99, 100, 0), 100 * ROW - VIEW);
+    assert.equal(edgeFor(0, 100, 100 * ROW - VIEW), 0);
+});
+
+test('edgeScrollTop: a row far out of view is centred', function () {
+    assert.equal(edgeFor(50, 100, 0), scrollFor(50, 100));
+    assert.equal(edgeFor(50, 100, 80 * ROW), scrollFor(50, 100));
+});
+
+test('edgeScrollTop: a list that fits does not scroll', function () {
+    for (var i = 0; i < 6; i++) assert.equal(edgeFor(i, 6, 0), 0);
+});

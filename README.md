@@ -20,7 +20,7 @@ through Samsung's AVPlay.
 - **Resume or start over** — a half-watched file asks *Continue* or *Start from the beginning*; number keys jump by tenths. A USB folder opens on the file to continue with, shows how long each file is and how far it got, and dims what's been watched; ◄ clears the watched state of a file, or of a whole folder
 - **Transcode server** for files the TV can't decode (DivX, DTS, TrueHD) and for real 5.1 to a soundbar — see [transcode-server](transcode-server/)
 - **INFO shows what's playing** — from the remote's INFO key or the INFO button in the player: codec, picture size and bitrate (where the stream declares one), HDR type with a warning for Dolby Vision (which Samsung TVs don't decode), audio and subtitle tracks
-- **Full remote support** — D-pad, media keys, aspect ratio, speed, repeat, shuffle, recent history (clear it, or switch it off, in Settings), and a start screen of your choice (*Settings → Start screen*: straight into your share, Back goes Home)
+- **Full remote support** — D-pad, media keys, aspect ratio, speed, repeat, shuffle, recent history (clear it, or switch it off, in Settings), and a start screen of your choice (*Settings → Start screen*: straight into your share, Back goes Home); long lists keep the selection mid-screen, or let it run to the top or bottom first (*Settings → Scrolling in lists*)
 
 ## Install
 
