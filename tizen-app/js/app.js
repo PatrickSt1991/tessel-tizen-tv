@@ -187,6 +187,7 @@
         });
 
         watchPlaylistList();
+        MediaMeta.init();
 
         // Preset URL chips
         document.querySelectorAll('.preset').forEach(function (el) {
@@ -432,6 +433,7 @@
             case 'setting-browse-filter': openBrowseFilterPicker(); break;
             case 'setting-show-hidden':   openShowHiddenPicker(); break;
             case 'setting-folder-play':   openFolderPlayPicker(); break;
+            case 'setting-show-meta':     openShowMetaPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
             case 'setting-slideshow-interval': openSlideshowPicker(); break;
@@ -747,9 +749,16 @@
             var artName = FileTypes.folderArt(entries.map(function (e) { return e.isDir ? '' : e.name; }));
             var art = null;
             entries.forEach(function (e) { if (!e.isDir && e.name === artName) art = e.uri; });
+            // A video's picture and details file (issue #203) show with the
+            // video, not as rows of their own.
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }));
+            var byName = {};
+            entries.forEach(function (e) { if (!e.isDir) byName[e.name] = e; });
+            function locate(name) { var f = byName[name]; return f ? { uri: f.uri, src: f.file } : null; }
             var filter = Settings.get('browseFilter'), showHidden = Settings.get('showHidden');
             entries = entries.filter(function (e) {
-                return (showHidden || !FileTypes.isHidden(e.name)) && FileTypes.shown(filter, e.kind);
+                return (showHidden || !FileTypes.isHidden(e.name)) && FileTypes.shown(filter, e.kind) &&
+                       (e.isDir || !meta.hides(e.name));
             });
             // Ordered list of playable media in this folder — the playlist
             // that auto-play and next/prev walk through.
@@ -804,6 +813,7 @@
                         '<span class="meta">' + Browser.humanSize(e.size) + '</span>');
                 if (e.isDir) markFavoriteRow(li, usbFavorite(e.file, e.name));
                 else if (e.playable && !media) rows.push({ entry: e, li: li });
+                if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
                 li.addEventListener('click', function () {
                     switch (e.kind) {
                         case 'dir':
@@ -2476,6 +2486,7 @@
         document.getElementById('setting-browse-filter-value').textContent = browseFilterName(Settings.get('browseFilter'));
         document.getElementById('setting-show-hidden-value').textContent   = I18n.t(Settings.get('showHidden') ? 'common.on' : 'common.off');
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
+        document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
         document.getElementById('setting-show-support-value').textContent  = I18n.t(Settings.get('showSupport') ? 'common.on' : 'common.off');
@@ -2754,6 +2765,19 @@
             Settings.set('folderPlayRows', val === 'on');
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.folderPlayRows'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
+    /* Pictures and details from the files next to a video (issue #203). */
+    function openShowMetaPicker() {
+        pickerSetting = 'showMeta';
+        var cur = Settings.get('showMeta') ? 'on' : 'off';
+        openPicker(I18n.t('settings.showMeta'), [
+            { code: 'off', name: I18n.t('meta.offOption') },
+            { code: 'on',  name: I18n.t('meta.onOption') }
+        ], cur, function (val) {
+            Settings.set('showMeta', val === 'on');
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.showMeta'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
         });
     }
     /* Where the cursor sits while a long list scrolls (issue #200). */

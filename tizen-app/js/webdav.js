@@ -254,9 +254,14 @@ var WebDAV = (function () {
             var sidecars = SMB.siblingSubtitles(entries, path, srv, streamUrl);
             var artName = FileTypes.folderArt(entries.map(function (e) { return e.isDir ? '' : e.name; }));
             var art = artName ? streamUrl(join(path, artName), srv) : null;
+            // A video's picture and details file (issue #203) show with the
+            // video, not as rows of their own.
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }));
+            function locate(name) { var u = streamUrl(join(path, name), srv); return { uri: u, src: u }; }
             var filter = Settings.get('browseFilter'), showHidden = Settings.get('showHidden');
             entries = entries.filter(function (e) {
-                return (showHidden || !FileTypes.isHidden(e.name)) && FileTypes.shown(filter, e.isDir ? 'dir' : FileTypes.kind(e.name));
+                return (showHidden || !FileTypes.isHidden(e.name)) && FileTypes.shown(filter, e.isDir ? 'dir' : FileTypes.kind(e.name)) &&
+                       (e.isDir || !meta.hides(e.name));
             });
             dbg('list ' + JSON.stringify(path || '/') + ': ' + entries.length + ' shown');
             var playlist = entries
@@ -306,6 +311,7 @@ var WebDAV = (function () {
                 }
                 if (focusName && e.name === focusName) focus = li;
                 if (!e.isDir && FileTypes.isPlayable(e.name)) li.dataset.uri = playableUrl(join(path, e.name), srv);
+                if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
                 li.addEventListener('click', function () {
                     if (e.isDir) { pathStack.push(path); render(join(path, e.name)); return; }
                     if (openOther(kind, e)) return;

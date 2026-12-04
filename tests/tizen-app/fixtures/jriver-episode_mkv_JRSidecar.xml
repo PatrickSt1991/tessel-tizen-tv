@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<MPL Version="2.0" Title="JRSidecar" PathSeparator="\">
+<Item>
+<Field Name="Filename">Y:\One Hundred Years of Solitude - S01E01 - Macondo.mkv</Field>
+<Field Name="FPS">23.9999809265136718</Field>
+<Field Name="IMDb ID">tt12868168</Field>
+<Field Name="Description">Fearing a ghost and a curse, Úrsula and José Arcadio leave their town to establish a new home along a few others, braving a journey through tough terrain.</Field>
+<Field Name="Critic Rating">TMDB 10.0</Field>
+<Field Name="Tool Version">33.0.30</Field>
+<Field Name="Tool Name">Media Center</Field>
+<Field Name="Subtitle Title">English</Field>
+<Field Name="Audio Streams">1</Field>
+<Field Name="IMDb Series ID">tt9892936</Field>
+<Field Name="Video Bitrate">4572</Field>
+<Field Name="TheTVDB Series ID">426288</Field>
+<Field Name="Channels">6</Field>
+<Field Name="Audio Bitrate">768</Field>
+<Field Name="Aspect Ratio">1.78</Field>
+<Field Name="Bit Depth">32</Field>
+<Field Name="Season">1</Field>
+<Field Name="Sample Rate">48000</Field>
+<Field Name="Series">One Hundred Years of Solitude</Field>
+<Field Name="Stack Top">-1</Field>
+<Field Name="Playable">1</Field>
+<Field Name="Compression">mkv video (video: hevc, audio: eac3)</Field>
+<Field Name="Date">45637</Field>
+<Field Name="Duration">3879</Field>
+<Field Name="Audio Channels">6</Field>
+<Field Name="Video Scan">Progressive</Field>
+<Field Name="Episode">1</Field>
+<Field Name="Subtitle Codec">ASS</Field>
+<Field Name="Bitrate">2279</Field>
+<Field Name="Director">Alex Garcia Lopez</Field>
+<Field Name="Date Tagged">1734008347</Field>
+<Field Name="Genre">Drama;Family;Sci-Fi &amp; Fantasy</Field>
+<Field Name="Screenwriter">Jose Rivera</Field>
+<Field Name="Track Transition Duration">-1</Field>
+<Field Name="Video Codec">HEVC Main 10 L4.0</Field>
+<Field Name="Color Depth">10</Field>
+<Field Name="Audio Language">Spanish</Field>
+<Field Name="Subtitle Language">English</Field>
+<Field Name="Name">One Hundred Years of Solitude - S01E01 - Macondo</Field>
+<Field Name="Get Metadata Info">&lt;XMLPH version="1.0"&gt;
+&lt;Item Name="LastFailedDate"/&gt;
+&lt;Item Name="LastTryDate"&gt;45638.33262&lt;/Item&gt;
+&lt;/XMLPH&gt;</Field>
+<Field Name="Audio Codec">E-AC3 Atmos</Field>
+<Field Name="Audio Sample Rate">48000</Field>
+<Field Name="Access Rating">TV-MA</Field>
+<Field Name="Actors">Claudio Cataño;Gino Montesinos;Ruggero Pasquarelli;Marco Antonio González;Susana Morales;C. Eduardo de los Reyes</Field>
+<Field Name="Subtitle Streams">1</Field>
+<Field Name="Stack View">0</Field>
+<Field Name="Media Sub Type">TV Show</Field>
+<Field Name="TheMovieDB Series ID">207333</Field>
+</Item>
+</MPL>
