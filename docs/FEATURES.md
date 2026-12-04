@@ -1,0 +1,20 @@
+# Features in detail
+
+The short list is in the [README](../README.md). This is the long one.
+
+- **Plays almost anything the TV can decode** — H.264 / HEVC / VP9, AAC / MP3 / AC3 / EAC3, HLS / DASH / RTSP / RTMP
+- **USB, internal storage and SMB shares** — browse and stream from a NAS, Windows or Samba, with as many servers as you like; pin a folder to Favorites and the next episode is one step from the home screen; the `._` files and `.DS_Store` a Mac leaves behind stay out of the list (*Settings → Show hidden files*)
+- **DLNA media servers** — miniDLNA, Plex, Jellyfin, Serviio or a NAS's own server, found on the LAN without setting anything up
+- **WebDAV servers** — Nextcloud, ownCloud, a Synology or QNAP's WebDAV server, or a cloud drive, at home or over the internet; Basic and Digest login, self-signed certificates on request
+- **One Servers tile for all of them** — your SMB and WebDAV servers and the DLNA servers found on the LAN in one list; a single server opens straight away
+- **Music that plays on while you browse** — title, artist, album and cover art from ID3, FLAC, Ogg/Opus and M4A tags, a mini-player, repeat one / all, CH± to skip
+- **Pictures, text and playlists too** — a photo viewer with slideshow, a text viewer that reads Cyrillic and Western legacy encodings, and M3U / PLS lists (IPTV channels grouped by category) off a URL, USB or a share
+- **Cast a URL from your phone** — scan a QR once, paste a link, it plays. No account, no app
+- **Limit network access** — *Settings → Network access*: everything; only servers you set up (the default: no third-party services, so cast-from-phone and code pairing, which use ntfy.sh, ask first); or none, for a USB-only TV
+- **Film and episode info, if your library has it** — switch on *Settings → Film and episode info in folders* and a video shows the picture and details that JRiver Media Center (`_JRSidecar.xml`), Kodi, Jellyfin, Emby or tinyMediaManager (`.nfo`) saved next to it: the picture in the list, and title, year, plot, genre, cast, director, runtime and rating beside it. Read straight from the folder on USB, SMB or WebDAV; no library to scan, no media server
+- **Subtitles that actually show** — SRT / VTT / ASS / SAMI / MicroDVD / MPL2 / TMPlayer (.txt) sidecars and embedded MP4 / MKV tracks, painted by the app with adjustable size, font, colour, weight, position and background, from Settings or the CC menu while a file plays; with the subtitle language on Auto, a file next to the video loads on its own. A subtitle file does not need the video's exact name: the only one next to the only video, one with the same episode number (S01E02, 1x02), and the files in a `Subs` or `Subtitles` folder (a season pack's `Subs/<episode>/` folders included) are offered in the CC menu too, and DLNA servers that publish a video's subtitle file (miniDLNA, Jellyfin, Plex) have it listed there as well
+- **Every embedded track selectable**, even past the TV demuxer's 32-track limit
+- **Resume or start over** — a half-watched file asks *Continue* or *Start from the beginning*; number keys jump by tenths. A USB folder opens on the file to continue with, shows how long each file is and how far it got, and dims what's been watched; ◄ clears the watched state of a file, or of a whole folder
+- **Transcode server** for files the TV can't decode (DivX, DTS, TrueHD) and for real 5.1 to a soundbar — see [transcode-server](transcode-server/)
+- **INFO shows what's playing** — from the remote's INFO key or the INFO button in the player: codec, picture size and bitrate (where the stream declares one), HDR type with a warning for Dolby Vision (which Samsung TVs don't decode), audio and subtitle tracks
+- **Full remote support** — D-pad, media keys, aspect ratio, speed, repeat, shuffle, recent history (clear it, or switch it off, in Settings), and a start screen of your choice (*Settings → Start screen*: straight into your share, Back goes Home); long lists keep the selection mid-screen, or let it run to the top or bottom first (*Settings → Scrolling in lists*)
