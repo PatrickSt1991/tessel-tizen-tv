@@ -308,10 +308,18 @@ button:focus { outline: none; }
     max-width: 1400px;
     text-align: left;
 }
-.browse-list {
+/* The list, and beside it the details panel when a folder has one. */
+.browse-body {
     flex: 1;
+    min-height: 0;
     width: 100%;
     max-width: 1400px;
+    display: flex;
+    align-items: stretch;
+}
+.browse-list {
+    flex: 1;
+    min-width: 0;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -396,6 +404,71 @@ button:focus { outline: none; }
 /* A folder pinned to Favorites (issue #140). */
 .browse-list .fav-mark { display: none; flex-shrink: 0; color: var(--accent); font-size: 22px; }
 .browse-list li.is-fav .fav-mark { display: inline; }
+
+/* ── Film and episode info in folders (js/media-meta.js, issue #203) ── */
+/* A video's picture in place of its icon.  The box is taller than the
+ * line of text, and pulled back by its margins so every row keeps the
+ * height it has without one. */
+.browse-list.with-thumbs .icon {
+    width: 96px; flex: 0 0 96px;
+    height: 54px; margin-top: -14px; margin-bottom: -14px;
+    display: flex; align-items: center; justify-content: center;
+}
+.browse-list .icon img { display: none; max-width: 96px; max-height: 54px; object-fit: contain; border-radius: 4px; }
+.browse-list .icon.has-thumb { font-size: 0; }
+.browse-list .icon.has-thumb img { display: block; }
+/* The panel: only in a folder that has something for it. */
+.browse-meta { display: none; }
+#view-browse.with-meta .browse-path,
+#view-browse.with-meta .playlist-filter,
+#view-browse.with-meta .browse-body { max-width: 1800px; }
+#view-browse.with-meta .browse-meta {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 520px;
+    width: 520px;
+    margin-left: 32px;
+    padding: 24px;
+    overflow: hidden;
+    background: var(--bg-card);
+    border-radius: var(--r);
+    border: 1px solid var(--border);
+    text-align: left;
+}
+.browse-meta > * { flex-shrink: 0; }
+.browse-meta .meta-art {
+    align-self: center;
+    max-width: 100%;
+    max-height: 270px;
+    object-fit: contain;
+    border-radius: var(--r-sm);
+    margin-bottom: 20px;
+}
+.browse-meta .meta-show { color: var(--accent); font-size: 20px; margin-bottom: 4px; }
+.browse-meta .meta-title { font-size: 28px; line-height: 1.25; word-wrap: break-word; }
+.browse-meta .meta-facts { color: var(--fg-mute); font-size: 20px; margin-top: 10px; }
+.browse-meta .meta-genres { color: var(--fg-dim); font-size: 18px; margin-top: 6px; }
+/* The plot in full, up to nine lines; the names below it get the room
+ * that is left and are cut off there. */
+.browse-meta .meta-plot {
+    max-height: 252px;
+    overflow: hidden;
+    margin-top: 16px;
+    font-size: 20px;
+    line-height: 28px;
+    color: var(--fg-mute);
+    white-space: pre-line;
+}
+.browse-meta .meta-people {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    margin: 16px 0 0;
+    font-size: 18px;
+    line-height: 24px;
+}
+.browse-meta .meta-people dt { color: var(--fg-dim); }
+.browse-meta .meta-people dd { margin: 0 0 8px; color: var(--fg-mute); }
 
 /* ── Player ───────────────────────────────────────────────────────── */
 #player-object {

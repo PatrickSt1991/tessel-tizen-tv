@@ -1,0 +1,190 @@
+'use strict';
+
+var assert = require('assert');
+var test   = require('node:test');
+var fs     = require('fs');
+var path   = require('path');
+
+global.FileTypes = require('../../tizen-app/js/filetypes.js');
+var MediaMeta = require('../../tizen-app/js/media-meta.js');
+
+/* ── Which files belong to which video (issue #203) ─────────────────── */
+
+test('JRiver: a video is matched with its _JRSidecar.xml and the picture of the same name', function () {
+    // The file names of the season folder attached to issue #203.
+    var names = [
+        'One Hundred Years of Solitude - S01E01 - Macondo.mkv',
+        'One Hundred Years of Solitude - S01E01 - Macondo.jpg',
+        'One Hundred Years of Solitude - S01E01 - Macondo_mkv_JRSidecar.xml',
+        'One Hundred Years of Solitude - S01E02 - It\'s Like an Earthquake.mkv',
+        'One Hundred Years of Solitude - S01E02 - It\'s Like an Earthquake.jpg',
+        'One Hundred Years of Solitude - S01E02 - It\'s Like an Earthquake_mkv_JRSidecar.xml'
+    ];
+    var p = MediaMeta.pair(names);
+    assert.deepStrictEqual(Object.keys(p), [names[0], names[3]]);
+    assert.deepStrictEqual(p[names[0]], { info: names[2], kind: 'jriver', art: names[1] });
+    assert.deepStrictEqual(p[names[3]], { info: names[5], kind: 'jriver', art: names[4] });
+});
+
+test('JRiver: the sidecar carries the video\'s own extension', function () {
+    var p = MediaMeta.pair(['Film.mp4', 'Film_mkv_JRSidecar.xml', 'Film_MP4_jrsidecar.XML']);
+    assert.strictEqual(p['Film.mp4'].info, 'Film_MP4_jrsidecar.XML');
+});
+
+test('Kodi, Jellyfin, Emby: Film.nfo with Film-poster.jpg, an episode with its -thumb', function () {
+    var p = MediaMeta.pair(['Film (2019).mkv', 'Film (2019).nfo', 'Film (2019)-poster.jpg', 'Film (2019)-fanart.jpg',
+                            'Show S01E01.mkv', 'Show S01E01.NFO', 'Show S01E01-thumb.png']);
+    assert.deepStrictEqual(p['Film (2019).mkv'], { info: 'Film (2019).nfo', kind: 'nfo', art: 'Film (2019)-poster.jpg' });
+    assert.deepStrictEqual(p['Show S01E01.mkv'], { info: 'Show S01E01.NFO', kind: 'nfo', art: 'Show S01E01-thumb.png' });
+});
+
+test('a film with a folder to itself also takes movie.nfo and poster.jpg', function () {
+    assert.deepStrictEqual(MediaMeta.pair(['Film.mkv', 'movie.nfo', 'poster.jpg', 'fanart.jpg', 'Film.en.srt']),
+                           { 'Film.mkv': { info: 'movie.nfo', kind: 'nfo', art: 'poster.jpg' } });
+    assert.strictEqual(MediaMeta.pair(['Film.mkv', 'folder.jpg'])['Film.mkv'].art, 'folder.jpg');
+});
+
+test('folder-wide files are nobody\'s when the folder holds several videos', function () {
+    // A season folder: poster.jpg and tvshow.nfo are the season's, not an episode's.
+    assert.deepStrictEqual(MediaMeta.pair(['E01.mkv', 'E02.mkv', 'poster.jpg', 'movie.nfo', 'tvshow.nfo']), {});
+});
+
+test('a video with nothing next to it, music and loose pictures are left alone', function () {
+    assert.deepStrictEqual(MediaMeta.pair(['Film.mkv', 'Other.jpg', 'Song.mp3', 'Song.jpg', 'cover.jpg', 'Song.nfo', '']), {});
+    assert.deepStrictEqual(MediaMeta.pair([]), {});
+});
+
+/* ── Reading the files ──────────────────────────────────────────────── */
+
+test('JRiver: the sidecar from issue #203 is read', function () {
+    var xml = fs.readFileSync(path.join(__dirname, 'fixtures/jriver-episode_mkv_JRSidecar.xml'), 'utf8');
+    var m = MediaMeta.parse(xml, 'jriver');
+    assert.strictEqual(m.title, 'One Hundred Years of Solitude - S01E01 - Macondo');
+    assert.strictEqual(m.show, 'One Hundred Years of Solitude');
+    assert.strictEqual(m.season, 1);
+    assert.strictEqual(m.episode, 1);
+    assert.strictEqual(m.year, 2024);          // Date 45637 = 11 December 2024
+    assert.strictEqual(m.runtime, 65);         // Duration 3879 s
+    assert.strictEqual(m.rating, 'TMDB 10.0');
+    assert.strictEqual(m.age, 'TV-MA');
+    assert.deepStrictEqual(m.genres, ['Drama', 'Family', 'Sci-Fi & Fantasy']);
+    assert.deepStrictEqual(m.directors, ['Alex Garcia Lopez']);
+    assert.strictEqual(m.cast.length, 6);
+    assert.strictEqual(m.cast[0], 'Claudio Cataño');
+    assert.ok(/^Fearing a ghost and a curse, Úrsula/.test(m.plot));
+});
+
+function jriver(fields) {
+    return '<?xml version="1.0" encoding="UTF-8"?>\r\n<MPL Version="2.0" Title="JRSidecar">\r\n<Item>\r\n' +
+        Object.keys(fields).map(function (k) { return '<Field Name="' + k + '">' + fields[k] + '</Field>'; }).join('\r\n') +
+        '\r\n</Item>\r\n</MPL>';
+}
+
+test('JRiver: a film has no season, and a rating of zero is no rating', function () {
+    var m = MediaMeta.parse(jriver({ Name: 'Heat', 'Critic Rating': 'TMDB 0.0', Season: '0', Duration: '10200.5',
+                                     'Date (year)': '1995', 'MPAA Rating': 'R' }), 'jriver');
+    assert.strictEqual(m.title, 'Heat');
+    assert.strictEqual(m.season, null);
+    assert.strictEqual(m.episode, null);
+    assert.strictEqual(m.rating, '');
+    assert.strictEqual(m.year, 1995);
+    assert.strictEqual(m.runtime, 170);
+    assert.strictEqual(m.age, 'R');
+});
+
+test('JRiver: a sidecar with only technical fields gives nothing to show', function () {
+    assert.strictEqual(MediaMeta.parse(jriver({ FPS: '23.97', Duration: '60' }), 'jriver'), null);
+    assert.strictEqual(MediaMeta.parse('', 'jriver'), null);
+    assert.strictEqual(MediaMeta.parse('not xml at all', 'jriver'), null);
+});
+
+var MOVIE_NFO = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<movie>',
+    '  <title>Am&#233;lie &amp; Co</title>',
+    '  <originaltitle>Le Fabuleux Destin</originaltitle>',
+    '  <ratings>',
+    '    <rating name="themoviedb" max="10"><value>7.9</value><votes>100</votes></rating>',
+    '    <rating name="imdb" max="10" default="true"><value>8.26</value><votes>700000</votes></rating>',
+    '  </ratings>',
+    '  <set><name>Some Collection</name><overview>Not the plot</overview></set>',
+    '  <plot><![CDATA[A shy waitress decides to change <b>lives</b> & more.]]></plot>',
+    '  <runtime>122</runtime>',
+    '  <mpaa>R</mpaa>',
+    '  <genre>Comedy</genre>',
+    '  <genre>Romance</genre>',
+    '  <director>Jean-Pierre Jeunet</director>',
+    '  <premiered>2001-04-25</premiered>',
+    '  <actor><name>Audrey Tautou</name><role>Amélie</role><thumb>http://x/a.jpg</thumb></actor>',
+    '  <actor><name>Mathieu Kassovitz</name><role>Nino</role></actor>',
+    '  <fileinfo><streamdetails><video><codec>h264</codec></video></streamdetails></fileinfo>',
+    '</movie>'
+].join('\n');
+
+test('.nfo: a film as Kodi, Jellyfin and Emby write it', function () {
+    var m = MediaMeta.parse(MOVIE_NFO, 'nfo');
+    assert.strictEqual(m.title, 'Amélie & Co');
+    assert.strictEqual(m.show, '');
+    assert.strictEqual(m.season, null);
+    assert.strictEqual(m.year, 2001);
+    assert.strictEqual(m.runtime, 122);
+    assert.strictEqual(m.rating, '8.3');       // the default rating, not the first
+    assert.strictEqual(m.age, 'R');
+    assert.strictEqual(m.plot, 'A shy waitress decides to change <b>lives</b> & more.');
+    assert.deepStrictEqual(m.genres, ['Comedy', 'Romance']);
+    assert.deepStrictEqual(m.directors, ['Jean-Pierre Jeunet']);
+    assert.deepStrictEqual(m.cast, ['Audrey Tautou', 'Mathieu Kassovitz']);
+});
+
+test('.nfo: an episode, with the older single rating and slash-separated genres', function () {
+    var m = MediaMeta.parse('<episodedetails><title>Pilot</title><showtitle>The Show</showtitle>' +
+        '<season>2</season><episode>5</episode><aired>2019-03-01</aired><rating>7.25</rating>' +
+        '<genre>Drama / Crime</genre><outline>Short version.</outline></episodedetails>' +
+        '<episodedetails><title>Second half</title></episodedetails>', 'nfo');
+    assert.strictEqual(m.title, 'Pilot');
+    assert.strictEqual(m.show, 'The Show');
+    assert.strictEqual(m.season, 2);
+    assert.strictEqual(m.episode, 5);
+    assert.strictEqual(m.year, 2019);
+    assert.strictEqual(m.rating, '7.3');
+    assert.strictEqual(m.plot, 'Short version.');
+    assert.deepStrictEqual(m.genres, ['Drama', 'Crime']);
+    assert.strictEqual(m.runtime, null);
+});
+
+test('.nfo: a release group\'s text file or a bare link is not film info', function () {
+    assert.strictEqual(MediaMeta.parse('▄▄▄ SOME.GROUP presents ▄▄▄\nRelease: Film.2019.1080p\n', 'nfo'), null);
+    assert.strictEqual(MediaMeta.parse('https://www.imdb.com/title/tt0211915/', 'nfo'), null);
+    assert.strictEqual(MediaMeta.parse('<movie></movie>', 'nfo'), null);
+});
+
+/* ── What the browsers ask ──────────────────────────────────────────── */
+
+function withSetting(on, fn) {
+    global.Settings = { get: function (k) { return k === 'showMeta' ? on : undefined; } };
+    try { fn(); } finally { delete global.Settings; }
+}
+
+test('with the setting off a folder is listed as it always was', function () {
+    withSetting(false, function () {
+        var f = MediaMeta.forFolder(['Film.mkv', 'Film.nfo', 'Film-poster.jpg']);
+        assert.strictEqual(f.of('Film.mkv'), null);
+        assert.strictEqual(f.hides('Film.nfo'), false);
+        assert.strictEqual(f.hides('Film-poster.jpg'), false);
+    });
+});
+
+test('with the setting on a video\'s files are its own, and no row of the list', function () {
+    withSetting(true, function () {
+        var f = MediaMeta.forFolder(['Film.mkv', 'Film.nfo', 'Film-poster.jpg', 'Film-fanart.jpg', 'Holiday.jpg', 'notes.nfo']);
+        assert.strictEqual(f.of('Film.mkv').art, 'Film-poster.jpg');
+        assert.strictEqual(f.hides('Film.nfo'), true);
+        assert.strictEqual(f.hides('Film-poster.jpg'), true);
+        // Only what is shown with the video is taken out of the list.
+        assert.strictEqual(f.hides('Film-fanart.jpg'), false);
+        assert.strictEqual(f.hides('Holiday.jpg'), false);
+        assert.strictEqual(f.hides('notes.nfo'), false);
+        assert.strictEqual(f.hides('Film.mkv'), false);
+        assert.strictEqual(f.hides('toString'), false);
+    });
+});

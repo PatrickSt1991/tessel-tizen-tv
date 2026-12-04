@@ -1,0 +1,423 @@
+/* Film and episode details from the files a library manager leaves next to
+ * a video (issue #203): a picture in the row, and a panel beside the list
+ * with title, year, plot, genre, cast, director, runtime and rating of the
+ * row the cursor is on.  Behind Settings → Film and episode info in
+ * folders, off by default.
+ *
+ * Two families of files are read:
+ *   JRiver Media Center   Film.mkv → Film_mkv_JRSidecar.xml and Film.jpg
+ *   Kodi, Jellyfin, Emby, tinyMediaManager
+ *                         Film.mkv → Film.nfo and Film-poster.jpg or
+ *                         Film-thumb.jpg; movie.nfo, poster.jpg or
+ *                         folder.jpg when the film has a folder to itself
+ *
+ * Nothing is indexed or kept: a folder's files are matched by name when it
+ * is listed, and a details file is read when the cursor rests on its row.
+ *
+ * The first half (pair, parse) is plain data in, data out; the second half
+ * draws into #view-browse, for the USB, SMB and WebDAV browsers alike. */
+
+var MediaMeta = (function () {
+    var IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
+    // Which picture stands for a video, best first: <video's name> + one of
+    // these + an image extension.  '' is JRiver's Film.jpg.
+    var ART_SUFFIXES = ['-poster', '-thumb', '', '-landscape', '-fanart'];
+    // …and for a video that is the only one in its folder.
+    // cover.jpg is left to the music it usually belongs to.
+    var FOLDER_ART = ['poster', 'folder', 'movie', 'landscape', 'fanart'];
+
+    function stem(name) {
+        var dot = name.lastIndexOf('.');
+        return dot < 0 ? name : name.slice(0, dot);
+    }
+    function ext(name) {
+        var dot = name.lastIndexOf('.');
+        return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+    }
+
+    /* Match the videos among a folder's file names with their details file
+     * and picture.  Names are compared without regard to case.  Returns
+     * { "Film.mkv": { info: "Film.nfo" | null, kind: 'nfo' | 'jriver' | null,
+     *                 art: "Film-poster.jpg" | null } }, with an entry only
+     * for a video that has at least one of the two. */
+    function pair(names) {
+        var byLower = {}, videos = [];
+        (names || []).forEach(function (n) {
+            if (!n) return;
+            n = String(n);
+            byLower[n.toLowerCase()] = n;
+            if (FileTypes.kind(n) === 'video') videos.push(n);
+        });
+        function image(base) {
+            for (var i = 0; i < IMAGE_EXTS.length; i++) {
+                var hit = byLower[(base + '.' + IMAGE_EXTS[i]).toLowerCase()];
+                if (hit) return hit;
+            }
+            return null;
+        }
+        var alone = videos.length === 1, out = {};
+        videos.forEach(function (v) {
+            var s = stem(v), info = byLower[(s + '_' + ext(v) + '_JRSidecar.xml').toLowerCase()] || null;
+            var kind = info ? 'jriver' : null;
+            if (!info) {
+                info = byLower[(s + '.nfo').toLowerCase()] || (alone && byLower['movie.nfo']) || null;
+                if (info) kind = 'nfo';
+            }
+            var art = null, i;
+            for (i = 0; i < ART_SUFFIXES.length && !art; i++) art = image(s + ART_SUFFIXES[i]);
+            for (i = 0; alone && i < FOLDER_ART.length && !art; i++) art = image(FOLDER_ART[i]);
+            if (info || art) out[v] = { info: info, kind: kind, art: art };
+        });
+        return out;
+    }
+
+    /* ── Reading a details file ───────────────────────────────────────── */
+    var ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' };
+    function unescapeXml(s) {
+        return String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (all, e) {
+            if (e.charAt(0) !== '#') return ENTITIES[e.toLowerCase()] || all;
+            var hex = e.charAt(1) === 'x' || e.charAt(1) === 'X';
+            var cp = parseInt(e.slice(hex ? 2 : 1), hex ? 16 : 10);
+            if (!(cp > 0) || cp > 0x10FFFF) return all;
+            if (cp < 0x10000) return String.fromCharCode(cp);
+            cp -= 0x10000;
+            return String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+        });
+    }
+    /* The text of an element's content: CDATA unwrapped, entities resolved,
+     * runs of blanks within a line folded. */
+    function textOf(raw) {
+        var s = String(raw || '');
+        var cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(s);
+        s = cdata ? cdata[1] : unescapeXml(s);
+        return s.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+    }
+    function split(s, by) {
+        return String(s || '').split(by).map(function (p) { return p.trim(); })
+                              .filter(function (p) { return !!p; });
+    }
+    function int(s) {
+        var n = parseInt(s, 10);
+        return n >= 0 ? n : null;
+    }
+    function plausibleYear(y) { return y >= 1880 && y <= 2100 ? y : null; }
+    /* What a file had to say, or null when it said nothing worth a panel. */
+    function useful(m) {
+        return m.title || m.show || m.plot || m.cast.length || m.directors.length ? m : null;
+    }
+
+    /* JRiver's sidecar: one <Field Name="…"> per library field.  Lists are
+     * separated by semicolons, Date counts days from 30 December 1899 and
+     * Duration is in seconds. */
+    function parseJRiver(text) {
+        var item = /<Item>([\s\S]*?)<\/Item>/i.exec(String(text || ''));
+        if (!item) return null;
+        var f = {}, re = /<Field\s+Name="([^"]*)"\s*>([\s\S]*?)<\/Field>/gi, m;
+        while ((m = re.exec(item[1]))) f[unescapeXml(m[1]).toLowerCase()] = textOf(m[2]);
+
+        var year = plausibleYear(int(f['date (year)']) || 0);
+        var days = parseFloat(f.date);
+        if (!year && days > 0)
+            year = plausibleYear(new Date(Date.UTC(1899, 11, 30) + Math.floor(days) * 86400000).getUTCFullYear());
+        var seconds = parseFloat(f.duration);
+        // "TMDB 0.0" is an episode nobody has rated yet.
+        var rating = f['critic rating'] || '';
+        if (!(parseFloat(rating.replace(/^\D+/, '')) > 0)) rating = '';
+        return useful({
+            title:     f.name || '',
+            show:      f.series || '',
+            season:    f.series ? int(f.season) : null,
+            episode:   f.series ? int(f.episode) : null,
+            year:      year,
+            plot:      f.description || '',
+            genres:    split(f.genre, ';'),
+            cast:      split(f.actors, ';'),
+            directors: split(f.director, ';'),
+            runtime:   seconds >= 30 ? Math.round(seconds / 60) : null,
+            rating:    rating,
+            age:       f['access rating'] || f['mpaa rating'] || ''
+        });
+    }
+
+    /* A Kodi-style .nfo: <movie>, <episodedetails> or <tvshow> with one
+     * element per fact.  A .nfo can also be a release group's text file or
+     * a bare link to a film site; those have no such element and give null.
+     * Of a file describing several episodes, the first is read. */
+    function parseNfo(text) {
+        var src = String(text || '');
+        var open = /<(movie|episodedetails|tvshow|musicvideo)(?:\s[^>]*)?>/i.exec(src);
+        if (!open) return null;
+        var from = open.index + open[0].length;
+        var close = src.toLowerCase().indexOf('</' + open[1].toLowerCase(), from);
+        var body = close < 0 ? src.slice(from) : src.slice(from, close);
+
+        function blocks(s, tag) {
+            var re = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '\\s*>', 'gi'), out = [], m;
+            while ((m = re.exec(s))) out.push(m[1]);
+            return out;
+        }
+        function first(s, tag) { var b = blocks(s, tag); return b.length ? textOf(b[0]) : ''; }
+
+        var cast = blocks(body, 'actor').map(function (a) { return first(a, 'name'); })
+                                        .filter(function (n) { return !!n; });
+        // <ratings><rating name="imdb" default="true"><value>7.9</value>…:
+        // the default one, else the first; older files have a bare <rating>.
+        var rating = '', ratings = blocks(body, 'ratings')[0];
+        if (ratings) {
+            var marked = /<rating\s[^>]*default="true"[^>]*>([\s\S]*?)<\/rating\s*>/i.exec(ratings);
+            rating = first(marked ? marked[1] : ratings, 'value');
+        }
+        // Elements with elements of their own, whose <name>, <title>,
+        // <rating> or <thumb> are not the film's.
+        ['actor', 'ratings', 'set', 'fileinfo', 'resume', 'fanart', 'art', 'producer'].forEach(function (tag) {
+            body = body.replace(new RegExp('<' + tag + '(?:\\s[^>]*)?>[\\s\\S]*?</' + tag + '\\s*>', 'gi'), '');
+        });
+        rating = parseFloat(rating || first(body, 'rating'));
+
+        function list(tag) {
+            var out = [];
+            blocks(body, tag).forEach(function (b) { out = out.concat(split(textOf(b), /\s+\/\s+|\s*\|\s*/)); });
+            return out;
+        }
+        var date = /\d{4}/.exec(first(body, 'year') || first(body, 'premiered') ||
+                                first(body, 'aired') || first(body, 'releasedate'));
+        var episode = /^episodedetails$/i.test(open[1]);
+        return useful({
+            title:     first(body, 'title'),
+            show:      first(body, 'showtitle'),
+            season:    episode ? int(first(body, 'season')) : null,
+            episode:   episode ? int(first(body, 'episode')) : null,
+            year:      date ? plausibleYear(parseInt(date[0], 10)) : null,
+            plot:      first(body, 'plot') || first(body, 'outline'),
+            genres:    list('genre'),
+            cast:      cast,
+            directors: list('director'),
+            runtime:   int(first(body, 'runtime')) || null,
+            rating:    rating > 0 ? (Math.round(rating * 10) / 10).toFixed(1) : '',
+            age:       first(body, 'mpaa')
+        });
+    }
+
+    function parse(text, kind) {
+        return kind === 'jriver' ? parseJRiver(text) : parseNfo(text);
+    }
+
+    /* ── In the folder list ───────────────────────────────────────────── */
+    var MAX_INFO_BYTES = 1024 * 1024;
+    var SETTLE_MS = 250;            // the cursor rests this long before a file is read
+    var PANEL_LINGER_MS = 600;
+    var THUMBS_WITHOUT_OBSERVER = 12;
+    var MAX_CAST = 8;
+    var NONE = { of: function () { return null; }, hides: function () { return false; } };
+
+    function enabled() { return typeof Settings !== 'undefined' && !!Settings.get('showMeta'); }
+
+    /* What a browser needs to know about the folder it is about to list,
+     * from all of its file names: of(name) gives a video its files (see
+     * pair), hides(name) is true for those files themselves, which the
+     * listing then leaves out: they show as the video's picture and
+     * details.  With the setting off nothing is matched or hidden. */
+    function forFolder(names) {
+        if (!enabled()) return NONE;
+        var pairs = pair(names), hidden = {};
+        Object.keys(pairs).forEach(function (v) {
+            if (pairs[v].info) hidden[pairs[v].info] = true;
+            if (pairs[v].art)  hidden[pairs[v].art]  = true;
+        });
+        return {
+            of:    function (name) { return pairs[name] || null; },
+            hides: function (name) { return hidden[name] === true; }
+        };
+    }
+
+    /* Mark a video's row with what was found for it.  locate(fileName)
+     * says where a file of the folder is: { uri: for an <img>, src: what
+     * Browser.readHead reads (a Tizen File or an http URL) }. */
+    function tag(li, found, name, locate) {
+        if (!found) return;
+        var art = found.art && locate(found.art);
+        var info = found.info && locate(found.info);
+        if (art && art.uri) li.dataset.art = art.uri;
+        li.dataset.meta = '1';
+        li.metaFiles = {
+            title: stem(name),
+            art:   (art && art.uri) || '',
+            info:  info ? { src: info.src || info.uri, key: info.uri || found.info, kind: found.kind } : null
+        };
+    }
+
+    function $(id) { return document.getElementById(id); }
+
+    /* Pictures of the rows near the screen, and only those: a season is
+     * dozens of full-size stills.  One that scrolls away is let go again. */
+    var thumbObserver = null;
+    function loadThumbs(ul) {
+        if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null; }
+        var rows = ul.querySelectorAll('li[data-art]');
+        if (!rows.length) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            for (var i = 0; i < rows.length && i < THUMBS_WITHOUT_OBSERVER; i++) showThumb(rows[i]);
+            return;
+        }
+        thumbObserver = new IntersectionObserver(function (seen) {
+            seen.forEach(function (s) {
+                if (s.isIntersecting) showThumb(s.target); else dropThumb(s.target);
+            });
+        }, { root: ul, rootMargin: '600px 0px' });
+        for (var j = 0; j < rows.length; j++) thumbObserver.observe(rows[j]);
+    }
+    function showThumb(li) {
+        var slot = li.querySelector('.icon');
+        if (!slot || slot.querySelector('img')) return;
+        var img = document.createElement('img');
+        img.alt = '';
+        img.onload  = function () { slot.classList.add('has-thumb'); };
+        img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
+        img.src = li.dataset.art;
+        slot.appendChild(img);
+    }
+    function dropThumb(li) {
+        var slot = li.querySelector('.icon'), img = slot && slot.querySelector('img');
+        if (!img) return;
+        slot.classList.remove('has-thumb');
+        img.onload = img.onerror = null;
+        img.removeAttribute('src');
+        slot.removeChild(img);
+    }
+
+    /* The details files read so far, by where they are.  Emptied when it
+     * gets long rather than kept in order: it only saves re-reading while
+     * the cursor goes up and down a folder. */
+    var cache = {}, cached = 0, MAX_CACHED = 300;
+    function readInfo(info, cb) {
+        if (Object.prototype.hasOwnProperty.call(cache, info.key)) { cb(cache[info.key]); return; }
+        Browser.readHead(info.src, MAX_INFO_BYTES, function (err, bytes) {
+            var meta = null;
+            if (!err && bytes) {
+                var d = TextDecode.decode(bytes);
+                if (!d.binary) meta = parse(d.text, info.kind);
+            } else if (typeof Debug !== 'undefined') {
+                Debug.browse('details file ' + info.key + ': ' + (err && err.message || err));
+            }
+            if (!err) {
+                if (cached >= MAX_CACHED) { cache = {}; cached = 0; }
+                cache[info.key] = meta; cached++;
+            }
+            cb(meta);
+        });
+    }
+
+    function facts(m) {
+        var out = [];
+        if (m.season !== null && m.episode !== null) out.push(I18n.t('meta.episode', m.season, m.episode));
+        if (m.year) out.push(String(m.year));
+        if (m.runtime) out.push(I18n.t('meta.minutes', m.runtime));
+        if (m.age) out.push(m.age);
+        if (m.rating) out.push('★ ' + m.rating);
+        return out.join(' · ');
+    }
+
+    /* Fill the panel for one row; files null empties it. */
+    function paint(files, m) {
+        var art = $('meta-art');
+        if (!art) return;
+        m = m || {};
+        var title = m.title || (files && files.title) || '';
+        // The series' name on its own line, unless the title carries it.
+        var show = m.show && title.toLowerCase().indexOf(m.show.toLowerCase()) < 0 ? m.show : '';
+        var src = (files && files.art) || '';
+        if (art.getAttribute('src') !== src) {
+            if (src) art.setAttribute('src', src); else art.removeAttribute('src');
+        }
+        art.classList.toggle('hidden', !src);
+        function text(id, value) {
+            var el = $(id);
+            el.textContent = value || '';
+            el.classList.toggle('hidden', !value);
+        }
+        text('meta-show', show);
+        text('meta-title', title);
+        text('meta-facts', files ? facts(m) : '');
+        text('meta-genres', (m.genres || []).join(' · '));
+        text('meta-plot', m.plot);
+        var dl = $('meta-people');
+        dl.innerHTML = '';
+        function people(label, names) {
+            if (!names || !names.length) return;
+            var dt = document.createElement('dt'), dd = document.createElement('dd');
+            dt.textContent = label;
+            dd.textContent = names.slice(0, MAX_CAST).join(', ') + (names.length > MAX_CAST ? ' …' : '');
+            dl.appendChild(dt); dl.appendChild(dd);
+        }
+        people(I18n.t('meta.director'), m.directors);
+        people(I18n.t('meta.cast'), m.cast);
+        // The names get what room the plot leaves; a group that doesn't fit
+        // whole is left out rather than cut through.
+        while (dl.lastChild && dl.scrollHeight > dl.clientHeight + 1) {
+            dl.removeChild(dl.lastChild);
+            if (dl.lastChild) dl.removeChild(dl.lastChild);
+        }
+    }
+
+    /* The cursor moved.  A row with details has them shown once the cursor
+     * has rested on it for a moment, so holding Down doesn't read every
+     * file it passes; any other row of the list empties the panel. */
+    var settle = null, run = 0;
+    function onFocus(el) {
+        var ul = $('browse-list');
+        if (!ul || !el || el.parentNode !== ul) return;
+        clearTimeout(settle);
+        var seq = ++run, files = el.metaFiles;
+        if (!files) { paint(null); return; }
+        settle = setTimeout(function () {
+            if (!files.info) { paint(files); return; }
+            readInfo(files.info, function (meta) {
+                if (seq === run) paint(files, meta);
+            });
+        }, SETTLE_MS);
+    }
+
+    /* Every browse list is drawn into the same <ul>.  Whenever its rows
+     * change: make room for pictures and for the panel when there are rows
+     * that have them, take both away when there are none (another folder,
+     * Recently Played, a playlist).  A list that changes width may have
+     * wrapped its names differently, so the cursor's row is then brought
+     * back to where the list scrolling wants it. */
+    function init() {
+        var ul = $('browse-list'), view = $('view-browse');
+        if (!ul || !view) return;
+        if (typeof UI !== 'undefined' && UI.onFocus) UI.onFocus(onFocus);
+        if (typeof MutationObserver === 'undefined') return;
+        var leaving = null;
+        function update() {
+            var has = !!ul.querySelector('li[data-meta]');
+            clearTimeout(leaving);
+            if (has === view.classList.contains('with-meta')) return;
+            view.classList.toggle('with-meta', has);
+            var at = ul.querySelector('li.focused');
+            if (at) UI.focusOn(at);
+        }
+        new MutationObserver(function () {
+            ul.classList.toggle('with-thumbs', !!ul.querySelector('li[data-art]'));
+            loadThumbs(ul);
+            if (ul.querySelector('li[data-meta]')) { update(); return; }
+            // Nothing to show: the panel is emptied now, but keeps its place
+            // for a moment.  From one season to the next the list is briefly
+            // just "Loading…", and would jump to full width and back.
+            clearTimeout(settle); run++; paint(null);
+            clearTimeout(leaving);
+            leaving = setTimeout(update, PANEL_LINGER_MS);
+        }).observe(ul, { childList: true });
+    }
+
+    return {
+        pair:      pair,
+        parse:     parse,
+        forFolder: forFolder,
+        tag:       tag,
+        init:      init
+    };
+})();
+
+// Ignored by the Tizen/browser build; lets Node tests drive the module.
+if (typeof module !== 'undefined' && module.exports) module.exports = MediaMeta;

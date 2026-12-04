@@ -88,12 +88,18 @@ var UI = (function () {
         });
     }
 
+    /* Called with the element every time the cursor lands on one: the
+     * details panel beside a folder list follows it (js/media-meta.js). */
+    var focusWatchers = [];
+    function onFocus(fn) { focusWatchers.push(fn); }
+
     function focusOn(el) {
         if (!el) return;
         // Clear .focused from everywhere, not just current focusables, so the
         // class doesn't leak across overlays.
         clearFocus();
         el.classList.add('focused');
+        for (var w = 0; w < focusWatchers.length; w++) focusWatchers[w](el);
         // Leaving a text field takes the on-screen keyboard down with it.  A
         // list row can't hold DOM focus itself, so without this the field
         // kept it (and the keyboard) while the cursor was visibly on a row,
@@ -354,6 +360,7 @@ var UI = (function () {
     return {
         showView:          showView,
         focusOn:           focusOn,
+        onFocus:           onFocus,
         focusInList:       focusInList,
         centredScrollTop:  centredScrollTop,
         edgeScrollTop:     edgeScrollTop,
