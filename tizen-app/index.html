@@ -321,61 +321,25 @@
             </div>
         </div>
 
-        <div class="settings-group">
-            <button class="settings-row" data-action="setting-ui-lang" data-focus>
+        <!-- Every group of settings is collapsed behind its header (issue
+             #208): the page opens as a short list of groups instead of one
+             long list of rows.  The header is a focusable button that opens
+             its group on press.  For the groups with text fields this also
+             keeps the D-pad off the inputs, which popped the on-screen
+             keyboard on the way past and could lag or crash slower Tizen
+             firmware (issue #28). -->
+        <button class="settings-section-toggle" data-toggle="grp-general" aria-expanded="false" data-focus>
+            <span class="settings-section-title" data-i18n="settings.secGeneral">General</span>
+            <span class="settings-section-chev" aria-hidden="true">▸</span>
+        </button>
+        <div class="settings-group is-collapsed" id="grp-general">
+            <button class="settings-row" data-action="setting-ui-lang">
                 <div class="settings-label" data-i18n="settings.uiLang">App language</div>
                 <div class="settings-value" id="setting-ui-lang-value"></div>
             </button>
             <button class="settings-row" data-action="setting-start-screen">
                 <div class="settings-label" data-i18n="settings.startScreen">Start screen</div>
                 <div class="settings-value" id="setting-start-screen-value">Home screen</div>
-            </button>
-            <button class="settings-row" data-action="setting-audio-lang">
-                <div class="settings-label" data-i18n="settings.audioLang">Preferred audio language</div>
-                <div class="settings-value" id="setting-audio-lang-value">Auto</div>
-            </button>
-            <button class="settings-row" data-action="setting-subtitle-lang">
-                <div class="settings-label" data-i18n="settings.subtitleLang">Preferred subtitle language</div>
-                <div class="settings-value" id="setting-subtitle-lang-value">Off</div>
-            </button>
-            <button class="settings-row" data-action="setting-repeat-mode">
-                <div class="settings-label" data-i18n="settings.repeatMode">Repeat mode</div>
-                <div class="settings-value" id="setting-repeat-mode-value">Off</div>
-            </button>
-            <button class="settings-row" data-action="setting-auto-play">
-                <div class="settings-label" data-i18n="settings.autoPlay">Auto-play next file</div>
-                <div class="settings-value" id="setting-auto-play-value">On</div>
-            </button>
-            <button class="settings-row" data-action="setting-resume-mode">
-                <div class="settings-label" data-i18n="settings.resume">Resume playback</div>
-                <div class="settings-value" id="setting-resume-mode-value">Ask</div>
-            </button>
-            <button class="settings-row" data-action="setting-recent">
-                <div class="settings-label" data-i18n="home.recent">Recently Played</div>
-                <div class="settings-value" id="setting-recent-value">On</div>
-            </button>
-            <button class="settings-row" data-action="setting-recent-clear">
-                <span class="settings-label" data-i18n="settings.recentClear">Clear Recently Played</span>
-            </button>
-            <button class="settings-row" data-action="setting-shuffle">
-                <div class="settings-label" data-i18n="settings.shuffle">Shuffle playlist</div>
-                <div class="settings-value" id="setting-shuffle-value">Off</div>
-            </button>
-            <button class="settings-row" data-action="setting-browse-filter">
-                <div class="settings-label" data-i18n="settings.browseFilter">File browser shows</div>
-                <div class="settings-value" id="setting-browse-filter-value">All files</div>
-            </button>
-            <button class="settings-row" data-action="setting-show-hidden">
-                <div class="settings-label" data-i18n="settings.showHidden">Show hidden files</div>
-                <div class="settings-value" id="setting-show-hidden-value">Off</div>
-            </button>
-            <button class="settings-row" data-action="setting-folder-play">
-                <div class="settings-label" data-i18n="settings.folderPlayRows">Play all / Shuffle all in folders</div>
-                <div class="settings-value" id="setting-folder-play-value">On</div>
-            </button>
-            <button class="settings-row" data-action="setting-show-meta">
-                <div class="settings-label" data-i18n="settings.showMeta">Film and episode info in folders</div>
-                <div class="settings-value" id="setting-show-meta-value">Off</div>
             </button>
             <button class="settings-row" data-action="setting-list-scroll">
                 <div class="settings-label" data-i18n="settings.listScroll">Scrolling in lists</div>
@@ -385,31 +349,56 @@
                 <div class="settings-label" data-i18n="settings.network">Network access</div>
                 <div class="settings-value" id="setting-network-value">Servers you set up</div>
             </button>
-            <button class="settings-row" data-action="setting-slideshow-interval">
-                <div class="settings-label" data-i18n="settings.slideshow">Slideshow interval</div>
-                <div class="settings-value" id="setting-slideshow-interval-value">5 seconds</div>
-            </button>
-            <button class="settings-row" data-action="setting-aspect-mode">
-                <div class="settings-label" data-i18n="settings.aspect">Video aspect ratio</div>
-                <div class="settings-value" id="setting-aspect-mode-value">Fit screen (keep black bars)</div>
-            </button>
             <button class="settings-row" data-action="setting-show-support">
                 <div class="settings-label" data-i18n="settings.showSupport">Show Ko-fi donation banner</div>
                 <div class="settings-value" id="setting-show-support-value">On</div>
             </button>
         </div>
 
-        <!-- Subtitle appearance is moved ABOVE the network-input sections
-             below: those sections contain text fields that pop the on-screen
-             keyboard the moment a focus lands on them, and on slower Tizen
-             firmware the open/close-keyboard storm while scrolling past them
-             could lag the UI or crash the app entirely (issue #28).  Sections
-             that contain text inputs are now collapsed by default — the
-             header is a focusable button that expands the group on press, so
-             users navigating with the D-pad land on chevrons rather than
-             stepping through every input. -->
-        <h2 class="settings-section-title" data-i18n="settings.subAppearance">Subtitle appearance</h2>
-        <div class="settings-group">
+        <button class="settings-section-toggle" data-toggle="grp-playback" aria-expanded="false">
+            <span class="settings-section-title" data-i18n="settings.secPlayback">Playback</span>
+            <span class="settings-section-chev" aria-hidden="true">▸</span>
+        </button>
+        <div class="settings-group is-collapsed" id="grp-playback">
+            <button class="settings-row" data-action="setting-audio-lang">
+                <div class="settings-label" data-i18n="settings.audioLang">Preferred audio language</div>
+                <div class="settings-value" id="setting-audio-lang-value">Auto</div>
+            </button>
+            <button class="settings-row" data-action="setting-resume-mode">
+                <div class="settings-label" data-i18n="settings.resume">Resume playback</div>
+                <div class="settings-value" id="setting-resume-mode-value">Ask</div>
+            </button>
+            <button class="settings-row" data-action="setting-auto-play">
+                <div class="settings-label" data-i18n="settings.autoPlay">Auto-play next file</div>
+                <div class="settings-value" id="setting-auto-play-value">On</div>
+            </button>
+            <button class="settings-row" data-action="setting-repeat-mode">
+                <div class="settings-label" data-i18n="settings.repeatMode">Repeat mode</div>
+                <div class="settings-value" id="setting-repeat-mode-value">Off</div>
+            </button>
+            <button class="settings-row" data-action="setting-shuffle">
+                <div class="settings-label" data-i18n="settings.shuffle">Shuffle playlist</div>
+                <div class="settings-value" id="setting-shuffle-value">Off</div>
+            </button>
+            <button class="settings-row" data-action="setting-aspect-mode">
+                <div class="settings-label" data-i18n="settings.aspect">Video aspect ratio</div>
+                <div class="settings-value" id="setting-aspect-mode-value">Fit screen (keep black bars)</div>
+            </button>
+            <button class="settings-row" data-action="setting-slideshow-interval">
+                <div class="settings-label" data-i18n="settings.slideshow">Slideshow interval</div>
+                <div class="settings-value" id="setting-slideshow-interval-value">5 seconds</div>
+            </button>
+        </div>
+
+        <button class="settings-section-toggle" data-toggle="grp-subs" aria-expanded="false">
+            <span class="settings-section-title" data-i18n="settings.secSubtitles">Subtitles</span>
+            <span class="settings-section-chev" aria-hidden="true">▸</span>
+        </button>
+        <div class="settings-group is-collapsed" id="grp-subs">
+            <button class="settings-row" data-action="setting-subtitle-lang">
+                <div class="settings-label" data-i18n="settings.subtitleLang">Preferred subtitle language</div>
+                <div class="settings-value" id="setting-subtitle-lang-value">Off</div>
+            </button>
             <button class="settings-row" data-action="setting-subtitle-size">
                 <div class="settings-label" data-i18n="settings.subSize">Subtitle size</div>
                 <div class="settings-value" id="setting-subtitle-size-value">Medium</div>
@@ -433,6 +422,36 @@
             <button class="settings-row" data-action="setting-subtitle-bg">
                 <div class="settings-label" data-i18n="settings.subBg">Subtitle background</div>
                 <div class="settings-value" id="setting-subtitle-bg-value">None</div>
+            </button>
+        </div>
+
+        <button class="settings-section-toggle" data-toggle="grp-browse" aria-expanded="false">
+            <span class="settings-section-title" data-i18n="settings.secBrowsing">Browsing</span>
+            <span class="settings-section-chev" aria-hidden="true">▸</span>
+        </button>
+        <div class="settings-group is-collapsed" id="grp-browse">
+            <button class="settings-row" data-action="setting-browse-filter">
+                <div class="settings-label" data-i18n="settings.browseFilter">File browser shows</div>
+                <div class="settings-value" id="setting-browse-filter-value">All files</div>
+            </button>
+            <button class="settings-row" data-action="setting-show-hidden">
+                <div class="settings-label" data-i18n="settings.showHidden">Show hidden files</div>
+                <div class="settings-value" id="setting-show-hidden-value">Off</div>
+            </button>
+            <button class="settings-row" data-action="setting-folder-play">
+                <div class="settings-label" data-i18n="settings.folderPlayRows">Play all / Shuffle all in folders</div>
+                <div class="settings-value" id="setting-folder-play-value">On</div>
+            </button>
+            <button class="settings-row" data-action="setting-show-meta">
+                <div class="settings-label" data-i18n="settings.showMeta">Film and episode info in folders</div>
+                <div class="settings-value" id="setting-show-meta-value">Off</div>
+            </button>
+            <button class="settings-row" data-action="setting-recent">
+                <div class="settings-label" data-i18n="home.recent">Recently Played</div>
+                <div class="settings-value" id="setting-recent-value">On</div>
+            </button>
+            <button class="settings-row" data-action="setting-recent-clear">
+                <span class="settings-label" data-i18n="settings.recentClear">Clear Recently Played</span>
             </button>
         </div>
 
