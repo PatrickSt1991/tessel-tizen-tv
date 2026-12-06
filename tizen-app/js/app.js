@@ -2599,7 +2599,7 @@
      * someone stuck in a language they can't read still finds theirs. */
     function uiLanguageName(code) {
         return code ? I18n.languageName(I18n.match(code))
-                    : I18n.t('uiLang.followTv', I18n.languageName(I18n.current()));
+                    : I18n.t('uiLang.followTv', I18n.languageName(I18n.tvLanguage()));
     }
     function openUiLangPicker() {
         pickerSetting = 'uiLanguage';
