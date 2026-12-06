@@ -118,3 +118,30 @@ test('the Ko-fi banner shows until switched off', function () {
     assert.strictEqual(loadSettings(null).get('showSupport'), true);
     assert.strictEqual(loadSettings({ showSupport: false }).get('showSupport'), false);
 });
+
+/* Issue #208: Settings is a short list of groups, not one long list of rows. */
+test('every settings row sits in a group that starts collapsed behind its own header', function () {
+    var html = fs.readFileSync(path.join(__dirname, '../../tizen-app/index.html'), 'utf8');
+    var page = html.slice(html.indexOf('<section id="view-settings"'), html.indexOf('id="picker"'));
+    var toggles = [], m;
+    var reT = /<button class="settings-section-toggle" data-toggle="([^"]+)" aria-expanded="false"( data-focus)?>/g;
+    while ((m = reT.exec(page))) toggles.push({ id: m[1], first: !!m[2] });
+    var groups = [];
+    var reG = /<div class="settings-group([^"]*)"(?: id="([^"]+)")?>/g;
+    while ((m = reG.exec(page))) groups.push({ id: m[2] || '', collapsed: / is-collapsed/.test(m[1]) });
+
+    assert.deepStrictEqual(groups.filter(function (g) { return !g.id || !g.collapsed; }), []);
+    assert.deepStrictEqual(groups.map(function (g) { return g.id; }), toggles.map(function (t) { return t.id; }));
+    assert.deepStrictEqual(toggles.slice(0, 4).map(function (t) { return t.id; }),
+                           ['grp-general', 'grp-playback', 'grp-subs', 'grp-browse']);
+    // The cursor starts on the first header: nothing else is marked.
+    assert.deepStrictEqual(toggles.map(function (t) { return t.first; }).indexOf(true), 0);
+    assert.strictEqual(page.split(' data-focus').length - 1, 1);
+
+    // No row outside a group, and the subtitle rows are together.
+    var outside = page.replace(/<div class="settings-group[^>]*>[\s\S]*?\n        <\/div>/g, '');
+    assert.strictEqual(outside.indexOf('settings-row'), -1);
+    var subs = page.slice(page.indexOf('id="grp-subs"'), page.indexOf('data-toggle="grp-browse"'));
+    assert.deepStrictEqual(subs.match(/data-action="setting-[a-z-]+"/g).map(function (a) { return a.slice(21, -1); }),
+        ['subtitle-lang', 'subtitle-size', 'subtitle-font', 'subtitle-color', 'subtitle-weight', 'subtitle-position', 'subtitle-bg']);
+});

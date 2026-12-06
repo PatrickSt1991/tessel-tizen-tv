@@ -958,10 +958,11 @@ button:focus { outline: none; }
 
 /* Collapsible section header — looks like the bare h2 above, but is a
  * focusable button so D-pad navigation can expand the group on press.
- * Sections containing text-input rows (SMB, Debug logging) are collapsed
- * by default so passing them with the D-pad doesn't pop the on-screen
- * keyboard for every input on the way past — that was the trigger for
- * the lag / crash described in issue #28. */
+ * Every group of settings starts collapsed (issue #208), so the page opens
+ * as a short list of groups.  For the ones with text-input rows (SMB, Debug
+ * logging) that also keeps the D-pad from popping the on-screen keyboard
+ * for every input on the way past, the trigger for the lag / crash
+ * described in issue #28. */
 .settings-section-toggle {
     width: 100%;
     display: flex;
