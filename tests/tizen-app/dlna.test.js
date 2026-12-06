@@ -334,3 +334,74 @@ test('a text file the server lists by itself is still an entry', function () {
     assert.strictEqual(got[0].url, 'http://nas:8200/MediaItems/5.txt');
     assert.strictEqual(got[0].subs, undefined);
 });
+
+/* ── the search and Back (issue #208) ── */
+function el() {
+    return { innerHTML: '', textContent: '', dataset: {}, classList: { add: function () {} },
+             appendChild: function () {}, addEventListener: function () {} };
+}
+function loadDlnaScreen() {
+    var s = { views: [], xhrs: [], handlers: [], wentBack: 0 };
+    var els = {};
+    var sandbox = {
+        module: { exports: {} },
+        FileTypes: require('../../tizen-app/js/filetypes.js'),
+        document: {
+            getElementById: function (id) { return els[id] || (els[id] = el()); },
+            createElement: el
+        },
+        UI: { showView: function (v) { s.views.push(v); }, focusInList: function () {} },
+        I18n: { t: function (k) { return k; } },
+        SMB: { ensureService: function (cb) { cb(null); } },
+        Remote: {
+            KEY: { BACK: 10009 },
+            push: function (h) { s.handlers.push(h); return h; },
+            pop: function (h) { s.handlers.splice(s.handlers.indexOf(h), 1); }
+        },
+        XMLHttpRequest: function () {
+            this.open = function () {}; this.setRequestHeader = function () {}; this.send = function () {};
+            s.xhrs.push(this);
+        }
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../tizen-app/js/dlna.js'), 'utf8'), sandbox);
+    s.D = sandbox.module.exports;
+    s.answer = function (i, reply) { s.xhrs[i].responseText = JSON.stringify(reply); s.xhrs[i].onload(); };
+    s.back = function () { return s.handlers[s.handlers.length - 1](10009); };
+    return s;
+}
+
+test('a search that answers after Back does not pull the screen back', function () {
+    var s = loadDlnaScreen();
+    s.D.openBrowser(function () { s.wentBack++; });
+    assert.strictEqual(s.xhrs.length, 1);
+    assert.strictEqual(s.back(), true);
+    assert.strictEqual(s.wentBack, 1);
+    assert.strictEqual(s.handlers.length, 0);
+    var shown = s.views.length;
+    s.answer(0, { ok: true, servers: [] });
+    assert.strictEqual(s.views.length, shown, 'the late answer opened the DLNA screen again');
+    // A failed search that answers late stays away too.
+    s.D.openBrowser(function () { s.wentBack++; });
+    s.back();
+    shown = s.views.length;
+    s.answer(1, { ok: false, error: 'no network' });
+    assert.strictEqual(s.views.length, shown);
+});
+
+test('what a search found after Back is still there for the Servers list', function () {
+    var s = loadDlnaScreen();
+    s.D.openBrowser(function () {});
+    s.back();
+    s.answer(0, { ok: true, servers: [{ name: 'NAS', control: 'http://nas/ctl' }] });
+    assert.deepStrictEqual(Array.from(s.D.found()).map(function (x) { return x.name; }), ['NAS']);
+    assert.strictEqual(s.xhrs.length, 1, 'the server was opened although the screen was left');
+});
+
+test('a search someone waits for shows its result and keeps Back', function () {
+    var s = loadDlnaScreen();
+    s.D.openBrowser(function () {});
+    var shown = s.views.length;
+    s.answer(0, { ok: true, servers: [] });
+    assert.strictEqual(s.views.length, shown + 1);
+    assert.strictEqual(s.handlers.length, 1);
+});

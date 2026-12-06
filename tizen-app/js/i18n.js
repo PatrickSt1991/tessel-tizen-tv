@@ -106,16 +106,20 @@ var I18n = (function () {
      * asynchronously); before that, the WebView's navigator.language. */
     function chosen() {
         var s = explicitSetting();
-        if (s) return match(s);
+        return s ? match(s) : tvLanguage();
+    }
+    /* The TV's own language, whatever the app is set to. */
+    function tvLanguage() {
         var tv = '';
         try { tv = localStorage.getItem(TV_LOCALE_KEY) || ''; } catch (e) {}
         return match(tv || ((typeof navigator !== 'undefined') && (navigator.language || navigator.userLanguage)));
     }
 
-    /* Ask the TV for its menu language.  If it differs from what this start
-     * picked, remember it and reload once so the whole UI follows. */
+    /* Ask the TV for its menu language and remember it.  If the app follows
+     * the TV and this start picked something else, reload once so the whole
+     * UI follows.  With a language of its own the app only remembers it, for
+     * the "Same as the TV" entry in the language list. */
     function followTvLocale() {
-        if (explicitSetting()) return;
         if (typeof tizen === 'undefined' || !tizen.systeminfo) return;
         try {
             tizen.systeminfo.getPropertyValue('LOCALE', function (l) {
@@ -124,7 +128,7 @@ var I18n = (function () {
                 try { stored = localStorage.getItem(TV_LOCALE_KEY) || ''; } catch (e) {}
                 if (l && l.language && l.language !== stored) {
                     try { localStorage.setItem(TV_LOCALE_KEY, l.language); } catch (e) {}
-                    if (code !== current && typeof location !== 'undefined' && location.reload) location.reload();
+                    if (!explicitSetting() && code !== current && typeof location !== 'undefined' && location.reload) location.reload();
                 }
             }, function () {});
         } catch (e) {}
@@ -212,6 +216,7 @@ var I18n = (function () {
         t: t,
         apply: apply,
         current: function () { return current; },
+        tvLanguage: tvLanguage,
         languages: function () { return LANGUAGES.slice(); },
         languageName: languageName,
         setLanguage: setLanguage,

@@ -139,3 +139,22 @@ test('the setup page and its en.json agree on the keys', function () {
         return src.indexOf("'" + k + "'") < 0 && src.indexOf('"' + k + '"') < 0;
     }), []);
 });
+
+/* Issue #208: with Spanish picked, the list offered "Same as the TV (Español)". */
+test('the TV\'s language is the TV\'s, whatever language the app itself is set to', function () {
+    var had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: function (k) { return k === 'vlctv_tv_locale_v1' ? 'nl_NL' : null; } }
+    });
+    try {
+        I18n._setTables({}, {}, 'es-ES');
+        assert.strictEqual(I18n.current(), 'es-ES');
+        assert.strictEqual(I18n.tvLanguage(), 'nl-NL');
+        assert.strictEqual(I18n.languageName(I18n.tvLanguage()), 'Nederlands');
+    } finally {
+        if (had) Object.defineProperty(globalThis, 'localStorage', had);
+        else delete globalThis.localStorage;
+        I18n._setTables({}, null, 'en');
+    }
+});

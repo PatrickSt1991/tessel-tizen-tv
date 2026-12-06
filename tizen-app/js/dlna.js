@@ -93,6 +93,7 @@ var DLNA = (function () {
     var backHandler = null;
     var exitTo = null;       // where Back from the top goes: the Servers list, else Home
     var picked = false;      // opened from the Servers list: no list of our own above it
+    var searchRun = 0;       // counts searches started and screens left: an answer for an older count is dropped
 
     function list() { return document.getElementById('browse-list'); }
     function head(title, path) {
@@ -133,13 +134,22 @@ var DLNA = (function () {
         server = null; folder = null; stack = [];
         head(I18n.t('dlna.title'), I18n.t('dlna.searching'));
         message('…', I18n.t('dlna.searching'));
+        /* The search takes up to 20 seconds.  Someone who pressed Back in the
+         * meantime is on another screen, without our Back handler: the answer
+         * must not pull them back here (the next Back would close the app). */
+        var run = ++searchRun;
         SMB.ensureService(function (err) {
-            if (err) { dbg('service did not start: ' + err.message); message('!', err.message); return; }
+            if (err) {
+                dbg('service did not start: ' + err.message);
+                if (run === searchRun) message('!', err.message);
+                return;
+            }
             request('GET', base() + '/dlna/discover', null, 20000, function (err2, res) {
                 if (err2 || !res || !res.ok) {
                     var why = err2 ? err2.message : (res && res.error) || 'search failed';
                     dbg('search failed: ' + why);
                     if (SMB.dumpServiceLogs) SMB.dumpServiceLogs('dlna search');
+                    if (run !== searchRun) return;   // left meanwhile
                     found = [];
                     showServers(why);
                     return;
@@ -151,6 +161,8 @@ var DLNA = (function () {
                  * case where those lines are needed, and they are otherwise
                  * unreachable from off the TV. */
                 if (SMB.dumpServiceLogs) SMB.dumpServiceLogs('dlna search');
+                // Left meanwhile: the Servers list still gets what was found.
+                if (run !== searchRun) return;
                 if (found.length === 1) openServer(found[0]);
                 else showServers();
             });
@@ -283,6 +295,7 @@ var DLNA = (function () {
         });
     }
     function teardownBack() {
+        searchRun++;
         if (backHandler) { Remote.pop(backHandler); backHandler = null; }
     }
 
