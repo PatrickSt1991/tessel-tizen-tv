@@ -206,11 +206,25 @@ var I18n = (function () {
         return code;
     }
 
-    load(chosen());
-    followTvLocale();
-    // This script sits at the end of <body>, so the markup is already there:
-    // translate it now, before the scripts after this one start painting values.
-    if (typeof document !== 'undefined' && document.querySelectorAll) apply(document);
+    /* index.html starts out hidden (class i18n-pending on <html>) so its
+     * English markup is never seen in another language's place. */
+    function reveal() {
+        if (typeof document === 'undefined' || !document.documentElement) return;
+        var root = document.documentElement;
+        var kept = String(root.className || '').split(/\s+/).filter(function (c) { return c && c !== 'i18n-pending'; });
+        root.className = kept.join(' ');
+    }
+
+    try {
+        load(chosen());
+        followTvLocale();
+        // This script sits at the end of <body>, so the markup is already there:
+        // translate it now, before the scripts after this one start painting values.
+        if (typeof document !== 'undefined' && document.querySelectorAll) apply(document);
+    } finally {
+        // Whatever went wrong above, a page in English beats a black screen.
+        reveal();
+    }
 
     return {
         t: t,

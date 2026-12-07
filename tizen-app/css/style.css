@@ -32,6 +32,11 @@
 
 * { box-sizing: border-box; }
 
+/* Until i18n.js has translated the markup (it takes this class off again):
+ * showing the English first makes the home tiles jump when a longer
+ * language replaces it. */
+html.i18n-pending body { visibility: hidden; }
+
 html, body {
     margin: 0; padding: 0;
     width: 100%; height: 100%;
