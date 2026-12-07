@@ -621,6 +621,20 @@ var SMB = (function () {
         srv = ref.host ? findServer(ref.host, ref.share) : '';
         return srv === null ? null : { srv: srv, path: ref.path };
     }
+    /* The stored history keys of files below folder dir on server srv, for
+     * ◄ on a folder row.  A file's key is a URL with its path encoded in
+     * it, so a prefix of the key will not do. */
+    function historyUnder(srv, dir) {
+        if (typeof WatchHistory === 'undefined') return [];
+        var prefix = String(dir || '').replace(/\/+$/, '') + '/';
+        var all = WatchHistory.entries();
+        return Object.keys(all).filter(function (k) {
+            // A file with only a note that it was cleared has nothing left.
+            if (!all[k].w && !all[k].r) return false;
+            var ref = historyRef(k);
+            return !!ref && ref.srv === (srv || '') && ref.path.indexOf(prefix) === 0;
+        });
+    }
     function isStreamUrl(u) {
         if (typeof u !== 'string') return false;
         if (u.indexOf(BASE + '/smb/stream') === 0) return true;
@@ -873,6 +887,14 @@ var SMB = (function () {
                 var subBadge = subs.length ? '<span class="meta">CC ×' + subs.length + '</span>' : '';
                 var seen = hist && !e.isDir && isPlayable(e.name) ? hist.state(playableUrl(join(path, e.name), current)) : null;
                 if (seen && seen.watched) li.classList.add('watched-item');
+                // ◄ forgets what was watched, as in a USB folder; app.js
+                // reads what to forget off the row.
+                if (seen && seen.lastTs) li.dataset.seen = '1';
+                if (hist && (e.isDir || seen)) {
+                    li.dataset.history = 'smb';
+                    li.dataset.name = e.name;
+                    li.dataset.path = join(path, e.name);
+                }
                 li.innerHTML =
                     (seen && seen.watched
                         ? '<span class="icon" title="' + esc(I18n.t('browse.watched')) + '">✓</span>'
@@ -1427,6 +1449,10 @@ var SMB = (function () {
         readText:        readText,
         // Used by watch-sync.js: a played URI as a file on a share, and back.
         historyRef:      historyRef,
+        // Used by app.js for ◄ in a share folder: what is stored below the
+        // focused folder, and the list drawn again with the cursor kept.
+        historyUnder:    function (dir) { return historyUnder(current, dir); },
+        redraw:          function (focusName) { render(folder, focusName); },
         historyKey:      function (srv, path) { return playableUrl(path, srv); },
         getBase:         function () { return BASE; },
         setBase:         function (b) { BASE = b; }

@@ -1049,31 +1049,38 @@
             } catch (e) { next(i + 1); }
         })(0);
     }
-    /* Handle ◄ in a USB folder listing.  On a file, forget its watched mark
-     * and resume position.  On a folder, ask for confirmation, then forget
-     * the history of every file below it.  Return false unless the focused
-     * row comes from listInto (data-history). */
+    /* Handle ◄ in a USB or SMB folder listing.  On a file, forget its
+     * watched mark and resume position.  On a folder, ask for confirmation,
+     * then forget the history of every file below it.  Return false unless
+     * the focused row comes from listInto or smb.js (data-history).  What
+     * is forgotten on a share is forgotten on the other TVs too when
+     * watched status is shared (js/watch-sync.js). */
     function forgetWatchedRow() {
         var li = document.querySelector('#browse-list li.focused');
-        if (!li || !li.dataset.history || !li.dataset.uri || state.view !== 'browse' || !state.browseDir) return false;
+        if (!li || !li.dataset.history) return false;
+        var onShare = li.dataset.history === 'smb';
+        if (!onShare && (!li.dataset.uri || state.view !== 'browse' || !state.browseDir)) return false;
         var dir = state.browseDir, uri = li.dataset.uri, name = li.dataset.name;
+        function redraw() { if (onShare) SMB.redraw(name); else listInto(dir, uri); }
         if (li.dataset.dir === '0') {
             if (!WatchHistory.forget([uri])) { UI.toast(I18n.t('watched.fileNothing')); return true; }
             UI.toast(I18n.t('watched.fileForgotten', name));
-            listInto(dir, uri);
+            WatchSync.push(uri);
+            redraw();
             return true;
         }
-        var prefix = uri.replace(/\/+$/, '') + '/';
-        var n = WatchHistory.urisUnder(prefix).length;
-        if (!n) { UI.toast(I18n.t('watched.nothing')); return true; }
-        openPicker(I18n.t('watched.forgetConfirm', name, n), [
+        var below = onShare ? SMB.historyUnder(li.dataset.path)
+                            : WatchHistory.urisUnder(uri.replace(/\/+$/, '') + '/');
+        if (!below.length) { UI.toast(I18n.t('watched.nothing')); return true; }
+        openPicker(I18n.t('watched.forgetConfirm', name, below.length), [
             { code: 'keep',   name: I18n.t('watched.keep') },
             { code: 'forget', name: I18n.t('watched.forget') }
         ], 'keep', function (val) {
             if (val !== 'forget') return;
-            WatchHistory.forgetUnder(prefix);
+            WatchHistory.forget(below);
             UI.toast(I18n.t('watched.forgotten', name));
-            listInto(dir, uri);
+            WatchSync.push(below[0]);
+            redraw();
         });
         return true;
     }
