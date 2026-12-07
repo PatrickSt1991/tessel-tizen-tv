@@ -293,6 +293,7 @@
                 Date.now() - lastResumeSaveAt > 5000) {
                 lastResumeSaveAt = Date.now();
                 WatchHistory.saveResumePos(state.playingUri, lastProgress.time, lastProgress.duration);
+                WatchSync.progress(state.playingUri);
             }
         });
         Player.setListener('oncomplete', function () {
@@ -304,6 +305,7 @@
             }
             // A file that played to the end counts as watched.
             WatchHistory.markWatched(state.playingUri);
+            WatchSync.push(state.playingUri);
             // Auto-play the next sibling if enabled and one exists; repeat-all
             // goes on by definition, wrapping round at the end.
             if ((Settings.get('autoPlay') || Settings.get('repeatMode') === 'all') && playNext(true)) return;
@@ -425,6 +427,7 @@
             case 'setting-repeat-mode':   openRepeatPicker(); break;
             case 'setting-auto-play':     openAutoPlayPicker(); break;
             case 'setting-resume-mode':   openResumeModePicker(); break;
+            case 'setting-shared-history': openSharedHistoryPicker(); break;
             case 'setting-recent':        openRecentPicker(); break;
             case 'setting-network':       openNetworkPicker(); break;
             case 'setting-recent-clear':  confirmRecentClear(); break;
@@ -1552,6 +1555,11 @@
             // Persist the exact position too — if the TV never wakes back
             // into the app, the next launch still resumes from here.
             WatchHistory.saveResumePos(state.playingUri, standbySnapshot.pos, lastProgress.duration);
+            // Straight away, not after push()'s delay: the TV is going to sleep.
+            if (Settings.get('sharedHistory')) {
+                var onShare = SMB.historyRef(state.playingUri);
+                if (onShare) WatchSync.sync(onShare.srv);
+            }
             try { Player.stop(); } catch (e) {}
         } else if (document.visibilityState === 'visible') {
             if (!standbySnapshot) return;
@@ -1616,6 +1624,7 @@
             // Starting over: drop the saved position so the file also opens
             // clean next time (until playback saves a new one).
             WatchHistory.clearResumePos(uri);
+            WatchSync.push(uri);
             pendingResume = null;
         } else {
             var resumeAt = WatchHistory.resumePosFor(uri);
@@ -1999,6 +2008,7 @@
             WatchHistory.markWatched(state.playingUri);
         else if (lastProgress.time > 0)   // time===0 → playback never started;
             WatchHistory.saveResumePos(state.playingUri, lastProgress.time, lastProgress.duration);
+        WatchSync.push(state.playingUri);
 
         resetScrub();
         Player.stop();
@@ -2480,6 +2490,7 @@
         document.getElementById('setting-repeat-mode-value').textContent   = repeatName(Settings.get('repeatMode'));
         document.getElementById('setting-auto-play-value').textContent     = I18n.t(Settings.get('autoPlay') ? 'common.on' : 'common.off');
         document.getElementById('setting-resume-mode-value').textContent   = resumeModeName(Settings.get('resumeMode'));
+        document.getElementById('setting-shared-history-value').textContent = I18n.t(Settings.get('sharedHistory') ? 'common.on' : 'common.off');
         document.getElementById('setting-recent-value').textContent        = I18n.t(Settings.get('recentHistory') ? 'common.on' : 'common.off');
         document.getElementById('setting-shuffle-value').textContent       = I18n.t(Settings.get('shuffle') ? 'common.on' : 'common.off');
         document.getElementById('setting-aspect-mode-value').textContent   = AspectRatio.nameFor(Settings.get('aspectMode'));
@@ -2848,6 +2859,19 @@
             Settings.set('resumeMode', val);
             refreshSettingsValues();
             UI.toast(I18n.t('toast.resume', resumeModeName(val)));
+        });
+    }
+    /* Watched marks and resume positions kept on the SMB share too, for
+     * other TVs (js/watch-sync.js, issue #217). */
+    function openSharedHistoryPicker() {
+        pickerSetting = 'sharedHistory';
+        openPicker(I18n.t('settings.sharedHistory'), [
+            { code: 'off', name: I18n.t('sharedHistory.offOption') },
+            { code: 'on',  name: I18n.t('sharedHistory.onOption') }
+        ], Settings.get('sharedHistory') ? 'on' : 'off', function (val) {
+            Settings.set('sharedHistory', val === 'on');
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.sharedHistory'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
         });
     }
     /* ── Recently Played on/off + clear (issue #142) ───────────────── */

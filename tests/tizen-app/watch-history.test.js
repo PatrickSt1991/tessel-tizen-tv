@@ -229,3 +229,37 @@ test('a file that is not on a USB drive is stored under its uri, as before', fun
         'file:///opt/usr/home/owner/content/a.mkv',
         'http://192.168.1.2:8127/smb/stream?path=/opt/media/USBDriveA1/a.mkv']);
 });
+
+test('a position or history cleared on purpose is noted; a finished file needs no note (issue #217)', function () {
+    var h = history();
+    h.saveResumePos('a', 20 * MIN, 40 * MIN);
+    h.clearResumePos('a');
+    h.clearResumePos('never-played');
+    h.saveResumePos('b', 20 * MIN, 40 * MIN);
+    h.saveResumePos('b', 10000, 40 * MIN);
+    h.saveResumePos('c', 20 * MIN, 40 * MIN);
+    h.markWatched('c');
+    h.markWatched('d');
+    h.forget(['d']);
+    var c = h.storage.json(h.CLEARED_KEY);
+    assert.deepStrictEqual(Object.keys(c).sort(), ['a', 'b', 'd']);
+    assert.ok(c.a.xr && c.b.xr && c.d.x && !c.d.xr);
+});
+
+test('entries() gives everything held per file and applyEntries() stores it back, leaving other files alone', function () {
+    var h = history();
+    h.markWatched('a');
+    h.saveResumePos('a', 20 * MIN, 40 * MIN);
+    h.saveResumePos('b', 5 * MIN, 40 * MIN);
+    h.markWatched('keep');
+    var e = h.entries();
+    assert.deepStrictEqual(Object.keys(e).sort(), ['a', 'b', 'keep']);
+    assert.ok(e.a.w && e.a.r.pos === 20 * MIN && e.b.r.dur === 40 * MIN);
+
+    h.applyEntries({ a: { w: e.a.w }, b: { xr: 5 }, c: { r: { pos: 7 * MIN, dur: 40 * MIN, ts: 9 } } });
+    assert.strictEqual(h.resumePosFor('a'), 0);
+    assert.ok(h.isWatched('a') && h.isWatched('keep'));
+    assert.strictEqual(h.resumePosFor('b'), 0);
+    assert.strictEqual(h.resumePosFor('c'), 7 * MIN);
+    assert.deepStrictEqual(h.storage.json(h.CLEARED_KEY), { b: { xr: 5 } });
+});

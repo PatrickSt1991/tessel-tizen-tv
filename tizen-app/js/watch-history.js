@@ -4,6 +4,12 @@
  * Two localStorage maps, both carried by Settings → Backup:
  *   vlctv_watched_v1   uri → when the file was last watched to the end (ms)
  *   vlctv_resume_v1    uri → { pos, dur, ts }, the position to continue from
+ * and a third that stays on the TV:
+ *   vlctv_cleared_v1   uri → { x, xr }, when the file's history (x) or only
+ *                      its position (xr) was last taken away on purpose
+ * The third is for js/watch-sync.js (issue #217): history shared with
+ * another TV is merged entry by entry, and without a note that a position
+ * was cleared here the other TV's older copy would bring it back.
  * A file counts as watched when it plays to the end or is stopped after
  * 90 % (app.js makes that call).  Marking a file watched also clears its
  * resume position.  Positions are checkpointed every few seconds while
@@ -25,6 +31,8 @@ var WatchHistory = (function () {
     var RESUME_KEY  = 'vlctv_resume_v1';
     var WATCHED_MAX = 500;
     var RESUME_MAX  = 200;
+    var CLEARED_KEY = 'vlctv_cleared_v1';
+    var CLEARED_MAX = 300;
     var RESUME_MIN_MS = 30000;   // positions in the first 30 s aren't worth resuming
     var WATCHED_FRACTION = 0.9;  // a file stopped past this fraction counts as watched
 
@@ -34,6 +42,11 @@ var WatchHistory = (function () {
     function keyOf(uri) { return paths && uri ? paths.key(uri) : uri; }
     function watchedTs(ts) { return ts; }
     function resumeTs(r) { return r && r.ts; }
+    function clearedTs(c) { return c ? Math.max(c.x || 0, c.xr || 0) : 0; }
+    var TS_OF = {};
+    TS_OF[WATCHED_KEY] = watchedTs;
+    TS_OF[RESUME_KEY]  = resumeTs;
+    TS_OF[CLEARED_KEY] = clearedTs;
 
     function create(storage, now) {
         now = now || function () { return Date.now(); };
@@ -42,7 +55,7 @@ var WatchHistory = (function () {
             var m;
             try { m = JSON.parse(storage.getItem(key) || '{}') || {}; }
             catch (e) { return {}; }
-            return paths ? paths.foldKeys(m, key === WATCHED_KEY ? watchedTs : resumeTs) : m;
+            return paths ? paths.foldKeys(m, TS_OF[key]) : m;
         }
         function write(key, m) {
             try { storage.setItem(key, JSON.stringify(m)); } catch (e) {}
@@ -56,13 +69,32 @@ var WatchHistory = (function () {
                 .forEach(function (k) { delete m[k]; });
         }
 
+        /* Note that uri's history ('x') or only its position ('xr') was
+         * cleared now. */
+        function noteCleared(uri, field) {
+            var c = read(CLEARED_KEY), e = c[uri] || {};
+            e[field] = now();
+            c[uri] = e;
+            trim(c, CLEARED_MAX, clearedTs);
+            write(CLEARED_KEY, c);
+        }
+        /* Take uri's position away.  A finished file needs no note: its
+         * watched mark already outdates the position. */
+        function dropResume(uri, note) {
+            var m = read(RESUME_KEY);
+            if (!m[uri]) return;
+            delete m[uri];
+            write(RESUME_KEY, m);
+            if (note) noteCleared(uri, 'xr');
+        }
+
         function isWatched(uri) {
             return !!uri && !!read(WATCHED_KEY)[keyOf(uri)];
         }
         function markWatched(uri) {
             if (!uri) return;
             uri = keyOf(uri);
-            clearResumePos(uri);   // a finished file starts from the beginning next time
+            dropResume(uri, false);   // a finished file starts from the beginning next time
             var w = read(WATCHED_KEY);
             w[uri] = now();
             trim(w, WATCHED_MAX, watchedTs);
@@ -79,7 +111,7 @@ var WatchHistory = (function () {
             var m = read(RESUME_KEY);
             if (!timeMs || timeMs < RESUME_MIN_MS) {
                 // Stopped near the start: drop any stale position.
-                if (m[uri]) { delete m[uri]; write(RESUME_KEY, m); }
+                dropResume(uri, true);
                 return;
             }
             m[uri] = { pos: Math.floor(timeMs), dur: Math.floor(durMs || 0), ts: now() };
@@ -88,21 +120,23 @@ var WatchHistory = (function () {
         }
         function clearResumePos(uri) {
             if (!uri) return;
-            uri = keyOf(uri);
-            var m = read(RESUME_KEY);
-            if (m[uri]) { delete m[uri]; write(RESUME_KEY, m); }
+            dropResume(keyOf(uri), true);
         }
         /* Remove the watched marks and resume positions of uris.  Return the
          * number of files that had either. */
         function forget(uris) {
-            var w = read(WATCHED_KEY), r = read(RESUME_KEY), n = 0;
+            var w = read(WATCHED_KEY), r = read(RESUME_KEY), c = read(CLEARED_KEY), n = 0, t = now();
             for (var i = 0; i < uris.length; i++) {
                 var u = keyOf(uris[i]);
                 if (!w[u] && !r[u]) continue;
                 n++;
                 delete w[u]; delete r[u];
+                c[u] = { x: t };
             }
-            if (n) { write(WATCHED_KEY, w); write(RESUME_KEY, r); }
+            if (n) {
+                trim(c, CLEARED_MAX, clearedTs);
+                write(WATCHED_KEY, w); write(RESUME_KEY, r); write(CLEARED_KEY, c);
+            }
             return n;
         }
         /* Return the stored keys starting with prefix (a folder's uri plus
@@ -123,6 +157,40 @@ var WatchHistory = (function () {
          * removed. */
         function forgetUnder(prefix) {
             return prefix ? forget(urisUnder(prefix)) : 0;
+        }
+
+        /* Everything stored, one entry per key, for js/watch-sync.js:
+         * { w: watched at, r: { pos, dur, ts }, x: history cleared at,
+         *   xr: position cleared at }, each only when there is one. */
+        function entries() {
+            var w = read(WATCHED_KEY), r = read(RESUME_KEY), c = read(CLEARED_KEY), out = {};
+            function at(k) { return out[k] || (out[k] = {}); }
+            Object.keys(w).forEach(function (k) { at(k).w = w[k]; });
+            Object.keys(r).forEach(function (k) { at(k).r = r[k]; });
+            Object.keys(c).forEach(function (k) {
+                if (c[k].x)  at(k).x  = c[k].x;
+                if (c[k].xr) at(k).xr = c[k].xr;
+            });
+            return out;
+        }
+        /* Store map's entries (the shape entries() returns) in place of
+         * what is held for their keys; other keys are left alone. */
+        function applyEntries(map) {
+            var w = read(WATCHED_KEY), r = read(RESUME_KEY), c = read(CLEARED_KEY);
+            Object.keys(map).forEach(function (k) {
+                var e = map[k] || {};
+                if (e.w) w[k] = e.w; else delete w[k];
+                if (e.r) r[k] = { pos: e.r.pos, dur: e.r.dur, ts: e.r.ts }; else delete r[k];
+                if (e.x || e.xr) {
+                    c[k] = {};
+                    if (e.x)  c[k].x  = e.x;
+                    if (e.xr) c[k].xr = e.xr;
+                } else delete c[k];
+            });
+            trim(w, WATCHED_MAX, watchedTs);
+            trim(r, RESUME_MAX, resumeTs);
+            trim(c, CLEARED_MAX, clearedTs);
+            write(WATCHED_KEY, w); write(RESUME_KEY, r); write(CLEARED_KEY, c);
         }
 
         /* Read both maps once and answer from that copy while a folder is
@@ -167,11 +235,12 @@ var WatchHistory = (function () {
         }
 
         return {
-            WATCHED_KEY: WATCHED_KEY, RESUME_KEY: RESUME_KEY,
+            WATCHED_KEY: WATCHED_KEY, RESUME_KEY: RESUME_KEY, CLEARED_KEY: CLEARED_KEY,
             RESUME_MIN_MS: RESUME_MIN_MS, WATCHED_FRACTION: WATCHED_FRACTION,
             isWatched: isWatched, markWatched: markWatched,
             resumePosFor: resumePosFor, saveResumePos: saveResumePos, clearResumePos: clearResumePos,
-            forget: forget, urisUnder: urisUnder, forgetUnder: forgetUnder, snapshot: snapshot
+            forget: forget, urisUnder: urisUnder, forgetUnder: forgetUnder, snapshot: snapshot,
+            entries: entries, applyEntries: applyEntries
         };
     }
 

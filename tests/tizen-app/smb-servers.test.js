@@ -302,3 +302,20 @@ test('"Add another share" is only offered for a server that is saved', function 
     t.save();
     assert.ok(t.shown('smb-add-share'));
 });
+
+test('a played URL names its file on a share whichever way it is played (issue #217)', function () {
+    var t = load({ creds: NAS, extra: [{ id: 'k3x9', host: '192.168.1.5', port: 445, share: 'Films', user: 'tv', pass: 'pw2' }], api: 3 });
+    var ref = { srv: 'k3x9', path: '/Series/a b.mkv' };
+    assert.deepStrictEqual(plain(t.SMB.historyRef(STREAM + '%2FSeries%2Fa%20b.mkv&srv=k3x9')), ref);
+    assert.deepStrictEqual(plain(t.SMB.historyRef(STREAM + '%2Fa.mkv')), { srv: '', path: '/a.mkv' });
+    // Through the transcode server: the first share is named by nothing, an added one by host and share.
+    assert.deepStrictEqual(plain(t.SMB.historyRef(t.SMB.historyKey('', '/a.mkv'))), { srv: '', path: '/a.mkv' });
+    var viaBox = t.SMB.historyKey('k3x9', '/Series/a b.mkv');
+    assert.strictEqual(viaBox.indexOf(BOX + '/play?'), 0);
+    assert.deepStrictEqual(plain(t.SMB.historyRef(viaBox)), ref);
+    // Not on a saved share: a share since removed, WebDAV through the box, anything else.
+    assert.strictEqual(t.SMB.historyRef(BOX + '/play?path=%2Fa.mkv&host=gone&share=Old&token=tok'), null);
+    assert.strictEqual(t.SMB.historyRef(BOX + '/play?dav=d1&path=%2Fa.mkv&token=tok'), null);
+    assert.strictEqual(t.SMB.historyRef('usb:/Films/a.mkv'), null);
+    assert.strictEqual(t.SMB.historyRef('http://example.com/a.mkv?path=%2Fa.mkv'), null);
+});

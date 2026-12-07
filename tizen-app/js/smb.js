@@ -567,8 +567,12 @@ var SMB = (function () {
             x.open('GET', streamUrl(path, id), true);
             x.timeout = 20000;
             x.onload = function () {
-                if (x.status === 200) cb(null, x.responseText);
-                else cb(new Error(x.status === 404 ? 'not found' : (x.responseText || 'HTTP ' + x.status)));
+                if (x.status === 200) return cb(null, x.responseText);
+                var err = new Error(x.status === 404 ? 'not found' : (x.responseText || 'HTTP ' + x.status));
+                // Why the share refused the file, for a caller that has to
+                // tell "not there yet" from "not allowed" (watch-sync.js).
+                err.detail = x.responseText || '';
+                cb(err);
             };
             x.onerror = function () { cb(new Error('service unreachable')); };
             x.ontimeout = function () { cb(new Error('timeout')); };
@@ -599,6 +603,23 @@ var SMB = (function () {
         if (!isStreamUrl(u)) return null;
         var m = /[?&]srv=([^&]*)/.exec(u);
         return m ? decodeURIComponent(m[1]) : '';
+    }
+    /* Which file on which saved server a played URI is, for history shared
+     * between TVs (js/watch-sync.js): { srv, path }, or null when it isn't
+     * on a share.  The file's own stream URL and its URL on the transcode
+     * server both count. */
+    function historyRef(u) {
+        var srv = streamServerOf(u), path = null;
+        if (srv !== null) {
+            var m = /[?&]path=([^&]*)/.exec(u);
+            try { path = m ? decodeURIComponent(m[1]) : null; } catch (e) {}
+            return path ? { srv: srv, path: path } : null;
+        }
+        if (typeof TranscodeServer === 'undefined' || !TranscodeServer.shareRefOf || /[?&]dav=/.test(u)) return null;
+        var ref = TranscodeServer.shareRefOf(u);
+        if (!ref || !ref.path) return null;
+        srv = ref.host ? findServer(ref.host, ref.share) : '';
+        return srv === null ? null : { srv: srv, path: ref.path };
     }
     function isStreamUrl(u) {
         if (typeof u !== 'string') return false;
@@ -720,8 +741,17 @@ var SMB = (function () {
                    .map(function (e) { return e.name; }), subs);
     }
 
-    /* list() plus the folder's Subs folder, when it has one and a video. */
+    /* list() plus the folder's Subs folder, when it has one and a video.
+     * With watched status shared between TVs (issue #217) the share's copy
+     * is fetched alongside, so the folder is drawn with the other TV's marks. */
     function listWithSubs(path, cb) {
+        if (typeof WatchSync === 'undefined' || !WatchSync.refresh) return listSubs(path, cb);
+        var left = 2, res;
+        function one() { if (!--left) cb.apply(null, res); }
+        WatchSync.refresh(current, one);
+        listSubs(path, function () { res = arguments; one(); });
+    }
+    function listSubs(path, cb) {
         list(path, function (err, entries) {
             if (err) return cb(err);
             SubMatch.withSubsFolder(entries,
@@ -830,6 +860,9 @@ var SMB = (function () {
                 ul.appendChild(up);
             }
 
+            // A check on what was watched and a bar on what was started, as
+            // in a USB folder.
+            var hist = typeof WatchHistory !== 'undefined' ? WatchHistory.snapshot() : null;
             var focus = null;
             entries.forEach(function (e) {
                 var kind = e.isDir ? 'dir' : FileTypes.kind(e.name);
@@ -838,9 +871,15 @@ var SMB = (function () {
                 if (kind === 'other') li.classList.add('unopenable');
                 var subs = sidecars[e.name] || [];
                 var subBadge = subs.length ? '<span class="meta">CC ×' + subs.length + '</span>' : '';
+                var seen = hist && !e.isDir && isPlayable(e.name) ? hist.state(playableUrl(join(path, e.name), current)) : null;
+                if (seen && seen.watched) li.classList.add('watched-item');
                 li.innerHTML =
-                    '<span class="icon">' + FileTypes.icon(kind) + '</span>' +
-                    '<span class="name">' + esc(e.name) + '</span>' +
+                    (seen && seen.watched
+                        ? '<span class="icon" title="' + esc(I18n.t('browse.watched')) + '">✓</span>'
+                        : '<span class="icon">' + FileTypes.icon(kind) + '</span>') +
+                    '<span class="name">' + esc(e.name) +
+                        (seen && seen.progress !== null ? '<span class="progress"><i style="width:' + Math.round(seen.progress * 100) + '%"></i></span>' : '') +
+                    '</span>' +
                     (e.isDir ? '<span class="fav-mark">♥</span>'
                              : subBadge + '<span class="meta">' + humanSize(e.size) + '</span>');
                 // A folder row can be pinned to Favorites with ► (issue #140);
@@ -1386,6 +1425,9 @@ var SMB = (function () {
         serverLabel:     serverLabel,
         writeText:       writeText,
         readText:        readText,
+        // Used by watch-sync.js: a played URI as a file on a share, and back.
+        historyRef:      historyRef,
+        historyKey:      function (srv, path) { return playableUrl(path, srv); },
         getBase:         function () { return BASE; },
         setBase:         function (b) { BASE = b; }
     };

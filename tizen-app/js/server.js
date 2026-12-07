@@ -1040,6 +1040,7 @@ var TranscodeServer = (function () {
         get: get, set: set, clear: clear, isPaired: isPaired,
         playUrl: playUrl, isPlayUrl: isPlayUrl, pair: pair,
         davPlayUrl: davPlayUrl,   // webdav.js: the box's URL for a WebDAV file (#145)
+        shareRefOf: shareRefOf,   // smb.js: the share file behind one of the box's URLs (#217)
         resolvePlaybackUri: resolvePlaybackUri, markDirectFailed: markDirectFailed,
         findServers: findServers, connectTo: connectTo,
         adoptShare: adoptShare, pushShare: pushShare,
