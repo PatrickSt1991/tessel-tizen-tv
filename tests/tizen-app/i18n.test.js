@@ -158,3 +158,34 @@ test('the TV\'s language is the TV\'s, whatever language the app itself is set t
         I18n._setTables({}, null, 'en');
     }
 });
+
+/* ── the page stays out of sight until it is translated (issue #208) ── */
+
+/* i18n.js as the page runs it, against a stand-in document. */
+function runOnPage(doc) {
+    var vm = require('vm');
+    vm.runInNewContext(read('js/i18n.js'), { document: doc, module: { exports: {} } });
+    return doc;
+}
+function pageDocument(className, querySelectorAll) {
+    return {
+        documentElement: { className: className, lang: '', dir: '' },
+        querySelectorAll: querySelectorAll || function () { return []; }
+    };
+}
+
+test('index.html starts hidden and the stylesheet is what hides it', function () {
+    assert.match(read('index.html'), /<html[^>]*\sclass="i18n-pending"/);
+    assert.match(read('css/style.css'), /html\.i18n-pending body\s*\{\s*visibility:\s*hidden;?\s*\}/);
+});
+
+test('i18n.js shows the page once the markup is translated', function () {
+    assert.strictEqual(runOnPage(pageDocument('i18n-pending')).documentElement.className, '');
+    assert.strictEqual(runOnPage(pageDocument('tv i18n-pending big')).documentElement.className, 'tv big');
+});
+
+test('i18n.js shows the page even when translating it throws', function () {
+    var doc = pageDocument('i18n-pending', function () { throw new Error('no DOM'); });
+    assert.throws(function () { runOnPage(doc); }, /no DOM/);
+    assert.strictEqual(doc.documentElement.className, '');
+});
