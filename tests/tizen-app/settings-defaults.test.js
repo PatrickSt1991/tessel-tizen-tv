@@ -66,6 +66,11 @@ test('dot-named files stay hidden unless switched on (issue #147)', function () 
     assert.strictEqual(loadSettings({ showHidden: true }).get('showHidden'), true);
 });
 
+test('watched status is only shared between TVs when switched on (issue #217)', function () {
+    assert.strictEqual(loadSettings(null).get('sharedHistory'), false);
+    assert.strictEqual(loadSettings({ sharedHistory: true }).get('sharedHistory'), true);
+});
+
 test('folders show the Play all rows unless switched off (issue #174)', function () {
     assert.strictEqual(loadSettings(null).get('folderPlayRows'), true);
     assert.strictEqual(loadSettings({ folderPlayRows: false }).get('folderPlayRows'), false);

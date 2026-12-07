@@ -28,6 +28,12 @@ var Settings = (function () {
         // 'ask' shows a Continue / Start-over prompt, 'always' resumes
         // silently (the pre-1.5 behaviour), 'never' starts from the top.
         resumeMode:       'ask',       // 'ask' | 'always' | 'never'
+        // Keep watched marks and resume positions of files on an SMB share
+        // in tessel-watched.json at the top of that share, so another TV
+        // with the same share continues where this one stopped
+        // (js/watch-sync.js, issue #217).  Off by default: it writes a file
+        // to the share.
+        sharedHistory:    false,
         // Keep a Recently Played list and show its tile on Home (issue
         // #142).  Off: nothing new is remembered and the tile is hidden;
         // what was listed before stays until it is cleared.
