@@ -1097,15 +1097,17 @@ var SMB = (function () {
         paintEditing();
     }
 
-    /* The "Server" row says which one the form holds; Remove only shows for a
-     * saved one. */
+    /* The "Server" row says which one the form holds; Remove and "Add
+     * another share" only show for a saved one. */
     function paintEditing() {
         var val = document.getElementById('smb-server-val');
         var c = editing === 'new' ? null : serverById(editing);
         var saved = !!(c && c.host && c.share);
         if (val) val.textContent = saved ? serverLabel(c) : I18n.t('smb.newServer');
-        var rm = document.getElementById('smb-remove');
-        if (rm) rm.style.display = saved ? '' : 'none';
+        ['smb-remove', 'smb-add-share'].forEach(function (id) {
+            var row = document.getElementById(id);
+            if (row) row.style.display = saved ? '' : 'none';
+        });
     }
 
     /* Every field is set, so nothing from the server shown before lingers. */
@@ -1239,9 +1241,11 @@ var SMB = (function () {
     }
 
     /* "Find shares": ask the server what it offers and let the user pick,
-     * instead of guessing a share name on a TV remote. */
+     * instead of guessing a share name on a TV remote.  With `addingTo`, the
+     * saved server addShare started from ({ id: … }), the shares already
+     * saved are left out and the one picked is saved straight away. */
     var findingShares = false;
-    function findShares() {
+    function findShares(addingTo) {
         if (findingShares) return;
         var c = readSettingsForm();
         if (!c.host) { UI.toast(I18n.t('smb.hostMissing')); return; }
@@ -1257,16 +1261,66 @@ var SMB = (function () {
                     return;
                 }
                 if (!shares.length) { UI.toast(I18n.t('smb.noShares')); return; }
+                if (addingTo) {
+                    shares = shares.filter(function (s) { return findServer(c.host, s.name) === null; });
+                    if (!shares.length) {
+                        // Nothing to add: back to the server it started from.
+                        UI.toast(I18n.t('smb.allSharesAdded'));
+                        editServer(addingTo.id);
+                        refocus('smb-add-share');
+                        return;
+                    }
+                }
                 if (!window.VlcApp || !window.VlcApp.openPicker) return;
                 window.VlcApp.openPicker(I18n.t('smb.pickShare'), shares.map(function (s) {
                     return { code: s.name, name: s.remark ? s.name + ' — ' + s.remark : s.name };
                 }), c.share, function (name) {
                     var el = document.getElementById('smb-share');
                     if (el) el.value = name;
-                    refocus('smb-find-shares');
+                    if (addingTo) saveSettingsForm();
+                    refocus(addingTo ? 'smb-add-share' : 'smb-find-shares');
                 });
             });
         });
+    }
+
+    /* "Add another share from this server" (issue #213): a new server with
+     * the address and login of the saved one the form shows, so only the
+     * share is left to pick.  When the server won't list its shares the
+     * form stays like that, for the name to be typed in and saved. */
+    function addShare() {
+        var base = editing === 'new' ? null : serverById(editing);
+        if (!base || !base.host || !base.share) return;
+        var c = { anonymous: !!base.anonymous };
+        FORM_IDS.forEach(function (k) { c[k] = base[k] != null ? base[k] : ''; });
+        c.share = '';
+        var from = { id: editing };
+        editing = 'new';
+        fillSettingsForm(c);
+        // The row that was pressed is hidden for a server not saved yet.
+        refocus('smb-share');
+        findShares(from);
+    }
+
+    /* Save: store what the form holds and say how it went. */
+    function saveSettingsForm() {
+        var hostEl = document.getElementById('smb-host');
+        var typedHost = hostEl ? hostEl.value.trim() : '';
+        var nc = readSettingsForm();
+        var id = saveServer(nc);
+        if (id === null) { UI.toast(I18n.t('smb.duplicate')); return; }
+        editing = id;
+        paintEditing();
+        dbg('settings saved' + (id ? ' [' + id + ']' : '') + ': typed host=' + JSON.stringify(typedHost) +
+            ' → host=' + JSON.stringify(nc.host) + ' port=' + nc.port +
+            ' share=' + JSON.stringify(nc.share) +
+            ' user=' + (nc.anonymous ? '(guest)' : JSON.stringify(nc.user || '')) +
+            ' pass=' + (nc.pass ? nc.pass.length + ' chars' : 'none') +
+            (nc.domain ? ' domain=' + JSON.stringify(nc.domain) : '') +
+            (nc.host && nc.share ? '' : '  ** host and share are both required **'));
+        UI.toast(I18n.t('smb.saved'));
+        if (!nc.host || !nc.share)
+            UI.toast(I18n.t(nc.host ? 'smb.shareMissing' : 'smb.hostMissing'));
     }
 
     function wireSettingsForm() {
@@ -1281,30 +1335,14 @@ var SMB = (function () {
         if (removeBtn) removeBtn.addEventListener('click', confirmRemove);
 
         var findBtn = document.getElementById('smb-find-shares');
-        if (findBtn) findBtn.addEventListener('click', findShares);
+        if (findBtn) findBtn.addEventListener('click', function () { findShares(null); });
+        var addShareBtn = document.getElementById('smb-add-share');
+        if (addShareBtn) addShareBtn.addEventListener('click', addShare);
 
         var anonBtn = document.getElementById('smb-anon');
         if (anonBtn) anonBtn.addEventListener('click', function () { anonState = !anonState; paintAnon(); });
 
-        btn.addEventListener('click', function () {
-            var hostEl = document.getElementById('smb-host');
-            var typedHost = hostEl ? hostEl.value.trim() : '';
-            var nc = readSettingsForm();
-            var id = saveServer(nc);
-            if (id === null) { UI.toast(I18n.t('smb.duplicate')); return; }
-            editing = id;
-            paintEditing();
-            dbg('settings saved' + (id ? ' [' + id + ']' : '') + ': typed host=' + JSON.stringify(typedHost) +
-                ' → host=' + JSON.stringify(nc.host) + ' port=' + nc.port +
-                ' share=' + JSON.stringify(nc.share) +
-                ' user=' + (nc.anonymous ? '(guest)' : JSON.stringify(nc.user || '')) +
-                ' pass=' + (nc.pass ? nc.pass.length + ' chars' : 'none') +
-                (nc.domain ? ' domain=' + JSON.stringify(nc.domain) : '') +
-                (nc.host && nc.share ? '' : '  ** host and share are both required **'));
-            UI.toast(I18n.t('smb.saved'));
-            if (!nc.host || !nc.share)
-                UI.toast(I18n.t(nc.host ? 'smb.shareMissing' : 'smb.hostMissing'));
-        });
+        btn.addEventListener('click', saveSettingsForm);
     }
 
     if (document.readyState === 'loading')
