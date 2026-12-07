@@ -30,13 +30,20 @@ function load(opts) {
     var sent = [];             // every request, for the assertions
     var picker = null;
     var toasts = [];
+    var shareRequests = [];    // what "find shares" asked the service
     var inputs = {};
-    ['host', 'port', 'share', 'user', 'pass', 'domain'].forEach(function (k) { inputs['smb-' + k] = { value: '' }; });
+    // Like a real <input>, whatever is assigned to .value reads back as text.
+    function fakeInput() {
+        var v = '';
+        return Object.defineProperty({}, 'value', { get: function () { return v; }, set: function (x) { v = String(x); } });
+    }
+    ['host', 'port', 'share', 'user', 'pass', 'domain'].forEach(function (k) { inputs['smb-' + k] = fakeInput(); });
     var handlers = {};
     var buttons = {
         'smb-save': { addEventListener: function (ev, fn) { handlers.save = fn; } },
         'smb-server': { addEventListener: function (ev, fn) { handlers.server = fn; } },
         'smb-remove': { addEventListener: function (ev, fn) { handlers.remove = fn; }, style: {} },
+        'smb-add-share': { addEventListener: function (ev, fn) { handlers.addShare = fn; }, style: {} },
         'smb-server-val': { textContent: '' },
         'smb-anon-val': { textContent: '' }
     };
@@ -58,6 +65,10 @@ function load(opts) {
             var c = JSON.parse(body);
             connected.push(c.id);
             return reply(this, 200, { ok: true, dialect: 0x311, signing: false });
+        }
+        if (/\/smb\/shares$/.test(u)) {
+            shareRequests.push(JSON.parse(body));
+            return reply(this, 200, opts.shares ? { ok: true, shares: opts.shares } : { ok: false, error: 'access denied' });
         }
         if (/\/api\/hello$/.test(u)) return reply(this, 200, { app: 'vlc-tv-transcode', api: opts.api || 2 });
         if (/\/api\/adopt/.test(u)) return reply(this, 200, opts.adopt);
@@ -99,6 +110,11 @@ function load(opts) {
         save: function () { handlers.save(); },
         pick: function (code) { handlers.server(); var p = picker; picker = null; p.cb(code); return p; },
         remove: function (code) { handlers.remove(); var p = picker; picker = null; p.cb(code); },
+        // Press "Add another share from this server"; the picker it opened, or null.
+        addShare: function () { picker = null; handlers.addShare(); var p = picker; picker = null; return p; },
+        shareRequests: shareRequests,
+        field: function (k) { return inputs['smb-' + k].value; },
+        shown: function (id) { return buttons[id].style.display !== 'none'; },
         resolve: function (uri) {
             var out = null;
             TS.resolvePlaybackUri(uri, function (u, route) { out = { url: u, route: route || null }; });
@@ -231,4 +247,58 @@ test('parentPaths: the way back up from a folder opened straight from Favorites 
     assert.deepStrictEqual(plain(SMB.parentPaths('')), []);
     assert.deepStrictEqual(plain(SMB.parentPaths('/Shows')), ['']);
     assert.deepStrictEqual(plain(SMB.parentPaths('/Shows/Foo/Season 1')), ['', '/Shows', '/Shows/Foo']);
+});
+
+/* ── "Add another share from this server" (issue #213) ─────────────── */
+
+var SHARES = [{ name: 'Media', remark: '' }, { name: 'Films', remark: 'Movies' }, { name: 'Music', remark: '' }];
+
+test('another share from a saved server is added with that server\'s address and login', function () {
+    var t = load({ creds: NAS, paired: false, shares: SHARES });
+    var p = t.addShare();
+    assert.deepStrictEqual(plain(t.shareRequests[0]),
+        { host: 'nas', user: 'tv', pass: 'pw', domain: '', port: 445, anonymous: false });
+    assert.deepStrictEqual(plain(p.items.map(function (i) { return i.code; })), ['Films', 'Music'],
+        'the share already saved is not offered again');
+    p.cb('Films');
+    assert.strictEqual(t.first().share, 'Media', 'the server it started from is left alone');
+    var extra = t.extra();
+    assert.strictEqual(extra.length, 1);
+    assert.deepStrictEqual(
+        plain([extra[0].host, extra[0].port, extra[0].share, extra[0].user, extra[0].pass]),
+        ['nas', 445, 'Films', 'tv', 'pw']);
+    assert.ok(t.toasts.indexOf(I18n.t('smb.saved')) >= 0);
+    assert.ok(t.shown('smb-add-share'), 'the new share is saved, so a third can follow');
+
+    var again = t.addShare();
+    assert.deepStrictEqual(plain(again.items.map(function (i) { return i.code; })), ['Music']);
+});
+
+test('with every share already added, the form goes back to the server it started from', function () {
+    var t = load({ creds: NAS, paired: false, shares: [{ name: 'MEDIA', remark: '' }] });
+    assert.strictEqual(t.addShare(), null);
+    assert.ok(t.toasts.indexOf(I18n.t('smb.allSharesAdded')) >= 0);
+    assert.strictEqual(t.field('share'), 'Media');
+    assert.strictEqual(t.extra().length, 0);
+    assert.ok(t.shown('smb-add-share'));
+});
+
+test('a server that will not list its shares leaves the login filled in for the name to be typed', function () {
+    var t = load({ creds: NAS, paired: false });
+    assert.strictEqual(t.addShare(), null);
+    assert.ok(t.toasts.indexOf(I18n.t('smb.sharesFailed', 'access denied')) >= 0);
+    assert.deepStrictEqual([t.field('host'), t.field('share'), t.field('user'), t.field('pass')], ['nas', '', 'tv', 'pw']);
+    assert.ok(!t.shown('smb-add-share'), 'nothing is saved yet');
+    t.type({ share: 'Films' });
+    t.save();
+    assert.strictEqual(t.first().share, 'Media');
+    assert.strictEqual(t.extra()[0].share, 'Films');
+});
+
+test('"Add another share" is only offered for a server that is saved', function () {
+    var t = load({ paired: false });
+    assert.ok(!t.shown('smb-add-share'));
+    t.type({ host: 'nas', share: 'Media' });
+    t.save();
+    assert.ok(t.shown('smb-add-share'));
 });

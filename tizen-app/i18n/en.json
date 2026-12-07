@@ -180,6 +180,8 @@
   "smb.server": "Server to edit",
   "smb.newServer": "New server",
   "smb.addServer": "Add another server",
+  "smb.addShare": "Add another share from this server",
+  "smb.allSharesAdded": "Every share on this server is already in the list",
   "smb.pickServer": "Choose a server",
   "smb.removeServer": "Remove this server",
   "smb.removeConfirm": "Remove {0}?",
