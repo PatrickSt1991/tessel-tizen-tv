@@ -143,6 +143,17 @@ test('every settings row sits in a group that starts collapsed behind its own he
     assert.deepStrictEqual(toggles.map(function (t) { return t.first; }).indexOf(true), 0);
     assert.strictEqual(page.split(' data-focus').length - 1, 1);
 
+    // The servers share a group, and casting and the TV's details have
+    // one each: nothing is on the page before a header is opened.
+    var servers = page.slice(page.indexOf('id="grp-servers"'), page.indexOf('data-toggle="grp-cast"'));
+    assert.deepStrictEqual(servers.match(/data-toggle="[^"]+"/g),
+        ['data-toggle="grp-smb"', 'data-toggle="grp-dav"', 'data-toggle="grp-srv"']);
+    assert.deepStrictEqual(toggles.slice(4).map(function (t) { return t.id; }),
+        ['grp-servers', 'grp-smb', 'grp-dav', 'grp-srv', 'grp-cast', 'grp-backup', 'grp-dbg', 'grp-tvinfo']);
+    assert.ok(page.indexOf('id="pair-qr"') > page.indexOf('id="grp-cast"'));
+    assert.ok(page.indexOf('id="tvinfo"') > page.indexOf('id="grp-tvinfo"'));
+    assert.strictEqual(page.indexOf('<h2 class="settings-section-title"'), -1);
+
     // No row outside a group, and the subtitle rows are together.
     var outside = page.replace(/<div class="settings-group[^>]*>[\s\S]*?\n        <\/div>/g, '');
     assert.strictEqual(outside.indexOf('settings-row'), -1);

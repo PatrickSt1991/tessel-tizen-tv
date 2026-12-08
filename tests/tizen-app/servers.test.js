@@ -33,7 +33,6 @@ function load(opts) {
     var list = el();
     list.appendChild = function (li) { rows.push(li); };
     Object.defineProperty(list, 'firstElementChild', { get: function () { return rows[0] || null; } });
-    var toggle = el();
     var sandbox = {
         module: { exports: {} },
         Debug: { send: function () {} },
@@ -70,14 +69,14 @@ function load(opts) {
         document: {
             createElement: function () { return el(); },
             getElementById: function (id) { return id === 'browse-list' ? list : el(); },
-            querySelector: function (sel) { return /grp-smb/.test(sel) ? toggle : null; }
+            querySelector: function () { return null; }
         },
-        window: { VlcApp: { home: function () { views.push('home'); }, openSettings: function () { views.push('settings'); } } }
+        window: { VlcApp: { home: function () { views.push('home'); }, openSettings: function (group) { views.push('settings ' + group); } } }
     };
     vm.createContext(sandbox);
     vm.runInContext(SRC + '\nvar S_ = Servers;', sandbox);
     return {
-        S: sandbox.S_, opened: opened, views: views, handlers: handlers, toggle: toggle,
+        S: sandbox.S_, opened: opened, views: views, handlers: handlers,
         rows:    function () { return rows.map(function (r) { return r.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }); },
         focused: function () { return focused; },
         row:     function (i) { return rows[i]; },
@@ -122,8 +121,7 @@ test('with nothing saved the list still offers the search and Settings', functio
     t.opened[0].back();
     assert.strictEqual(t.focused(), t.row(0));
     t.row(1).click();
-    assert.deepStrictEqual(t.views.slice(-1), ['settings']);
-    assert.strictEqual(t.focused(), t.toggle, 'the cursor lands on the SMB section');
+    assert.deepStrictEqual(t.views.slice(-1), ['settings grp-smb'], 'Settings opens at the SMB section');
     assert.strictEqual(t.handlers.length, 0);
 });
 

@@ -106,14 +106,10 @@ var Servers = (function () {
         }
     }
 
-    /* Settings, with the cursor on the SMB section so the server sections
-     * are in view. */
+    /* Settings, opened at the Servers group with the cursor on SMB. */
     function addServer() {
         teardownBack();
-        if (!(window.VlcApp && window.VlcApp.openSettings)) return;
-        window.VlcApp.openSettings();
-        var t = document.querySelector('.settings-section-toggle[data-toggle="grp-smb"]');
-        if (t) UI.focusOn(t);
+        if (window.VlcApp && window.VlcApp.openSettings) window.VlcApp.openSettings('grp-smb');
     }
 
     function exit() {

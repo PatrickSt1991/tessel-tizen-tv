@@ -898,9 +898,6 @@ button:focus { outline: none; }
     scrollbar-width: none;
 }
 .settings-content::-webkit-scrollbar { display: none; }
-.settings-group {
-    margin-bottom: 40px;
-}
 .settings-row {
     width: 100%;
     display: flex;
@@ -961,37 +958,53 @@ button:focus { outline: none; }
     font-weight: 500;
 }
 
-/* Collapsible section header — looks like the bare h2 above, but is a
- * focusable button so D-pad navigation can expand the group on press.
- * Every group of settings starts collapsed (issue #208), so the page opens
- * as a short list of groups.  For the ones with text-input rows (SMB, Debug
- * logging) that also keeps the D-pad from popping the on-screen keyboard
- * for every input on the way past, the trigger for the lag / crash
- * described in issue #28. */
+/* Collapsible section header: a focusable button that opens its group on
+ * press.  It is a box like the rows it opens, a little larger and with its
+ * title in capitals, so a closed Settings page reads as a list of buttons
+ * rather than a list of captions (issue #208).  Every group starts
+ * collapsed, so the page opens as a short list of groups.  For the ones
+ * with text-input rows (SMB, Debug logging) that also keeps the D-pad from
+ * popping the on-screen keyboard for every input on the way past, the
+ * trigger for the lag / crash described in issue #28. */
 .settings-section-toggle {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 20px;
-    margin: 20px 0 16px;
-    background: transparent;
-    border: 2px solid transparent;
+    padding: 26px 28px;
+    margin: 0 0 12px;
+    background: var(--bg-card);
+    border: 3px solid var(--border);
     border-radius: var(--r);
-    color: var(--fg-mute);
+    color: var(--fg);
     text-align: left;
     cursor: pointer;
-    transition: border-color .15s ease, background .15s ease, color .15s ease;
+    transition: border-color .15s ease, background .15s ease;
 }
-.settings-section-toggle .settings-section-title { margin: 0; }
+.settings-section-toggle .settings-section-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+    color: inherit;
+}
 .settings-section-toggle:focus,
 .settings-section-toggle.focused {
     border-color: var(--accent);
-    background: var(--bg-card);
-    color: var(--fg);
+    background: var(--bg-card-h);
     outline: none;
     box-shadow: 0 0 0 4px var(--accent-soft);
 }
+/* An open group hangs off its header: a line down the left and a small
+ * indent tell its rows from the headers around it.  The indent stays small
+ * because the D-pad picks the next row by geometry and counts a sideways
+ * offset against it. */
+.settings-section-toggle[aria-expanded="true"] { border-color: var(--accent-soft); }
+.settings-group {
+    margin: 0 0 28px 12px;
+    padding-left: 20px;
+    border-left: 3px solid var(--accent-soft);
+}
+.settings-group > :last-child { margin-bottom: 0; }
 .settings-section-chev {
     font-size: 20px;
     color: var(--fg-dim);

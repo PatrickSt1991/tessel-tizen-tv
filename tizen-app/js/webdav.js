@@ -419,7 +419,7 @@ var WebDAV = (function () {
         if (!l.length) {
             dbg('openBrowser: no server saved → sending to Settings');
             UI.toast(I18n.t('dav.addFirst'));
-            if (window.VlcApp && window.VlcApp.openSettings) window.VlcApp.openSettings();
+            if (window.VlcApp && window.VlcApp.openSettings) window.VlcApp.openSettings('grp-dav');
             return;
         }
         pathStack = [];

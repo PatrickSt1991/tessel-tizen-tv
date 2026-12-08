@@ -1040,7 +1040,7 @@ var SMB = (function () {
             dbg('openBrowser: no usable server saved (host=' + JSON.stringify(c0.host || '') +
                 ' share=' + JSON.stringify(c0.share || '') + ') → sending to Settings');
             UI.toast(I18n.t('smb.addFirst'));
-            if (window.VlcApp && window.VlcApp.openSettings) window.VlcApp.openSettings();
+            if (window.VlcApp && window.VlcApp.openSettings) window.VlcApp.openSettings('grp-smb');
             return;
         }
         pathStack = [];
