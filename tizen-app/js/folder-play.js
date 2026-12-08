@@ -132,7 +132,7 @@ var FolderPlay = (function () {
                 release();
                 UI.toast(I18n.t('folderPlay.cancelled'));
             }
-            return true;
+            return code !== Remote.KEY.EXIT;   // every other key waits for the scan
         });
         name.textContent = I18n.t('folderPlay.scanning', 0);
         cancel = walk(root, list, function (found) {

@@ -1556,7 +1556,19 @@
      * subtitles list and defer a seek-to-position + pause until the new
      * session actually reaches PLAYING (handled in the onstatechange
      * listener). */
+    var hiddenAt = 0;
     function onVisibilityChange() {
+        // In the log either way: what the app was showing when the TV took
+        // it off screen, and for how long (issue #219).
+        if (typeof Debug !== 'undefined') {
+            if (document.visibilityState === 'hidden') {
+                hiddenAt = Date.now();
+                Debug.view('app hidden (view=' + state.view + (state.playingUri ? ', playing' : '') + ')');
+            } else if (document.visibilityState === 'visible') {
+                Debug.view('app visible again' + (hiddenAt ? ' after ' + Math.round((Date.now() - hiddenAt) / 1000) + ' s' : '') +
+                           ' (view=' + state.view + ')');
+            }
+        }
         if (document.visibilityState === 'hidden') {
             if ((state.view !== 'player' && !state.background) || !state.playingUri) return;
             var subs = [];
@@ -3366,6 +3378,16 @@
     function globalKeyHandler(code, ev) {
         var K = Remote.KEY;
         if (typeof Debug !== 'undefined') Debug.key('code=' + code + ' view=' + state.view);
+
+        /* The remote's Exit (a long press on Back on the Smart Remote)
+         * closes the app from any screen.  The app registers the key, so
+         * the TV leaves it to us: unhandled, nothing happened at all and
+         * Back on the Home screen was the only way out (issue #219). */
+        if (code === K.EXIT) {
+            if (state.view === 'player' || state.background) { try { stopPlayback(); } catch (e) {} }
+            exitApp();
+            return true;
+        }
 
         if (state.background && state.view !== 'player' && backgroundKeys(code)) return true;
 
