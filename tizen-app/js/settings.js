@@ -487,7 +487,12 @@ var SubtitleStyle = (function () {
  * data-action, so the list can't drift from what Home offers.  The `old`
  * ones were tiles until 1.31.0 folded them into Servers: a choice saved
  * back then still opens the same screen, but the picker no longer offers
- * them. */
+ * them.
+ *
+ * A pinned folder or server can be the start screen too (issue #219): its
+ * code is 'fav:' and the favorite's id, and the picker lists the favorites
+ * after the tiles, marked with the ♥ they carry in the lists.  One that
+ * has been unpinned since falls back to Home. */
 var StartScreen = (function () {
     var SCREENS = [
         { code: 'home',      name: 'Home screen',         nameKey: 'start.home',     action: '' },
@@ -500,13 +505,26 @@ var StartScreen = (function () {
         { code: 'dlna',      name: 'Media Servers',       nameKey: 'home.dlna',      action: 'browse-dlna',   old: true },
         { code: 'webdav',    name: 'WebDAV',              nameKey: 'home.webdav',    action: 'browse-webdav', old: true }
     ];
+    var FAV = 'fav:';
+    function favorites() { return typeof Favorites !== 'undefined' ? Favorites.list() : []; }
+    function favScreen(f) { return { code: FAV + f.id, name: '♥ ' + f.name, action: '' }; }
+    /* The favorite this code names, or null. */
+    function favoriteOf(code) {
+        code = String(code || '');
+        if (code.indexOf(FAV) !== 0 || typeof Favorites === 'undefined') return null;
+        return Favorites.get(code.slice(FAV.length));
+    }
     function find(code) {
         for (var i = 0; i < SCREENS.length; i++) if (SCREENS[i].code === code) return SCREENS[i];
-        return SCREENS[0];
+        var fav = favoriteOf(code);
+        return fav ? favScreen(fav) : SCREENS[0];
     }
     return {
-        forList: function () { return i18nList(SCREENS.filter(function (s) { return !s.old; })); },
+        forList: function () {
+            return i18nList(SCREENS.filter(function (s) { return !s.old; })).concat(favorites().map(favScreen));
+        },
         find:    find,
+        favoriteOf: favoriteOf,
         nameFor: function (c) { return i18nName(find(c)); },
         /* The Home tile action to fire at launch, or '' for Home itself. */
         actionFor: function (c) { return find(c).action; }

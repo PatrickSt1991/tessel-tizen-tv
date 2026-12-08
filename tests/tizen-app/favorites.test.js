@@ -113,3 +113,47 @@ test('move() stores where a pinned USB folder was found, and only that', functio
     assert.strictEqual(favs.get(s.id).path, '/Shows');
     assert.strictEqual(favs.get(a.id).path, '/opt/media/USBDriveC1/Series');
 });
+
+/* Issue #219: a DLNA server is saved nowhere else, so its entry carries
+ * the way to reach it. */
+var SERVIIO = { kind: 'dlna', srv: 'uuid:serviio-1', srvName: 'Serviio', control: 'http://192.168.1.20:8895/serviio/control/ContentDirectory' };
+function onServiio(path, name) {
+    return { kind: 'dlna', srv: SERVIIO.srv, srvName: SERVIIO.srvName, control: SERVIIO.control, path: path, name: name };
+}
+
+test('a DLNA server and a folder on it are pinned with the address to reach them (issue #219)', function () {
+    var favs = Favorites.create(storage());
+    var srv = favs.add(onServiio('0', 'Serviio'));
+    var dir = favs.add(onServiio('V_F^FOL_R2', 'Movies'));
+    assert.deepStrictEqual([srv.kind, srv.srv, srv.srvName, srv.control, srv.path, srv.name],
+        ['dlna', 'uuid:serviio-1', 'Serviio', SERVIIO.control, '0', 'Serviio']);
+    assert.strictEqual(dir.name, 'Movies');
+    assert.notStrictEqual(srv.id, dir.id);
+    // The same folder is the same server and folder id, whatever address it was found at.
+    var moved = onServiio('V_F^FOL_R2', 'Movies'); moved.control = 'http://192.168.1.77:8895/x';
+    assert.strictEqual(favs.add(moved).id, dir.id);
+    assert.strictEqual(favs.find({ kind: 'dlna', srv: 'uuid:other', path: 'V_F^FOL_R2' }), null);
+    assert.strictEqual(favs.list().length, 2);
+});
+
+test('a DLNA entry without an address to read it from is not kept', function () {
+    var st = storage();
+    var favs = Favorites.create(st);
+    assert.strictEqual(favs.add({ kind: 'dlna', srv: 'uuid:x', path: '0', name: 'X' }), null);
+    assert.strictEqual(favs.add({ kind: 'dlna', srv: 'uuid:x', path: '0', name: 'X', control: 'file:///etc' }), null);
+    st.setItem(Favorites.KEY, JSON.stringify([{ id: 'a', kind: 'dlna', srv: 'uuid:x', path: '0', name: 'X' }]));
+    assert.deepStrictEqual(favs.list(), []);
+});
+
+test('a DLNA server found at another address takes all its pinned folders along', function () {
+    var favs = Favorites.create(storage());
+    favs.add(onServiio('0', 'Serviio'));
+    favs.add(onServiio('V_F^FOL_R2', 'Movies'));
+    var other = favs.add({ kind: 'dlna', srv: 'uuid:mini', srvName: 'mini', control: 'http://192.168.1.10:8200/ctl', path: '0', name: 'mini' });
+    assert.strictEqual(favs.relocate('uuid:serviio-1', 'http://192.168.1.99:8895/serviio/control/ContentDirectory'), 2);
+    assert.deepStrictEqual(favs.list().map(function (f) { return f.control.split('/')[2]; }),
+        ['192.168.1.99:8895', '192.168.1.99:8895', '192.168.1.10:8200']);
+    assert.strictEqual(favs.relocate('uuid:serviio-1', 'http://192.168.1.99:8895/serviio/control/ContentDirectory'), 0);
+    assert.strictEqual(favs.relocate('uuid:serviio-1', 'nonsense'), 0);
+    assert.strictEqual(favs.get(other.id).control, 'http://192.168.1.10:8200/ctl');
+});

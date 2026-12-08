@@ -179,11 +179,7 @@
             var t = ev.target.closest('.settings-section-toggle');
             if (!t) return;
             var grp = document.getElementById(t.getAttribute('data-toggle'));
-            if (!grp) return;
-            var opening = grp.classList.contains('is-collapsed');
-            grp.classList.toggle('is-collapsed', !opening);
-            t.setAttribute('aria-expanded', opening ? 'true' : 'false');
-            UI.refreshFocusables();
+            if (grp) setSettingsGroup(t, grp, grp.classList.contains('is-collapsed'));
         });
 
         watchPlaylistList();
@@ -368,6 +364,14 @@
      * toasts), leaves the app on Home. */
     function openStartScreen() {
         var code = Settings.get('startScreen');
+        // A pinned folder or server (issue #219): Back from it is Home.
+        var fav = StartScreen.favoriteOf(code);
+        if (fav) {
+            if (fav.kind !== 'usb' && NetworkAccess.level() === 'none') return;
+            if (typeof Debug !== 'undefined') Debug.view('start screen: favorite ' + fav.kind + ' ' + fav.name);
+            openFavorite(fav, true);
+            return;
+        }
         var action = StartScreen.actionFor(code);
         if (!action) return;
         if (code === 'recent' && !Settings.get('recentHistory')) return;
@@ -940,6 +944,8 @@
             var dav = WebDAV.serverById(f.srv);
             return (dav ? WebDAV.serverLabel(dav) : '?') + f.path;
         }
+        // A DLNA folder's path is an id that says nothing: name its server.
+        if (f.kind === 'dlna') return f.path === '0' ? 'DLNA' : (f.srvName || 'DLNA');
         return f.path;
     }
     /* focusId: the entry to put the cursor on, when coming back out of a
@@ -979,10 +985,12 @@
     function backToFavorites(id) {
         if (!openFavorites(id)) backToHome();
     }
-    function openFavorite(f) {
+    /* toHome: opened as the start screen, so Back from the folder goes
+     * Home instead of to the Favorites list (issue #219). */
+    function openFavorite(f, toHome) {
         if (typeof Debug !== 'undefined') Debug.action('favorite ' + f.kind + ' ' + f.path);
-        if (f.kind !== 'usb' && !NetworkAccess.checkFeature(f.name, function () { openFavorite(f); })) return;
-        function back() { backToFavorites(f.id); }
+        if (f.kind !== 'usb' && !NetworkAccess.checkFeature(f.name, function () { openFavorite(f, toHome); })) return;
+        function back() { if (toHome) backToHome(); else backToFavorites(f.id); }
         if (f.kind === 'smb') {
             // The SMB browser takes over the view and BACK.  The pinned
             // folder is the top of what it shows: Back there comes out to
@@ -1002,7 +1010,12 @@
             }
             return;
         }
-        openUsbFolder(f);
+        if (f.kind === 'dlna') {
+            state.view = 'home';
+            DLNA.openFolder(f, back);
+            return;
+        }
+        openUsbFolder(f, toHome);
     }
     /* A pinned local folder: resolved through its virtual root first, by
      * full path when the root is unknown or has gone.  When it is at
@@ -1010,7 +1023,7 @@
      * folder was pinned (USBDriveB1 then, USBDriveA1 now): the folder is
      * looked for on the drives plugged in, and the entry updated to where
      * it turned up (issue #181). */
-    function openUsbFolder(f) {
+    function openUsbFolder(f, toHome) {
         if (typeof tizen === 'undefined' || !tizen.filesystem) { UI.toast(I18n.t('favorites.folderGone')); return; }
         var tries = [];
         if (f.root && f.rootPath && f.path.indexOf(f.rootPath + '/') === 0)
@@ -1019,8 +1032,9 @@
         function show(dir, root) {
             state.browseAtRoot = false;
             state.browseRoot   = root;
-            // Back from this folder goes to Favorites (browseUp).
-            state.browsePinned = { id: f.id, path: dir.fullPath };
+            // Back from this folder goes to Favorites, or Home when it
+            // is the start screen (browseUp).
+            state.browsePinned = { id: f.id, path: dir.fullPath, home: !!toHome };
             state.browseTrail  = [];
             UI.showView('view-browse'); state.view = 'browse';
             listInto(dir);
@@ -1139,7 +1153,10 @@
         var here = state.browseDir && state.browseDir.fullPath;
         var to = Browser.upTarget(here, state.browseRoot && state.browseRoot.fullPath,
                                   state.browsePinned && state.browsePinned.path);
-        if (to === 'favorites') { backToFavorites(state.browsePinned.id); return; }
+        if (to === 'favorites') {
+            if (state.browsePinned.home) backToHome(); else backToFavorites(state.browsePinned.id);
+            return;
+        }
         if (to === 'roots') { openBrowserAtRoot(state.browseRoot.fullPath); return; }
         var from = state.browseDir;
         var p = Browser.upTrail(state.browseTrail, here) || Browser.parentOf(from);
@@ -2483,11 +2500,49 @@
     }
 
     /* ── Settings view ────────────────────────────────────────────── */
-    function openSettings() {
+    /* group: the id of a group to open and put the cursor on, with the
+     * groups it sits in ('grp-smb' opens Servers first). */
+    function openSettings(group) {
         UI.showView('view-settings'); state.view = 'settings';
         refreshSettingsValues();
         renderPairingBlock();
         renderTvInfo();
+        if (group) revealSettingsGroup(group);
+    }
+    function settingsToggleOf(grp) {
+        return document.querySelector('.settings-section-toggle[data-toggle="' + grp.id + '"]');
+    }
+    function setSettingsGroup(toggle, grp, open) {
+        grp.classList.toggle('is-collapsed', !open);
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        UI.refreshFocusables();
+    }
+    /* Open the groups around this group's header and put the cursor on it. */
+    function revealSettingsGroup(id) {
+        var grp = document.getElementById(id);
+        var toggle = grp && settingsToggleOf(grp);
+        if (!toggle) return;
+        for (var up = toggle.closest('.settings-group'); up; up = up.parentNode.closest('.settings-group')) {
+            var t = settingsToggleOf(up);
+            if (t) setSettingsGroup(t, up, true);
+        }
+        UI.focusOn(toggle);
+    }
+    /* Back in Settings closes the open group the cursor is in, or on the
+     * header of, and leaves the cursor on that header (issue #208).  Return
+     * false when there is none to close: Back then leaves Settings. */
+    function closeSettingsGroup() {
+        var at = document.querySelector('#view-settings .focused');
+        if (!at) return false;
+        var grp = null;
+        if (at.classList.contains('settings-section-toggle') && at.getAttribute('aria-expanded') === 'true')
+            grp = document.getElementById(at.getAttribute('data-toggle'));
+        if (!grp) grp = at.closest('.settings-group');
+        var toggle = grp && settingsToggleOf(grp);
+        if (!toggle) return false;
+        setSettingsGroup(toggle, grp, false);
+        UI.focusOn(toggle);
+        return true;
     }
     function refreshSettingsValues() {
         document.getElementById('setting-ui-lang-value').textContent       = uiLanguageName(Settings.get('uiLanguage'));
@@ -3487,7 +3542,7 @@
                 }
                 if (state.view === 'player')    { exitPlayer();      return true; }
                 if (state.view === 'url')       { backToHome();      return true; }
-                if (state.view === 'settings')  { backToHome();      return true; }
+                if (state.view === 'settings')  { if (!closeSettingsGroup()) backToHome(); return true; }
                 /* Home view: explicitly exit the app rather than trusting the
                  * TV launcher to intercept an unhandled BACK — that fallback
                  * doesn't fire on Smart Monitors, leaving the user with no

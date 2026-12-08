@@ -7,6 +7,10 @@
  * a single server opens straight away, and more are offered as a list.
  * The servers found stay listed there until the app closes.
  *
+ * ► on a server or a folder pins it to Favorites (issue #219).  A pinned
+ * one opens from the address it was found at, without a search; when that
+ * no longer answers the LAN is searched once for the same server.
+ *
  * What a server lists plays from the http URL it gives, straight into
  * AVPlay — so a file opened here flows through the app's normal play path
  * and gets next/prev, auto-play, recents and resume like any other.
@@ -101,11 +105,22 @@ var DLNA = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    function row(icon, name, meta) {
+    /* fav: what ► on this row pins (see favOf); the ♥ shows it is pinned. */
+    function row(icon, name, meta, fav) {
         var li = document.createElement('li');
         li.innerHTML = '<span class="icon">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
+                       (fav ? '<span class="fav-mark">♥</span>' : '') +
                        (meta ? '<span class="meta">' + esc(meta) + '</span>' : '');
+        if (fav) {
+            li.dataset.fav = JSON.stringify(fav);
+            if (typeof Favorites !== 'undefined' && Favorites.find(fav)) li.classList.add('is-fav');
+        }
         return li;
+    }
+    /* What pinning a server (no id) or one of its folders stores. */
+    function favOf(s, id, title) {
+        return { kind: 'dlna', srv: String(s.id || s.control), srvName: s.name, control: s.control,
+                 path: id || '0', name: id && id !== '0' ? title : s.name };
     }
     function message(icon, text) {
         list().innerHTML = '';
@@ -128,6 +143,64 @@ var DLNA = (function () {
         picked = true;
         setupBack();
         openServer(s);
+    }
+    /* A pinned server or folder (favOf), opened without a search.  It is
+     * the top of what is shown: Back there goes to `back`. */
+    function openFolder(fav, back) {
+        exitTo = back || null;
+        picked = true;
+        setupBack();
+        server = { id: fav.srv, name: fav.srvName || fav.name, control: fav.control };
+        stack = [];
+        var top = { id: fav.path, title: fav.path === '0' ? server.name : fav.name };
+        folder = top;
+        head(top.title, pathText());
+        message('…', I18n.t('common.loading'));
+        var run = ++searchRun;
+        SMB.ensureService(function (err) {
+            if (run !== searchRun) return;   // left meanwhile
+            if (err) { dbg('service did not start: ' + err.message); unreachable(fav, err.message); return; }
+            render(top, null, function (why) { if (run === searchRun) relocate(fav, top, why); });
+        });
+    }
+    /* The address a pinned server was found at no longer answers: it may
+     * have another IP now.  Search once, and go on at its new address. */
+    function relocate(fav, top, why) {
+        var run = ++searchRun, was = server;
+        message('…', I18n.t('dlna.searching'));
+        request('GET', base() + '/dlna/discover', null, 20000, function (err, res) {
+            if (!err && res && res.ok) found = res.servers || [];
+            if (run !== searchRun) return;   // left meanwhile
+            var hit = err || !res || !res.ok ? null : sameServer(found, fav);
+            if (!hit || hit.control === was.control) {
+                dbg('pinned server ' + JSON.stringify(fav.srvName) + ' not found again: ' + why);
+                unreachable(fav, why);
+                return;
+            }
+            dbg('pinned server ' + JSON.stringify(fav.srvName) + ' is at ' + hit.control + ' now');
+            if (typeof Favorites !== 'undefined' && Favorites.relocate) Favorites.relocate(fav.srv, hit.control);
+            server = { id: fav.srv, name: hit.name || was.name, control: hit.control };
+            render(top);
+        });
+    }
+    /* The server a pinned entry is on, among those a search found: the one
+     * with its id, else the only one with its name. */
+    function sameServer(servers, fav) {
+        var named = [];
+        for (var i = 0; i < servers.length; i++) {
+            if (String(servers[i].id || '') === String(fav.srv || '')) return servers[i];
+            if (fav.srvName && servers[i].name === fav.srvName) named.push(servers[i]);
+        }
+        return named.length === 1 ? named[0] : null;
+    }
+    function unreachable(fav, why) {
+        var ul = list();
+        ul.innerHTML = '';
+        ul.appendChild(row('!', why));
+        var again = row('↻', I18n.t('dlna.searchAgain'));
+        again.addEventListener('click', function () { openFolder(fav, exitTo); });
+        ul.appendChild(again);
+        UI.focusInList(ul, again);
     }
     function foundServers() { return found.slice(); }
     function search() {
@@ -176,7 +249,7 @@ var DLNA = (function () {
         ul.innerHTML = '';
         var focus = null;
         found.forEach(function (s) {
-            var li = row('📁', s.name);
+            var li = row('📁', s.name, '', favOf(s));
             li.dataset.dir = '1';
             li.addEventListener('click', function () { openServer(s); });
             ul.appendChild(li);
@@ -198,12 +271,15 @@ var DLNA = (function () {
         stack = [];
         render({ id: '0', title: s.name });
     }
+    /* The server, then the folders down to this one.  The top of the stack
+     * is the server's root, or the pinned folder that was opened. */
     function pathText() {
-        return [server.name].concat(stack.slice(1).map(function (f) { return f.title; }),
-                                    folder.id === '0' ? [] : [folder.title]).join(' / ');
+        return [server.name].concat(stack.concat([folder]).filter(function (f) { return f.id !== '0'; })
+                                         .map(function (f) { return f.title; })).join(' / ');
     }
 
-    function render(f, focusTitle) {
+    /* onFail(why): called instead of showing why the folder can't be read. */
+    function render(f, focusTitle, onFail) {
         folder = f;
         head(f.title, pathText());
         message('…', I18n.t('common.loading'));
@@ -214,7 +290,7 @@ var DLNA = (function () {
                 var why = err ? err.message : (res && res.error) || 'browse failed';
                 dbg('browse ' + JSON.stringify(here.id) + ' on ' + srv.name + ' failed: ' + why);
                 if (SMB.dumpServiceLogs) SMB.dumpServiceLogs('dlna browse');
-                message('!', why);
+                if (onFail) onFail(why); else message('!', why);
                 return;
             }
             var filter = Settings.get('browseFilter');
@@ -245,7 +321,7 @@ var DLNA = (function () {
             var k = kindOf(e);
             var meta = e.isDir ? '' : e.duration ? clock(e.duration) : humanSize(e.size);
             if (!e.isDir && k === 'video' && e.subs && e.subs.length) meta = 'CC ×' + e.subs.length + (meta ? '  ' + meta : '');
-            var li = row(FileTypes.icon(k), e.title, meta);
+            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title) : null);
             li.dataset.dir = e.isDir ? '1' : '0';
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
@@ -302,6 +378,8 @@ var DLNA = (function () {
     return {
         openBrowser: openBrowser,
         openFound:   openFound,
+        openFolder:  openFolder,    // a pinned server or folder, from Favorites
+        favOf:       favOf,         // the Servers list pins servers too
         found:       foundServers,  // the Servers list shows them too
         detach:      teardownBack,
         kindOf:      kindOf,        // exposed for the Node tests
