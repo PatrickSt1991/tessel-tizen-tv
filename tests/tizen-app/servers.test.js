@@ -22,6 +22,7 @@ function load(opts) {
     var rows = [];
     function el() {
         var e = { textContent: '', dataset: {}, handlers: {}, children: [],
+                  classList: { add: function (c) { e.classes.push(c); } }, classes: [],
                   addEventListener: function (ev, fn) { this.handlers[ev] = fn; },
                   click: function () { this.handlers.click(); } };
         Object.defineProperty(e, 'innerHTML', {
@@ -53,7 +54,9 @@ function load(opts) {
         DLNA: {
             found:       function () { return opts.dlna || []; },
             openFound:   function (s, back) { opened.push({ kind: 'dlna', server: s, back: back }); },
-            openBrowser: function (back) { opened.push({ kind: 'find', back: back }); }
+            openBrowser: function (back) { opened.push({ kind: 'find', back: back }); },
+            openFolder:  function (f, back) { opened.push({ kind: 'pinned', fav: f, back: back }); },
+            favOf:       function (s) { return { kind: 'dlna', srv: s.id || s.control, control: s.control, path: '0', name: s.name }; }
         },
         UI: {
             showView: function (id) { views.push(id); },
@@ -72,6 +75,12 @@ function load(opts) {
             querySelector: function () { return null; }
         },
         window: { VlcApp: { home: function () { views.push('home'); }, openSettings: function (group) { views.push('settings ' + group); } } }
+    };
+    if (opts.favs) sandbox.Favorites = {
+        list: function () { return opts.favs; },
+        find: function (f) {
+            return opts.favs.filter(function (x) { return x.kind === f.kind && x.srv === f.srv && x.path === f.path; })[0] || null;
+        }
     };
     vm.createContext(sandbox);
     vm.runInContext(SRC + '\nvar S_ = Servers;', sandbox);
@@ -138,6 +147,41 @@ test('each kind opens its own browser, with the way back to the list', function 
     t.opened.forEach(function (o) { assert.strictEqual(typeof o.back, 'function'); });
     t.opened[2].back();
     assert.strictEqual(t.focused(), t.row(2));
+});
+
+/* Issue #219: a DLNA server is only known after a search, unless pinned. */
+test('a pinned DLNA server is listed without a search, once, and opens from where it was', function () {
+    var SERVIIO = { id: 'f1', kind: 'dlna', srv: 'uuid:serviio', control: 'http://192.168.1.20:8895/ctl', path: '0', name: 'Serviio' };
+    var MOVIES  = { id: 'f2', kind: 'dlna', srv: 'uuid:serviio', control: 'http://192.168.1.20:8895/ctl', path: 'R2', name: 'Movies' };
+    var t = load({ smb: [NAS], favs: [SERVIIO, MOVIES] });
+    t.S.openBrowser();
+    // The server, not the folder pinned on it.
+    assert.deepStrictEqual(t.rows(), ['📁 \\\\nas\\Media SMB', '📁 Serviio ♥ DLNA', '🔍 Find media servers', '+ Add a server']);
+    assert.deepStrictEqual(t.row(1).classes, ['is-fav']);
+    assert.deepStrictEqual(t.row(0).dataset.fav, undefined, 'a saved server is not something to pin');
+    t.row(1).click();
+    assert.strictEqual(t.opened[0].kind, 'pinned');
+    assert.strictEqual(t.opened[0].fav, SERVIIO);
+    t.opened[0].back();
+    assert.strictEqual(t.focused(), t.row(1));
+
+    // Found by a search as well: one row, which ► can unpin.
+    var found = { id: 'uuid:serviio', name: 'Serviio', control: 'http://192.168.1.20:8895/ctl' };
+    t = load({ dlna: [found, MINI], favs: [SERVIIO] });
+    t.S.openBrowser();
+    assert.deepStrictEqual(t.rows().slice(0, 2), ['📁 Serviio ♥ DLNA', '📁 miniDLNA ♥ DLNA']);
+    assert.deepStrictEqual([t.row(0).classes, t.row(1).classes], [['is-fav'], []]);
+    assert.strictEqual(JSON.parse(t.row(1).dataset.fav).control, MINI.control);
+    t.row(0).click();
+    assert.strictEqual(t.opened[0].kind, 'dlna');
+});
+
+test('a pinned DLNA server and nothing else opens straight from the Servers tile', function () {
+    var SERVIIO = { id: 'f1', kind: 'dlna', srv: 'uuid:serviio', control: 'http://192.168.1.20:8895/ctl', path: '0', name: 'Serviio' };
+    var t = load({ favs: [SERVIIO] });
+    t.S.openBrowser();
+    assert.deepStrictEqual(t.views, [], 'no list shown');
+    assert.strictEqual(t.opened[0].fav, SERVIIO);
 });
 
 test('a server removed meanwhile shows the list again instead of a dead end', function () {

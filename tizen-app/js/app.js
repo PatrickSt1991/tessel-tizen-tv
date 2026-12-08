@@ -364,6 +364,14 @@
      * toasts), leaves the app on Home. */
     function openStartScreen() {
         var code = Settings.get('startScreen');
+        // A pinned folder or server (issue #219): Back from it is Home.
+        var fav = StartScreen.favoriteOf(code);
+        if (fav) {
+            if (fav.kind !== 'usb' && NetworkAccess.level() === 'none') return;
+            if (typeof Debug !== 'undefined') Debug.view('start screen: favorite ' + fav.kind + ' ' + fav.name);
+            openFavorite(fav, true);
+            return;
+        }
         var action = StartScreen.actionFor(code);
         if (!action) return;
         if (code === 'recent' && !Settings.get('recentHistory')) return;
@@ -936,6 +944,8 @@
             var dav = WebDAV.serverById(f.srv);
             return (dav ? WebDAV.serverLabel(dav) : '?') + f.path;
         }
+        // A DLNA folder's path is an id that says nothing: name its server.
+        if (f.kind === 'dlna') return f.path === '0' ? 'DLNA' : (f.srvName || 'DLNA');
         return f.path;
     }
     /* focusId: the entry to put the cursor on, when coming back out of a
@@ -975,10 +985,12 @@
     function backToFavorites(id) {
         if (!openFavorites(id)) backToHome();
     }
-    function openFavorite(f) {
+    /* toHome: opened as the start screen, so Back from the folder goes
+     * Home instead of to the Favorites list (issue #219). */
+    function openFavorite(f, toHome) {
         if (typeof Debug !== 'undefined') Debug.action('favorite ' + f.kind + ' ' + f.path);
-        if (f.kind !== 'usb' && !NetworkAccess.checkFeature(f.name, function () { openFavorite(f); })) return;
-        function back() { backToFavorites(f.id); }
+        if (f.kind !== 'usb' && !NetworkAccess.checkFeature(f.name, function () { openFavorite(f, toHome); })) return;
+        function back() { if (toHome) backToHome(); else backToFavorites(f.id); }
         if (f.kind === 'smb') {
             // The SMB browser takes over the view and BACK.  The pinned
             // folder is the top of what it shows: Back there comes out to
@@ -998,7 +1010,12 @@
             }
             return;
         }
-        openUsbFolder(f);
+        if (f.kind === 'dlna') {
+            state.view = 'home';
+            DLNA.openFolder(f, back);
+            return;
+        }
+        openUsbFolder(f, toHome);
     }
     /* A pinned local folder: resolved through its virtual root first, by
      * full path when the root is unknown or has gone.  When it is at
@@ -1006,7 +1023,7 @@
      * folder was pinned (USBDriveB1 then, USBDriveA1 now): the folder is
      * looked for on the drives plugged in, and the entry updated to where
      * it turned up (issue #181). */
-    function openUsbFolder(f) {
+    function openUsbFolder(f, toHome) {
         if (typeof tizen === 'undefined' || !tizen.filesystem) { UI.toast(I18n.t('favorites.folderGone')); return; }
         var tries = [];
         if (f.root && f.rootPath && f.path.indexOf(f.rootPath + '/') === 0)
@@ -1015,8 +1032,9 @@
         function show(dir, root) {
             state.browseAtRoot = false;
             state.browseRoot   = root;
-            // Back from this folder goes to Favorites (browseUp).
-            state.browsePinned = { id: f.id, path: dir.fullPath };
+            // Back from this folder goes to Favorites, or Home when it
+            // is the start screen (browseUp).
+            state.browsePinned = { id: f.id, path: dir.fullPath, home: !!toHome };
             state.browseTrail  = [];
             UI.showView('view-browse'); state.view = 'browse';
             listInto(dir);
@@ -1135,7 +1153,10 @@
         var here = state.browseDir && state.browseDir.fullPath;
         var to = Browser.upTarget(here, state.browseRoot && state.browseRoot.fullPath,
                                   state.browsePinned && state.browsePinned.path);
-        if (to === 'favorites') { backToFavorites(state.browsePinned.id); return; }
+        if (to === 'favorites') {
+            if (state.browsePinned.home) backToHome(); else backToFavorites(state.browsePinned.id);
+            return;
+        }
         if (to === 'roots') { openBrowserAtRoot(state.browseRoot.fullPath); return; }
         var from = state.browseDir;
         var p = Browser.upTrail(state.browseTrail, here) || Browser.parentOf(from);

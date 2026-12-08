@@ -5,7 +5,8 @@
  * each — eight tiles in a row, each squeezed to fit.  This list stands in
  * for all three: the SMB and WebDAV servers saved in Settings, the DLNA
  * servers the last search found, a row that searches the LAN, and a row
- * that goes to Settings to add a server.
+ * that goes to Settings to add a server.  ► on a DLNA server pins it to
+ * Favorites, and a pinned one is listed here without a search (issue #219).
  *
  * One saved server and nothing else opens straight away, as its own tile
  * did; Back from its root comes here, so the search and Settings rows stay
@@ -23,7 +24,7 @@ var Servers = (function () {
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
-    var KIND_LABEL = { smb: 'SMB', webdav: 'WebDAV', dlna: 'DLNA' };
+    var KIND_LABEL = { smb: 'SMB', webdav: 'WebDAV', dlna: 'DLNA', pinned: 'DLNA' };
 
     /* Every server the list offers, saved ones first.  `key` tells them
      * apart so the cursor can come back to the one just left. */
@@ -35,9 +36,20 @@ var Servers = (function () {
         if (typeof WebDAV !== 'undefined') WebDAV.servers().forEach(function (s) {
             out.push({ kind: 'webdav', key: 'webdav:' + s.id, id: s.id, name: WebDAV.serverLabel(s) });
         });
+        var seen = {};
         if (typeof DLNA !== 'undefined' && DLNA.found) DLNA.found().forEach(function (s) {
-            out.push({ kind: 'dlna', key: 'dlna:' + s.control, server: s, name: s.name });
+            seen[String(s.id || s.control)] = true;
+            out.push({ kind: 'dlna', key: 'dlna:' + s.control, server: s, name: s.name,
+                       fav: DLNA.favOf ? DLNA.favOf(s) : null });
         });
+        // The pinned DLNA servers the last search didn't find, or that were
+        // pinned in an earlier run: they open from the address they had.
+        if (typeof DLNA !== 'undefined' && DLNA.openFolder && typeof Favorites !== 'undefined')
+            Favorites.list().forEach(function (f) {
+                if (f.kind !== 'dlna' || f.path !== '0' || seen[f.srv]) return;
+                seen[f.srv] = true;
+                out.push({ kind: 'pinned', key: 'dlna:' + f.control, fav: f, name: f.name });
+            });
         return out;
     }
 
@@ -50,10 +62,16 @@ var Servers = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    function row(icon, name, meta) {
+    /* fav: what ► on this row pins; the ♥ shows it is pinned. */
+    function row(icon, name, meta, fav) {
         var li = document.createElement('li');
         li.innerHTML = '<span class="icon">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
+                       (fav ? '<span class="fav-mark">♥</span>' : '') +
                        (meta ? '<span class="meta">' + esc(meta) + '</span>' : '');
+        if (fav) {
+            li.dataset.fav = JSON.stringify(fav);
+            if (Favorites.find(fav)) li.classList.add('is-fav');
+        }
         return li;
     }
 
@@ -73,7 +91,7 @@ var Servers = (function () {
         list.innerHTML = '';
         var focus = null;
         all().forEach(function (s) {
-            var li = row('📁', s.name, KIND_LABEL[s.kind]);
+            var li = row('📁', s.name, KIND_LABEL[s.kind], typeof Favorites !== 'undefined' ? s.fav : null);
             li.dataset.dir = '1';
             li.addEventListener('click', function () { open(s); });
             list.appendChild(li);
@@ -102,6 +120,7 @@ var Servers = (function () {
             case 'smb':    if (!SMB.openFolder(s.id, '', show)) show(); break;
             case 'webdav': if (!WebDAV.openFolder(s.id, '', show)) show(); break;
             case 'dlna':   DLNA.openFound(s.server, show); break;
+            case 'pinned': DLNA.openFolder(s.fav, show); break;
             case 'find':   DLNA.openBrowser(show); break;
         }
     }

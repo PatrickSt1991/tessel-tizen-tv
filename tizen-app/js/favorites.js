@@ -6,6 +6,8 @@
  *   { id, kind: 'smb', name, srv, path }          a folder on a share
  *   { id, kind: 'webdav', name, srv, path }       a folder on a WebDAV server (#145)
  *   { id, kind: 'usb', name, path, root, rootPath } a folder on local storage
+ *   { id, kind: 'dlna', name, srv, srvName, control, path }
+ *                                                 a DLNA media server, or a folder on one (#219)
  * and lives in localStorage under vlctv_favorites_v1, which Settings → Backup
  * carries along with the settings.
  *
@@ -18,6 +20,14 @@
  * folders are the same folder when their paths on the drive are
  * (UsbPaths.key), and move() brings an entry up to date once the folder
  * has been found under its new mount (issue #181).
+ *
+ * A DLNA server is not saved anywhere else, so its entry carries what is
+ * needed to reach it without searching the network: `srv` is the id the
+ * server gives itself (its UDN), `srvName` its name, `control` the address
+ * its folders are read from, and `path` the folder's id on the server
+ * ('0' for the server itself).  The address changes when the server gets
+ * another IP: relocate() stores the new one once a search has found the
+ * server again.
  *
  * ES5 on purpose, like the rest of the app. */
 
@@ -34,10 +44,10 @@ var Favorites = (function () {
     /* The same folder: on a server, the same server and path; on USB, the
      * same path on the drive, wherever the drive is mounted. */
     function onServer(kind) { return kind === 'smb' || kind === 'webdav'; }
-    function isKind(kind) { return onServer(kind) || kind === 'usb'; }
+    function isKind(kind) { return onServer(kind) || kind === 'usb' || kind === 'dlna'; }
     function same(a, b) {
         if (!a || !b || a.kind !== b.kind) return false;
-        if (onServer(a.kind)) return String(a.srv || '') === String(b.srv || '') && a.path === b.path;
+        if (onServer(a.kind) || a.kind === 'dlna') return String(a.srv || '') === String(b.srv || '') && a.path === b.path;
         return driveKey(a.path) === driveKey(b.path);
     }
 
@@ -49,7 +59,8 @@ var Favorites = (function () {
             try { v = raw ? JSON.parse(raw) : []; } catch (e) {}
             if (!Array.isArray(v)) return [];
             return v.filter(function (f) {
-                return f && isKind(f.kind) && typeof f.path === 'string';
+                return f && isKind(f.kind) && typeof f.path === 'string' &&
+                       (f.kind !== 'dlna' || typeof f.control === 'string');
             });
         }
         function write(items) {
@@ -87,7 +98,12 @@ var Favorites = (function () {
             var item = { id: newId(items), kind: folder.kind, path: folder.path,
                          name: String(folder.name || '').trim() || folder.path.split('/').pop() || folder.path };
             if (onServer(folder.kind)) item.srv = String(folder.srv || '');
-            else {
+            else if (folder.kind === 'dlna') {
+                if (!/^https?:\/\//i.test(folder.control || '')) return null;
+                item.srv     = String(folder.srv || '');
+                item.srvName = String(folder.srvName || '');
+                item.control = String(folder.control);
+            } else {
                 if (folder.root)     item.root     = String(folder.root);
                 if (folder.rootPath) item.rootPath = String(folder.rootPath);
             }
@@ -116,7 +132,21 @@ var Favorites = (function () {
             return items[i];
         }
 
-        return { KEY: KEY, list: list, get: get, find: find, add: add, remove: remove, move: move, same: same };
+        /* A DLNA server found at another address: every entry on it goes
+         * along.  Returns how many were updated. */
+        function relocate(srv, control) {
+            if (!/^https?:\/\//i.test(control || '')) return 0;
+            var items = list(), n = 0;
+            items.forEach(function (f) {
+                if (f.kind !== 'dlna' || String(f.srv || '') !== String(srv || '') || f.control === control) return;
+                f.control = control; n++;
+            });
+            if (n) write(items);
+            return n;
+        }
+
+        return { KEY: KEY, list: list, get: get, find: find, add: add, remove: remove, move: move,
+                 relocate: relocate, same: same };
     }
 
     var api = create(typeof localStorage !== 'undefined' ? localStorage : null);

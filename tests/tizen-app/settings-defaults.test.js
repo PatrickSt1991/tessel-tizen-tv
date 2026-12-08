@@ -27,13 +27,14 @@ function loadSettings(stored) {
     vm.runInContext(SRC, sandbox);
     return sandbox.module.exports.Settings;
 }
-function loadModules() {
+function loadModules(extra) {
     var sandbox = {
         module: { exports: {} },
         localStorage: { getItem: function () { return null; }, setItem: function () {} },
         navigator: { userAgent: 'test' },
         document:  { createElement: function () { return { canPlayType: function () { return ''; } }; } }
     };
+    Object.keys(extra || {}).forEach(function (k) { sandbox[k] = extra[k]; });
     vm.createContext(sandbox);
     vm.runInContext(SRC, sandbox);
     return sandbox.module.exports;
@@ -104,6 +105,29 @@ test('every start screen is a Home tile, and Home itself fires nothing', functio
     assert.strictEqual(StartScreen.forList().filter(function (s) { return /smb|dlna|webdav/.test(s.code); }).length, 0);
     // A value from a build that no longer has it falls back to Home.
     assert.strictEqual(StartScreen.actionFor('nope'), '');
+});
+
+test('a pinned folder or server can be the start screen, until it is unpinned (issue #219)', function () {
+    var favs = [{ id: 'k3j9x2ab', kind: 'dlna', name: 'Serviio', path: '0' },
+                { id: 'p0q1r2s3', kind: 'smb', name: 'Films', path: '/Films' }];
+    var StartScreen = loadModules({ Favorites: {
+        list: function () { return favs.slice(); },
+        get:  function (id) { return favs.filter(function (f) { return f.id === id; })[0] || null; }
+    } }).StartScreen;
+    var list = StartScreen.forList();
+    // After the tiles, by name, with the mark they carry in the lists.
+    assert.deepStrictEqual(Array.from(list.slice(-3), function (s) { return s.code + ' ' + s.name; }),
+        ['servers Servers', 'fav:k3j9x2ab ♥ Serviio', 'fav:p0q1r2s3 ♥ Films']);
+    assert.strictEqual(StartScreen.favoriteOf('fav:k3j9x2ab'), favs[0]);
+    assert.strictEqual(StartScreen.nameFor('fav:p0q1r2s3'), '♥ Films');
+    // Not a tile to press: the app opens the favorite itself.
+    assert.strictEqual(StartScreen.actionFor('fav:k3j9x2ab'), '');
+    assert.strictEqual(StartScreen.favoriteOf('servers'), null);
+    // Unpinned since: Home.
+    favs.shift();
+    assert.strictEqual(StartScreen.favoriteOf('fav:k3j9x2ab'), null);
+    assert.strictEqual(StartScreen.nameFor('fav:k3j9x2ab'), 'Home screen');
+    assert.strictEqual(StartScreen.forList().length, list.length - 1);
 });
 
 test('subtitles are white and normal weight unless changed; yellow is on offer (issue #149)', function () {
