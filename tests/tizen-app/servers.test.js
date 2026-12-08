@@ -165,7 +165,7 @@ test('a pinned DLNA server is listed without a search, once, and opens from wher
     t.opened[0].back();
     assert.strictEqual(t.focused(), t.row(1));
 
-    // Found by a search as well: one row, which ► can unpin.
+    // Found by a search as well: one row, which → can unpin.
     var found = { id: 'uuid:serviio', name: 'Serviio', control: 'http://192.168.1.20:8895/ctl' };
     t = load({ dlna: [found, MINI], favs: [SERVIIO] });
     t.S.openBrowser();

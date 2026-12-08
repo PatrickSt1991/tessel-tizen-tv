@@ -276,7 +276,7 @@
   "recent.clearConfirm": "לנקות את הופעלו לאחרונה?",
   "recent.clear": "נקה",
   "recent.cleared": "הופעלו לאחרונה נוקה",
-  "favorites.none": "אין מועדפים עדיין — לחצו ► על תיקייה בזמן העיון כדי להצמיד אותה",
+  "favorites.none": "אין מועדפים עדיין — לחצו → על תיקייה בזמן העיון כדי להצמיד אותה",
   "favorites.added": "{0} הוצמד",
   "favorites.removed": "הצמדת {0} בוטלה",
   "favorites.serverGone": "שרת ה-SMB הזה כבר אינו שמור",

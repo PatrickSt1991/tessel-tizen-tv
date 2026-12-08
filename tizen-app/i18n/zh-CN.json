@@ -276,7 +276,7 @@
   "recent.clearConfirm": "要清空最近播放吗？",
   "recent.clear": "清空",
   "recent.cleared": "已清空最近播放",
-  "favorites.none": "还没有收藏 — 浏览时在文件夹上按 ► 即可固定",
+  "favorites.none": "还没有收藏 — 浏览时在文件夹上按 → 即可固定",
   "favorites.added": "已固定 {0}",
   "favorites.removed": "已取消固定 {0}",
   "favorites.serverGone": "该 SMB 服务器已不再保存",

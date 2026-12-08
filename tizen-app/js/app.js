@@ -801,8 +801,8 @@
                 var seen = e.playable ? hist.state(e.uri) : null;
                 var watched = !!(seen && seen.watched);
                 if (watched) li.classList.add('watched-item');
-                if (seen && seen.lastTs) li.dataset.seen = '1';   // enables the ◄ hint
-                if (e.isDir || e.playable) { li.dataset.history = '1'; li.dataset.name = e.name; }   // marks rows ◄ can forget
+                if (seen && seen.lastTs) li.dataset.seen = '1';   // enables the ← hint
+                if (e.isDir || e.playable) { li.dataset.history = '1'; li.dataset.name = e.name; }   // marks rows ← can forget
                 if (e.kind === 'other') li.classList.add('unopenable');
                 var progress = progressBar(seen);
                 var subBadge = (e.subtitles && e.subtitles.length)
@@ -928,7 +928,7 @@
         }
         return fav;
     }
-    /* A folder row that ► can pin or unpin: what to pin rides on the row,
+    /* A folder row that → can pin or unpin: what to pin rides on the row,
      * the ♥ shows it is pinned. */
     function markFavoriteRow(li, fav) {
         if (!fav || !fav.path) return;
@@ -1063,7 +1063,7 @@
             } catch (e) { next(i + 1); }
         })(0);
     }
-    /* Handle ◄ in a USB or SMB folder listing.  On a file, forget its
+    /* Handle ← in a USB or SMB folder listing.  On a file, forget its
      * watched mark and resume position.  On a folder, ask for confirmation,
      * then forget the history of every file below it.  Return false unless
      * the focused row comes from listInto or smb.js (data-history).  What
@@ -1098,8 +1098,8 @@
         });
         return true;
     }
-    /* ► on a folder row pins it to Favorites, or takes it off again; on the
-     * Favorites list itself ► takes the row away. */
+    /* → on a folder row pins it to Favorites, or takes it off again; on the
+     * Favorites list itself → takes the row away. */
     function toggleFavoriteRow() {
         var li = document.querySelector('#browse-list li.focused');
         if (!li || !li.dataset.fav) return false;
@@ -1434,7 +1434,7 @@
         renderPlaylist();
     }
     /* The field only while a playlist is listed; every browse list is drawn
-     * into the same <ul>, which also tells the ► and ◄ hints when to show. */
+     * into the same <ul>, which also tells the → and ← hints when to show. */
     function watchPlaylistList() {
         var ul = document.getElementById('browse-list');
         var hint = document.getElementById('hint-save');

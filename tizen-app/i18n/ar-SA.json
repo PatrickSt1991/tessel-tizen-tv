@@ -276,7 +276,7 @@
   "recent.clearConfirm": "هل تريد مسح «تم تشغيلها مؤخرًا»؟",
   "recent.clear": "مسح",
   "recent.cleared": "تم مسح «تم تشغيلها مؤخرًا»",
-  "favorites.none": "لا توجد مفضلات بعد — اضغط ► على مجلد أثناء التصفح لتثبيته",
+  "favorites.none": "لا توجد مفضلات بعد — اضغط → على مجلد أثناء التصفح لتثبيته",
   "favorites.added": "تم تثبيت {0}",
   "favorites.removed": "تم إلغاء تثبيت {0}",
   "favorites.serverGone": "خادم SMB هذا لم يعد محفوظًا",

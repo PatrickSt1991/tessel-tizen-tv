@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Onlangs gespeel uitvee?",
   "recent.clear": "Vee uit",
   "recent.cleared": "Onlangs gespeel is uitgevee",
-  "favorites.none": "Nog geen gunstelinge nie — druk ► op ’n gids terwyl jy blaai om dit vas te pen",
+  "favorites.none": "Nog geen gunstelinge nie — druk → op ’n gids terwyl jy blaai om dit vas te pen",
   "favorites.added": "{0} vasgepen",
   "favorites.removed": "{0} losgemaak",
   "favorites.serverGone": "Daardie SMB-bediener is nie meer gestoor nie",

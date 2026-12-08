@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Vols buidar Reproduït recentment?",
   "recent.clear": "Buida",
   "recent.cleared": "S'ha buidat Reproduït recentment",
-  "favorites.none": "Encara no hi ha preferits — prem ► sobre una carpeta mentre navegues per fixar-la",
+  "favorites.none": "Encara no hi ha preferits — prem → sobre una carpeta mentre navegues per fixar-la",
   "favorites.added": "{0} fixada",
   "favorites.removed": "{0} desfixada",
   "favorites.serverGone": "Aquest servidor SMB ja no està desat",

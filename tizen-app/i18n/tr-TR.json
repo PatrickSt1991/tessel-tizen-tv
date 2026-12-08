@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Son Oynatılanlar temizlensin mi?",
   "recent.clear": "Temizle",
   "recent.cleared": "Son Oynatılanlar temizlendi",
-  "favorites.none": "Henüz favori yok — göz atarken bir klasörde ► tuşuna basarak sabitleyin",
+  "favorites.none": "Henüz favori yok — göz atarken bir klasörde → tuşuna basarak sabitleyin",
   "favorites.added": "{0} sabitlendi",
   "favorites.removed": "{0} kaldırıldı",
   "favorites.serverGone": "Bu SMB sunucusu artık kayıtlı değil",

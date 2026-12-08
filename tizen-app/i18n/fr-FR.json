@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Vider Lus récemment ?",
   "recent.clear": "Vider",
   "recent.cleared": "Lus récemment a été vidé",
-  "favorites.none": "Aucun favori pour l’instant — appuyez sur ► sur un dossier pendant la navigation pour l’épingler",
+  "favorites.none": "Aucun favori pour l’instant — appuyez sur → sur un dossier pendant la navigation pour l’épingler",
   "favorites.added": "{0} épinglé",
   "favorites.removed": "{0} désépinglé",
   "favorites.serverGone": "Ce serveur SMB n’est plus enregistré",

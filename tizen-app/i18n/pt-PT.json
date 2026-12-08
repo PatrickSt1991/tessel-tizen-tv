@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Limpar Reproduzidos recentemente?",
   "recent.clear": "Limpar",
   "recent.cleared": "Reproduzidos recentemente foi limpo",
-  "favorites.none": "Ainda sem favoritos — prima ► numa pasta enquanto navega para a fixar",
+  "favorites.none": "Ainda sem favoritos — prima → numa pasta enquanto navega para a fixar",
   "favorites.added": "{0} fixada",
   "favorites.removed": "{0} desafixada",
   "favorites.serverGone": "Esse servidor SMB já não está guardado",

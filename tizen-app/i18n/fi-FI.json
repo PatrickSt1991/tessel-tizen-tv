@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Tyhjennetäänkö Viimeksi toistetut?",
   "recent.clear": "Tyhjennä",
   "recent.cleared": "Viimeksi toistetut tyhjennetty",
-  "favorites.none": "Ei vielä suosikkeja — paina ► kansion kohdalla selatessasi kiinnittääksesi sen",
+  "favorites.none": "Ei vielä suosikkeja — paina → kansion kohdalla selatessasi kiinnittääksesi sen",
   "favorites.added": "{0} kiinnitetty",
   "favorites.removed": "{0} irrotettu",
   "favorites.serverGone": "Tätä SMB-palvelinta ei ole enää tallennettu",

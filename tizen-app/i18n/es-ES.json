@@ -276,7 +276,7 @@
   "recent.clearConfirm": "¿Vaciar Reproducidos recientemente?",
   "recent.clear": "Vaciar",
   "recent.cleared": "Reproducidos recientemente vaciado",
-  "favorites.none": "Aún no hay favoritos — pulsa ► sobre una carpeta mientras navegas para fijarla",
+  "favorites.none": "Aún no hay favoritos — pulsa → sobre una carpeta mientras navegas para fijarla",
   "favorites.added": "{0} fijada",
   "favorites.removed": "{0} soltada",
   "favorites.serverGone": "Ese servidor SMB ya no está guardado",

@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Törlöd a Legutóbb lejátszott listát?",
   "recent.clear": "Törlés",
   "recent.cleared": "A Legutóbb lejátszott lista törölve",
-  "favorites.none": "Még nincsenek kedvencek — böngészés közben nyomja meg a ► gombot egy mappán a kitűzéséhez",
+  "favorites.none": "Még nincsenek kedvencek — böngészés közben nyomja meg a → gombot egy mappán a kitűzéséhez",
   "favorites.added": "{0} kitűzve",
   "favorites.removed": "{0} levéve",
   "favorites.serverGone": "Ez az SMB-kiszolgáló már nincs mentve",

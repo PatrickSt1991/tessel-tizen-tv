@@ -7,7 +7,7 @@
  * a single server opens straight away, and more are offered as a list.
  * The servers found stay listed there until the app closes.
  *
- * ► on a server or a folder pins it to Favorites (issue #219).  A pinned
+ * → on a server or a folder pins it to Favorites (issue #219).  A pinned
  * one opens from the address it was found at, without a search; when that
  * no longer answers the LAN is searched once for the same server.
  *
@@ -105,7 +105,7 @@ var DLNA = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    /* fav: what ► on this row pins (see favOf); the ♥ shows it is pinned. */
+    /* fav: what → on this row pins (see favOf); the ♥ shows it is pinned. */
     function row(icon, name, meta, fav) {
         var li = document.createElement('li');
         li.innerHTML = '<span class="icon">' + icon + '</span><span class="name">' + esc(name) + '</span>' +

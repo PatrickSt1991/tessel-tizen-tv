@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Обрисати Недавно пуштено?",
   "recent.clear": "Обриши",
   "recent.cleared": "Недавно пуштено је обрисано",
-  "favorites.none": "Još nema omiljenih — pritisnite ► na fascikli dok pregledate da biste je zakačili",
+  "favorites.none": "Još nema omiljenih — pritisnite → na fascikli dok pregledate da biste je zakačili",
   "favorites.added": "{0} zakačeno",
   "favorites.removed": "{0} otkačeno",
   "favorites.serverGone": "Taj SMB server više nije sačuvan",

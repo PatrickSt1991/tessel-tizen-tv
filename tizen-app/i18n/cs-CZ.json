@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Vymazat Naposledy přehrané?",
   "recent.clear": "Vymazat",
   "recent.cleared": "Naposledy přehrané bylo vymazáno",
-  "favorites.none": "Zatím žádné oblíbené — při procházení stiskněte ► na složce a připněte ji",
+  "favorites.none": "Zatím žádné oblíbené — při procházení stiskněte → na složce a připněte ji",
   "favorites.added": "{0} připnuto",
   "favorites.removed": "{0} odepnuto",
   "favorites.serverGone": "Tento SMB server už není uložen",

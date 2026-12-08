@@ -276,7 +276,7 @@
   "recent.clearConfirm": "要清除最近播放嗎？",
   "recent.clear": "清除",
   "recent.cleared": "已清除最近播放",
-  "favorites.none": "還沒有最愛 — 瀏覽時在資料夾上按 ► 即可釘選",
+  "favorites.none": "還沒有最愛 — 瀏覽時在資料夾上按 → 即可釘選",
   "favorites.added": "已釘選 {0}",
   "favorites.removed": "已取消釘選 {0}",
   "favorites.serverGone": "該 SMB 伺服器已不再儲存",

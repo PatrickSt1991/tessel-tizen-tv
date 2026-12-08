@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Xóa Đã phát gần đây?",
   "recent.clear": "Xóa",
   "recent.cleared": "Đã xóa Đã phát gần đây",
-  "favorites.none": "Chưa có mục yêu thích — nhấn ► trên một thư mục khi duyệt để ghim",
+  "favorites.none": "Chưa có mục yêu thích — nhấn → trên một thư mục khi duyệt để ghim",
   "favorites.added": "Đã ghim {0}",
   "favorites.removed": "Đã bỏ ghim {0}",
   "favorites.serverGone": "Máy chủ SMB đó không còn được lưu",

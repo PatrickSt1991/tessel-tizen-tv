@@ -276,7 +276,7 @@
   "recent.clearConfirm": "최근 재생을 지울까요?",
   "recent.clear": "지우기",
   "recent.cleared": "최근 재생을 지웠습니다",
-  "favorites.none": "아직 즐겨찾기가 없습니다 — 탐색 중 폴더에서 ►를 누르면 고정됩니다",
+  "favorites.none": "아직 즐겨찾기가 없습니다 — 탐색 중 폴더에서 →를 누르면 고정됩니다",
   "favorites.added": "{0} 고정됨",
   "favorites.removed": "{0} 고정 해제됨",
   "favorites.serverGone": "해당 SMB 서버는 더 이상 저장되어 있지 않습니다",

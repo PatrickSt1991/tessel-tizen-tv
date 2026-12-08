@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Rensa Senast spelat?",
   "recent.clear": "Rensa",
   "recent.cleared": "Senast spelat har rensats",
-  "favorites.none": "Inga favoriter ännu — tryck ► på en mapp medan du bläddrar för att fästa den",
+  "favorites.none": "Inga favoriter ännu — tryck → på en mapp medan du bläddrar för att fästa den",
   "favorites.added": "{0} fäst",
   "favorites.removed": "{0} lossad",
   "favorites.serverGone": "Den SMB-servern är inte längre sparad",

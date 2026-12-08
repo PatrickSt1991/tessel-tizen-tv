@@ -286,7 +286,7 @@
   "recent.clearConfirm": "Clear Recently Played?",
   "recent.clear": "Clear",
   "recent.cleared": "Recently Played cleared",
-  "favorites.none": "No favorites yet — press ► on a folder while browsing to pin it",
+  "favorites.none": "No favorites yet — press → on a folder while browsing to pin it",
   "favorites.added": "Pinned {0}",
   "favorites.removed": "Unpinned {0}",
   "favorites.serverGone": "That SMB server is no longer saved",

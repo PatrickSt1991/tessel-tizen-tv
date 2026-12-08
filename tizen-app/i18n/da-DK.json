@@ -276,7 +276,7 @@
   "recent.clearConfirm": "Ryd Senest afspillet?",
   "recent.clear": "Ryd",
   "recent.cleared": "Senest afspillet er ryddet",
-  "favorites.none": "Ingen favoritter endnu — tryk ► på en mappe, mens du gennemser, for at fastgøre den",
+  "favorites.none": "Ingen favoritter endnu — tryk → på en mappe, mens du gennemser, for at fastgøre den",
   "favorites.added": "{0} fastgjort",
   "favorites.removed": "{0} frigjort",
   "favorites.serverGone": "Den SMB-server er ikke længere gemt",

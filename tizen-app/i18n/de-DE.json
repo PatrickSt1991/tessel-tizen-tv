@@ -296,7 +296,7 @@
   "recent.clearConfirm": "Zuletzt abgespielt leeren?",
   "recent.clear": "Leeren",
   "recent.cleared": "Zuletzt abgespielt wurde geleert",
-  "favorites.none": "Noch keine Favoriten — beim Durchsuchen ► auf einem Ordner drücken, um ihn anzuheften",
+  "favorites.none": "Noch keine Favoriten — beim Durchsuchen → auf einem Ordner drücken, um ihn anzuheften",
   "favorites.added": "{0} angeheftet",
   "favorites.removed": "{0} gelöst",
   "favorites.serverGone": "Dieser SMB-Server ist nicht mehr gespeichert",
