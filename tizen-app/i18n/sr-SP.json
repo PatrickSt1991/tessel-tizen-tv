@@ -394,6 +394,8 @@
   "hint.scroll": "скролуј",
   "hint.page": "страна",
   "hint.jump": "скок",
+  "hint.seek": "премотавање",
+  "hint.controls": "контроле",
   "image.error": "Ова слика не може да се прикаже.",
   "image.slideshowOn": "Слајд-шоу укључен",
   "image.slideshowOff": "Слајд-шоу искључен",

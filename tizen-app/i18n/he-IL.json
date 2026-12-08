@@ -394,6 +394,8 @@
   "hint.scroll": "גלילה",
   "hint.page": "עמוד",
   "hint.jump": "קפיצה",
+  "hint.seek": "דילוג",
+  "hint.controls": "פקדים",
   "image.error": "לא ניתן להציג את התמונה הזו.",
   "image.slideshowOn": "מצגת פועלת",
   "image.slideshowOff": "מצגת כבויה",

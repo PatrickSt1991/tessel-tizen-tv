@@ -394,6 +394,8 @@
   "hint.scroll": "cuộn",
   "hint.page": "trang",
   "hint.jump": "nhảy",
+  "hint.seek": "tua",
+  "hint.controls": "nút điều khiển",
   "image.error": "Không thể hiển thị ảnh này.",
   "image.slideshowOn": "Bật trình chiếu",
   "image.slideshowOff": "Tắt trình chiếu",

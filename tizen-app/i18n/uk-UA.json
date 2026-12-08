@@ -394,6 +394,8 @@
   "hint.scroll": "прокрутка",
   "hint.page": "сторінка",
   "hint.jump": "перехід",
+  "hint.seek": "перемотка",
+  "hint.controls": "кнопки",
   "image.error": "Не вдається показати це зображення.",
   "image.slideshowOn": "Слайд-шоу увімкнено",
   "image.slideshowOff": "Слайд-шоу вимкнено",

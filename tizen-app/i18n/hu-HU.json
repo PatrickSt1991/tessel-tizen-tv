@@ -394,6 +394,8 @@
   "hint.scroll": "görgetés",
   "hint.page": "oldal",
   "hint.jump": "ugrás",
+  "hint.seek": "tekerés",
+  "hint.controls": "vezérlők",
   "image.error": "Ez a kép nem jeleníthető meg.",
   "image.slideshowOn": "Diavetítés be",
   "image.slideshowOff": "Diavetítés ki",

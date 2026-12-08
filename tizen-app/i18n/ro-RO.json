@@ -394,6 +394,8 @@
   "hint.scroll": "derulare",
   "hint.page": "pagină",
   "hint.jump": "salt",
+  "hint.seek": "derulare",
+  "hint.controls": "comenzi",
   "image.error": "Această imagine nu poate fi afișată.",
   "image.slideshowOn": "Prezentare pornită",
   "image.slideshowOff": "Prezentare oprită",

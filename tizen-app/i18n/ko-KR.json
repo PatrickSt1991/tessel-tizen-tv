@@ -394,6 +394,8 @@
   "hint.scroll": "스크롤",
   "hint.page": "페이지",
   "hint.jump": "이동",
+  "hint.seek": "탐색",
+  "hint.controls": "컨트롤",
   "image.error": "이 사진을 표시할 수 없습니다.",
   "image.slideshowOn": "슬라이드쇼 켜짐",
   "image.slideshowOff": "슬라이드쇼 꺼짐",

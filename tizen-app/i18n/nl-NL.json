@@ -411,6 +411,8 @@
   "hint.scroll": "scrollen",
   "hint.page": "pagina",
   "hint.jump": "springen",
+  "hint.seek": "spoelen",
+  "hint.controls": "knoppen",
   "image.error": "Deze afbeelding kan niet worden getoond.",
   "image.slideshowOn": "Diavoorstelling aan",
   "image.slideshowOff": "Diavoorstelling uit",

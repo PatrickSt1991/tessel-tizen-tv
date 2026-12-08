@@ -394,6 +394,8 @@
   "hint.scroll": "przewiń",
   "hint.page": "strona",
   "hint.jump": "skocz",
+  "hint.seek": "przewijanie",
+  "hint.controls": "przyciski",
   "image.error": "Nie można wyświetlić tego obrazu.",
   "image.slideshowOn": "Pokaz slajdów włączony",
   "image.slideshowOff": "Pokaz slajdów wyłączony",

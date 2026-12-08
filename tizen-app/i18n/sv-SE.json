@@ -394,6 +394,8 @@
   "hint.scroll": "rulla",
   "hint.page": "sida",
   "hint.jump": "hoppa",
+  "hint.seek": "spola",
+  "hint.controls": "knappar",
   "image.error": "Bilden kan inte visas.",
   "image.slideshowOn": "Bildspel på",
   "image.slideshowOff": "Bildspel av",

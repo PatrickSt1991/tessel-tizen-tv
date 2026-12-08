@@ -271,6 +271,15 @@
             <span class="ctrl-sep" aria-hidden="true"></span>
             <button class="ctrl" data-action="stop">⏹</button>
         </div>
+        <!-- Which key does what while the controls are up: the row of
+             buttons runs left to right, yet Left / Right seek and Up / Down
+             walk the buttons, which nobody guesses (issue #219). -->
+        <div class="osd-keys">
+            <span class="key">←→</span> <span data-i18n="hint.seek">seek</span>
+            <span class="key">↑↓</span> <span data-i18n="hint.controls">controls</span>
+            <span class="key">OK</span> <span data-i18n="hint.select">select</span>
+            <span class="key">RETURN</span> <span data-i18n="hint.back">back</span>
+        </div>
     </div>
 
     <!-- Track selection overlay -->

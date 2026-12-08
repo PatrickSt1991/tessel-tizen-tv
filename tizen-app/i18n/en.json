@@ -436,6 +436,8 @@
   "hint.scroll": "scroll",
   "hint.page": "page",
   "hint.jump": "jump",
+  "hint.seek": "seek",
+  "hint.controls": "controls",
   "image.error": "This picture can’t be shown.",
   "image.slideshowOn": "Slideshow on",
   "image.slideshowOff": "Slideshow off",

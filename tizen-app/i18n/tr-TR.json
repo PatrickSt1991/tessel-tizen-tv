@@ -394,6 +394,8 @@
   "hint.scroll": "kaydır",
   "hint.page": "sayfa",
   "hint.jump": "atla",
+  "hint.seek": "sar",
+  "hint.controls": "kontroller",
   "image.error": "Bu resim gösterilemiyor.",
   "image.slideshowOn": "Slayt gösterisi açık",
   "image.slideshowOff": "Slayt gösterisi kapalı",

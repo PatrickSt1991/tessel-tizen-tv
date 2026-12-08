@@ -394,6 +394,8 @@
   "hint.scroll": "تمرير",
   "hint.page": "صفحة",
   "hint.jump": "انتقال",
+  "hint.seek": "تقديم / ترجيع",
+  "hint.controls": "أزرار التحكم",
   "image.error": "تعذّر عرض هذه الصورة.",
   "image.slideshowOn": "عرض الشرائح قيد التشغيل",
   "image.slideshowOff": "عرض الشرائح متوقف",

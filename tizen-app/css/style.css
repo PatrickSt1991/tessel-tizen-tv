@@ -656,6 +656,15 @@ button:focus { outline: none; }
     justify-content: center;
 }
 .controls > .ctrl + .ctrl { margin-left: 20px; }
+/* The key hints under the buttons: small and muted, they explain and
+ * are not something to look at. */
+.osd-keys {
+    margin-top: 22px;
+    text-align: center;
+    color: var(--fg-mute);
+    font-size: 16px;
+}
+.osd-keys .key { font-size: 14px; padding: 2px 10px; margin: 0 4px 0 18px; }
 
 /* Visual separator pushes Stop apart from the playback / track controls so
  * an accidental over-press from play-pause can't land on it. */

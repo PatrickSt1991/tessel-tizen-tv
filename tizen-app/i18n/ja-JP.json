@@ -394,6 +394,8 @@
   "hint.scroll": "スクロール",
   "hint.page": "ページ",
   "hint.jump": "ジャンプ",
+  "hint.seek": "シーク",
+  "hint.controls": "操作ボタン",
   "image.error": "この画像を表示できません。",
   "image.slideshowOn": "スライドショー オン",
   "image.slideshowOff": "スライドショー オフ",

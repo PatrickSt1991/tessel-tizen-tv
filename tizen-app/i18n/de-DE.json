@@ -414,6 +414,8 @@
   "hint.scroll": "scrollen",
   "hint.page": "Seite",
   "hint.jump": "springen",
+  "hint.seek": "spulen",
+  "hint.controls": "Bedienelemente",
   "image.error": "Dieses Bild kann nicht angezeigt werden.",
   "image.slideshowOn": "Diashow an",
   "image.slideshowOff": "Diashow aus",

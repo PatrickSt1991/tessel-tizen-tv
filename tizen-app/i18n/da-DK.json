@@ -394,6 +394,8 @@
   "hint.scroll": "rul",
   "hint.page": "side",
   "hint.jump": "spring",
+  "hint.seek": "spol",
+  "hint.controls": "knapper",
   "image.error": "Billedet kan ikke vises.",
   "image.slideshowOn": "Diasshow til",
   "image.slideshowOff": "Diasshow fra",

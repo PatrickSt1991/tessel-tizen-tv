@@ -394,6 +394,8 @@
   "hint.scroll": "défiler",
   "hint.page": "page",
   "hint.jump": "aller à",
+  "hint.seek": "avancer / reculer",
+  "hint.controls": "commandes",
   "image.error": "Impossible d’afficher cette image.",
   "image.slideshowOn": "Diaporama activé",
   "image.slideshowOff": "Diaporama désactivé",

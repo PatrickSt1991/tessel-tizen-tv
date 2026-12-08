@@ -394,6 +394,8 @@
   "hint.scroll": "scorri",
   "hint.page": "pagina",
   "hint.jump": "vai a",
+  "hint.seek": "avanti / indietro",
+  "hint.controls": "controlli",
   "image.error": "Impossibile mostrare questa immagine.",
   "image.slideshowOn": "Presentazione attiva",
   "image.slideshowOff": "Presentazione disattivata",

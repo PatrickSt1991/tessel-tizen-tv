@@ -394,6 +394,8 @@
   "hint.scroll": "κύλιση",
   "hint.page": "σελίδα",
   "hint.jump": "μετάβαση",
+  "hint.seek": "μετακίνηση",
+  "hint.controls": "χειριστήρια",
   "image.error": "Αυτή η εικόνα δεν μπορεί να εμφανιστεί.",
   "image.slideshowOn": "Προβολή διαφανειών ενεργή",
   "image.slideshowOff": "Προβολή διαφανειών ανενεργή",

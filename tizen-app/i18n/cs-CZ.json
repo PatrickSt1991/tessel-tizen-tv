@@ -394,6 +394,8 @@
   "hint.scroll": "posunout",
   "hint.page": "stránka",
   "hint.jump": "skok",
+  "hint.seek": "posun",
+  "hint.controls": "ovládání",
   "image.error": "Tento obrázek nelze zobrazit.",
   "image.slideshowOn": "Prezentace zapnuta",
   "image.slideshowOff": "Prezentace vypnuta",

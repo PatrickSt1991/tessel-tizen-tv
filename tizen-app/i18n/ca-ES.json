@@ -394,6 +394,8 @@
   "hint.scroll": "desplaçar",
   "hint.page": "pàgina",
   "hint.jump": "saltar",
+  "hint.seek": "avança / retrocedeix",
+  "hint.controls": "controls",
   "image.error": "No es pot mostrar aquesta imatge.",
   "image.slideshowOn": "Presentació activada",
   "image.slideshowOff": "Presentació desactivada",

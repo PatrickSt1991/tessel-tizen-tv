@@ -394,6 +394,8 @@
   "hint.scroll": "rull",
   "hint.page": "side",
   "hint.jump": "hopp",
+  "hint.seek": "spol",
+  "hint.controls": "knapper",
   "image.error": "Bildet kan ikke vises.",
   "image.slideshowOn": "Lysbildefremvisning på",
   "image.slideshowOff": "Lysbildefremvisning av",

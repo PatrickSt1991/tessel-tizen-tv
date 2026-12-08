@@ -394,6 +394,8 @@
   "hint.scroll": "vieritä",
   "hint.page": "sivu",
   "hint.jump": "hyppää",
+  "hint.seek": "kelaa",
+  "hint.controls": "painikkeet",
   "image.error": "Kuvaa ei voi näyttää.",
   "image.slideshowOn": "Diaesitys päällä",
   "image.slideshowOff": "Diaesitys pois",

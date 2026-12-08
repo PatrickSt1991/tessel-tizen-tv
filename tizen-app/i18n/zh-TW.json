@@ -394,6 +394,8 @@
   "hint.scroll": "捲動",
   "hint.page": "翻頁",
   "hint.jump": "跳轉",
+  "hint.seek": "快轉 / 倒轉",
+  "hint.controls": "控制按鈕",
   "image.error": "無法顯示此圖片。",
   "image.slideshowOn": "幻燈片已開啟",
   "image.slideshowOff": "幻燈片已關閉",
