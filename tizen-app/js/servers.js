@@ -5,7 +5,7 @@
  * each — eight tiles in a row, each squeezed to fit.  This list stands in
  * for all three: the SMB and WebDAV servers saved in Settings, the DLNA
  * servers the last search found, a row that searches the LAN, and a row
- * that goes to Settings to add a server.  ► on a DLNA server pins it to
+ * that goes to Settings to add a server.  → on a DLNA server pins it to
  * Favorites, and a pinned one is listed here without a search (issue #219).
  *
  * One saved server and nothing else opens straight away, as its own tile
@@ -62,7 +62,7 @@ var Servers = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    /* fav: what ► on this row pins; the ♥ shows it is pinned. */
+    /* fav: what → on this row pins; the ♥ shows it is pinned. */
     function row(icon, name, meta, fav) {
         var li = document.createElement('li');
         li.innerHTML = '<span class="icon">' + icon + '</span><span class="name">' + esc(name) + '</span>' +

@@ -7,7 +7,7 @@
  * a single server opens straight away, and more are offered as a list.
  * The servers found stay listed there until the app closes.
  *
- * ► on a server or a folder pins it to Favorites (issue #219).  A pinned
+ * → on a server or a folder pins it to Favorites (issue #219).  A pinned
  * one opens from the address it was found at, without a search; when that
  * no longer answers the LAN is searched once for the same server.
  *
@@ -105,7 +105,7 @@ var DLNA = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    /* fav: what ► on this row pins (see favOf); the ♥ shows it is pinned. */
+    /* fav: what → on this row pins (see favOf); the ♥ shows it is pinned. */
     function row(icon, name, meta, fav) {
         var li = document.createElement('li');
         li.innerHTML = '<span class="icon">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
@@ -279,13 +279,26 @@ var DLNA = (function () {
     }
 
     /* onFail(why): called instead of showing why the folder can't be read. */
-    function render(f, focusTitle, onFail) {
+    function render(f, focusTitle, onFail, again) {
         folder = f;
         head(f.title, pathText());
         message('…', I18n.t('common.loading'));
         var srv = server, here = f, above = stack.slice();
         request('POST', base() + '/dlna/browse', { control: srv.control, id: f.id }, 30000, function (err, res) {
             if (server !== srv || folder !== here) return;   // left meanwhile
+            /* No answer from the service itself (not: the service could not
+             * reach the server).  The TV may have stopped it while the app
+             * was off screen (issue #219): start it and ask once more. */
+            if (err && !again) {
+                dbg('browse got no answer from the service (' + err.message + '), starting it again');
+                SMB.ensureService(function (down) {
+                    if (server !== srv || folder !== here) return;   // left meanwhile
+                    if (down) { dbg('service did not start: ' + down.message); if (onFail) onFail(err.message); else message('!', err.message); return; }
+                    stack = above.slice();
+                    render(here, focusTitle, onFail, true);
+                });
+                return;
+            }
             if (err || !res || !res.ok) {
                 var why = err ? err.message : (res && res.error) || 'browse failed';
                 dbg('browse ' + JSON.stringify(here.id) + ' on ' + srv.name + ' failed: ' + why);

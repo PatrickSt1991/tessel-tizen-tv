@@ -20,6 +20,7 @@ var MOVIES  = { id: 'f2', kind: 'dlna', srv: 'uuid:serviio', srvName: 'Serviio',
  * reply, or null for a request that fails.  Requests land in `calls`. */
 function load(answer, favs) {
     var rows = [], calls = [], handlers = [], relocated = [], left = [], heads = {};
+    var started = { n: 0 };
     function el() {
         var e = { dataset: {}, handlers: {}, classes: [],
                   classList: { add: function (c) { e.classes.push(c); } },
@@ -48,7 +49,7 @@ function load(answer, favs) {
         module: { exports: {} },
         XMLHttpRequest: XHR,
         I18n: I18n,
-        SMB: { getBase: function () { return 'http://svc'; }, ensureService: function (cb) { cb(null); } },
+        SMB: { getBase: function () { return 'http://svc'; }, ensureService: function (cb) { started.n++; cb(null); } },
         Settings: { get: function () { return 'all'; } },
         FileTypes: { kind: function () { return 'video'; }, shown: function () { return true; }, icon: function (k) { return k === 'dir' ? '📁' : '🎬'; } },
         Favorites: {
@@ -73,6 +74,7 @@ function load(answer, favs) {
     vm.runInContext(SRC + '\nvar D_ = DLNA;', sandbox);
     return {
         D: sandbox.D_, calls: calls, relocated: relocated, left: left,
+        started: started,
         rows:  function () { return rows.map(function (r) { return r.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }); },
         row:   function (i) { return rows[i]; },
         path:  function () { return heads['browse-path'].textContent; },
@@ -183,4 +185,27 @@ test('servers found by a search can be pinned from the list of servers', functio
     assert.deepStrictEqual([t.row(0).classes, t.row(1).classes], [['is-fav'], []]);
     assert.deepStrictEqual(JSON.parse(t.row(1).dataset.fav),
         { kind: 'dlna', srv: 'uuid:mini', srvName: 'mini', control: 'http://192.168.1.10:8200/ctl', path: '0', name: 'mini' });
+});
+
+/* The TV can stop the background service while the app is off screen (the
+ * Home button, another app).  The next folder then gets no answer at all. */
+test('a folder the service does not answer for starts the service again and asks once more', function () {
+    var down = true;
+    var t = load(function (method, url, q) {
+        if (down) { down = false; return null; }
+        return serviioAt(OLD)(method, url, q);
+    });
+    t.D.openFolder(MOVIES, t.leave);
+    assert.deepStrictEqual(t.calls, ['/dlna/browse ' + OLD + ' R2', '/dlna/browse ' + OLD + ' R2']);
+    assert.strictEqual(t.started.n, 2, 'once to open, once more when nothing answered');
+    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
+    assert.strictEqual(t.path(), 'Serviio / Movies');
+    assert.deepStrictEqual(t.relocated, [], 'the server did not move, so no search of the network');
+});
+
+test('a service that stays silent is asked twice, not for ever', function () {
+    var t = load(function () { return null; });
+    t.D.openFolder(MOVIES, t.leave);
+    assert.deepStrictEqual(t.calls, ['/dlna/browse ' + OLD + ' R2', '/dlna/browse ' + OLD + ' R2', '/dlna/discover']);
+    assert.deepStrictEqual(t.rows(), ['! service unreachable', '↻ Search again']);
 });

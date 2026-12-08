@@ -801,8 +801,8 @@
                 var seen = e.playable ? hist.state(e.uri) : null;
                 var watched = !!(seen && seen.watched);
                 if (watched) li.classList.add('watched-item');
-                if (seen && seen.lastTs) li.dataset.seen = '1';   // enables the ◄ hint
-                if (e.isDir || e.playable) { li.dataset.history = '1'; li.dataset.name = e.name; }   // marks rows ◄ can forget
+                if (seen && seen.lastTs) li.dataset.seen = '1';   // enables the ← hint
+                if (e.isDir || e.playable) { li.dataset.history = '1'; li.dataset.name = e.name; }   // marks rows ← can forget
                 if (e.kind === 'other') li.classList.add('unopenable');
                 var progress = progressBar(seen);
                 var subBadge = (e.subtitles && e.subtitles.length)
@@ -928,7 +928,7 @@
         }
         return fav;
     }
-    /* A folder row that ► can pin or unpin: what to pin rides on the row,
+    /* A folder row that → can pin or unpin: what to pin rides on the row,
      * the ♥ shows it is pinned. */
     function markFavoriteRow(li, fav) {
         if (!fav || !fav.path) return;
@@ -1063,7 +1063,7 @@
             } catch (e) { next(i + 1); }
         })(0);
     }
-    /* Handle ◄ in a USB or SMB folder listing.  On a file, forget its
+    /* Handle ← in a USB or SMB folder listing.  On a file, forget its
      * watched mark and resume position.  On a folder, ask for confirmation,
      * then forget the history of every file below it.  Return false unless
      * the focused row comes from listInto or smb.js (data-history).  What
@@ -1098,8 +1098,8 @@
         });
         return true;
     }
-    /* ► on a folder row pins it to Favorites, or takes it off again; on the
-     * Favorites list itself ► takes the row away. */
+    /* → on a folder row pins it to Favorites, or takes it off again; on the
+     * Favorites list itself → takes the row away. */
     function toggleFavoriteRow() {
         var li = document.querySelector('#browse-list li.focused');
         if (!li || !li.dataset.fav) return false;
@@ -1434,7 +1434,7 @@
         renderPlaylist();
     }
     /* The field only while a playlist is listed; every browse list is drawn
-     * into the same <ul>, which also tells the ► and ◄ hints when to show. */
+     * into the same <ul>, which also tells the → and ← hints when to show. */
     function watchPlaylistList() {
         var ul = document.getElementById('browse-list');
         var hint = document.getElementById('hint-save');
@@ -1556,7 +1556,19 @@
      * subtitles list and defer a seek-to-position + pause until the new
      * session actually reaches PLAYING (handled in the onstatechange
      * listener). */
+    var hiddenAt = 0;
     function onVisibilityChange() {
+        // In the log either way: what the app was showing when the TV took
+        // it off screen, and for how long (issue #219).
+        if (typeof Debug !== 'undefined') {
+            if (document.visibilityState === 'hidden') {
+                hiddenAt = Date.now();
+                Debug.view('app hidden (view=' + state.view + (state.playingUri ? ', playing' : '') + ')');
+            } else if (document.visibilityState === 'visible') {
+                Debug.view('app visible again' + (hiddenAt ? ' after ' + Math.round((Date.now() - hiddenAt) / 1000) + ' s' : '') +
+                           ' (view=' + state.view + ')');
+            }
+        }
         if (document.visibilityState === 'hidden') {
             if ((state.view !== 'player' && !state.background) || !state.playingUri) return;
             var subs = [];
@@ -3366,6 +3378,16 @@
     function globalKeyHandler(code, ev) {
         var K = Remote.KEY;
         if (typeof Debug !== 'undefined') Debug.key('code=' + code + ' view=' + state.view);
+
+        /* The remote's Exit (a long press on Back on the Smart Remote)
+         * closes the app from any screen.  The app registers the key, so
+         * the TV leaves it to us: unhandled, nothing happened at all and
+         * Back on the Home screen was the only way out (issue #219). */
+        if (code === K.EXIT) {
+            if (state.view === 'player' || state.background) { try { stopPlayback(); } catch (e) {} }
+            exitApp();
+            return true;
+        }
 
         if (state.background && state.view !== 'player' && backgroundKeys(code)) return true;
 
