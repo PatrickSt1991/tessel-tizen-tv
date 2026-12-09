@@ -86,6 +86,7 @@ var Servers = (function () {
     /* The list.  Also where the browsers come back to. */
     function show() {
         setupBack();
+        if (typeof Session !== 'undefined') Session.at({ kind: 'servers' });
         head(I18n.t('home.servers'), I18n.t('smb.pickServer'));
         var list = ul();
         list.innerHTML = '';

@@ -354,7 +354,38 @@
         if (!AspectRatio.isKnown(Settings.get('aspectMode'))) Settings.set('aspectMode', 'fit');
         updateAspectButton();        // reflect the saved aspect mode on the OSD
         SubtitleStyle.apply();       // push saved subtitle appearance onto the overlay
-        openStartScreen();           // straight on to the chosen screen (issue #149)
+        // Back where the app was when the TV closed it off screen (issue
+        // #219), else straight on to the chosen screen (issue #149).
+        var left = Session.take(Date.now());
+        if (!left || !reopenPlace(left)) openStartScreen();
+    }
+
+    /* The TV closed the app while it was off screen and it has just been
+     * started again (js/session.js): open the screen or folder it was on.
+     * A folder opens with the folders above it in reach of Back, as when it
+     * was walked to.  false when there is nothing to open there any more,
+     * and the start screen is to come up instead. */
+    function reopenPlace(p) {
+        if (typeof Debug !== 'undefined') Debug.view('back where the app was: ' + p.kind + (p.path ? ' ' + p.path : ''));
+        var onNetwork = p.kind === 'servers' || p.kind === 'smb' || p.kind === 'webdav' || p.kind === 'dlna';
+        if (onNetwork && NetworkAccess.level() === 'none') return false;
+        switch (p.kind) {
+            case 'home':      Session.at(p); return true;
+            case 'favorites': return openFavorites() !== false;
+            case 'recent':
+                if (!Settings.get('recentHistory') || !getRecent().length) return false;
+                openRecent();
+                return true;
+            case 'settings':  openSettings(); return true;
+            case 'url':       openUrlView(); return true;
+            case 'usb-roots': openBrowserAtRoot(); return true;
+            case 'servers':   Servers.openBrowser(); return true;
+            case 'usb':       openUsbFolder(p, true, true); return true;
+            case 'smb':       return SMB.openFolder(p.srv, p.path, backToHome);
+            case 'webdav':    return WebDAV.openFolder(p.srv, p.path, backToHome);
+            case 'dlna':      DLNA.openFolder(p, backToHome, p.above); return true;
+        }
+        return false;
     }
 
     /* Open the screen Settings → Start screen names, as if its Home tile
@@ -459,6 +490,7 @@
         closeSavedEdit(true);
         renderSavedStreams();
         UI.showView('view-url'); state.view = 'url';
+        Session.at({ kind: 'url' });
     }
     function openUrl(url, title) {
         if (!NetworkAccess.check(url, null, function () { openUrl(url, title); })) return;
@@ -696,6 +728,7 @@
         // themselves — with the cursor on the first of them (issue #181).
         document.getElementById('browse-list').innerHTML = '';
         UI.showView('view-browse'); state.view = 'browse';
+        Session.at({ kind: 'usb-roots' });
         document.getElementById('browse-title').textContent = I18n.t('browse.storage');
         document.getElementById('browse-path').textContent = '/';
 
@@ -740,6 +773,8 @@
         if (!dir) return;
         state.browseDir = dir;
         state.listBack  = null;
+        Session.at({ kind: 'usb', path: dir.fullPath, root: state.browseRoot && state.browseRoot.name,
+                     rootPath: state.browseRoot && state.browseRoot.fullPath });
         document.getElementById('browse-title').textContent = dir.name || I18n.t('browse.folder');
         document.getElementById('browse-path').textContent = dir.fullPath;
 
@@ -954,6 +989,7 @@
         var list = Favorites.list();
         if (!list.length) { UI.toast(I18n.t('favorites.none')); return false; }
         if (typeof Debug !== 'undefined') Debug.view('favorites');
+        Session.at({ kind: 'favorites' });
         UI.showView('view-browse'); state.view = 'browse'; state.browseAtRoot = true;
         state.browseDir = null;
         state.browsePinned = null;
@@ -1023,7 +1059,7 @@
      * folder was pinned (USBDriveB1 then, USBDriveA1 now): the folder is
      * looked for on the drives plugged in, and the entry updated to where
      * it turned up (issue #181). */
-    function openUsbFolder(f, toHome) {
+    function openUsbFolder(f, toHome, walked) {
         if (typeof tizen === 'undefined' || !tizen.filesystem) { UI.toast(I18n.t('favorites.folderGone')); return; }
         var tries = [];
         if (f.root && f.rootPath && f.path.indexOf(f.rootPath + '/') === 0)
@@ -1034,7 +1070,9 @@
             state.browseRoot   = root;
             // Back from this folder goes to Favorites, or Home when it
             // is the start screen (browseUp).
-            state.browsePinned = { id: f.id, path: dir.fullPath, home: !!toHome };
+            // `walked`: not a pinned folder but one the app was closed in
+            // (reopenPlace); Back goes up the drive from it as usual.
+            state.browsePinned = walked ? null : { id: f.id, path: dir.fullPath, home: !!toHome };
             state.browseTrail  = [];
             UI.showView('view-browse'); state.view = 'browse';
             listInto(dir);
@@ -1047,7 +1085,7 @@
                     var path = hit.file.fullPath || '';
                     var onRoot = !!root.fullPath && path.indexOf(root.fullPath + '/') === 0;
                     if (typeof Debug !== 'undefined') Debug.browse('favorite ' + f.path + ' found at ' + path);
-                    if (path) Favorites.move(f.id, onRoot ? { path: path, root: root.name, rootPath: root.fullPath }
+                    if (path && f.id) Favorites.move(f.id, onRoot ? { path: path, root: root.name, rootPath: root.fullPath }
                                                           : { path: path });
                     show(hit.file, onRoot ? root : null);
                 });
@@ -1182,6 +1220,7 @@
     function openRecent() {
         var list = getRecent();
         if (!list.length) { UI.toast(I18n.t('recent.none')); return; }
+        Session.at({ kind: 'recent' });
         UI.showView('view-browse'); state.view = 'browse'; state.browseAtRoot = true;
         state.browsePinned = null;
         state.listBack = null;
@@ -1569,6 +1608,10 @@
                            ' (view=' + state.view + ')');
             }
         }
+        // Where the app is, in case the TV closes it while it is off screen
+        // and it is started again on return (issue #219, js/session.js).
+        if (document.visibilityState === 'hidden') Session.save(Date.now());
+        else if (document.visibilityState === 'visible') Session.clear();
         if (document.visibilityState === 'hidden') {
             if ((state.view !== 'player' && !state.background) || !state.playingUri) return;
             var subs = [];
@@ -2180,6 +2223,7 @@
 
     function backToHome() {
         if (typeof Debug !== 'undefined') Debug.view('home');
+        Session.at({ kind: 'home' });
         resetScrub();
         // Music playing on in the background keeps playing on the home screen.
         if (!state.background) Player.stop();
@@ -2201,6 +2245,7 @@
      * exitPlayer → home → BACK. */
     function exitApp() {
         if (typeof Debug !== 'undefined') Debug.action('exit-app');
+        Session.end();   // closed by the user: the next start is a fresh one
         try { Player.stop(); } catch (e) {}
         try {
             if (typeof tizen !== 'undefined' && tizen.application) {
@@ -2516,6 +2561,7 @@
      * groups it sits in ('grp-smb' opens Servers first). */
     function openSettings(group) {
         UI.showView('view-settings'); state.view = 'settings';
+        Session.at({ kind: 'settings' });
         refreshSettingsValues();
         renderPairingBlock();
         renderTvInfo();
