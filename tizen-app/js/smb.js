@@ -803,6 +803,7 @@ var SMB = (function () {
 
     function render(path, focusName) {
         folder = path || '';
+        if (typeof Session !== 'undefined') Session.at({ kind: 'smb', srv: current, path: folder });
         UI.showView('view-browse');
         document.getElementById('browse-title').textContent = path ? path.split('/').pop() : I18n.t('smb.title');
         var srv = serverById(current) || {};
@@ -1052,6 +1053,7 @@ var SMB = (function () {
     function showServers() {
         pickingServer = true;
         pathStack = [];
+        if (typeof Session !== 'undefined') Session.at({ kind: 'servers' });
         UI.showView('view-browse');
         document.getElementById('browse-title').textContent = I18n.t('smb.title');
         document.getElementById('browse-path').textContent = I18n.t('smb.pickServer');

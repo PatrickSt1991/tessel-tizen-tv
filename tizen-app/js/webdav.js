@@ -239,6 +239,7 @@ var WebDAV = (function () {
 
     function render(path, focusName) {
         folder = path || '';
+        if (typeof Session !== 'undefined') Session.at({ kind: 'webdav', srv: current, path: folder });
         var srv = current, s = serverById(srv) || {};
         head(path ? path.split('/').pop() : serverLabel(s), serverLabel(s) + (path || '/'));
         message('…', I18n.t('common.loading'));
@@ -430,6 +431,7 @@ var WebDAV = (function () {
     function showServers() {
         pickingServer = true;
         pathStack = [];
+        if (typeof Session !== 'undefined') Session.at({ kind: 'servers' });
         head(I18n.t('dav.title'), I18n.t('smb.pickServer'));
         var list_ = ul();
         list_.innerHTML = '';

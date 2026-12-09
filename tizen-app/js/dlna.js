@@ -97,6 +97,7 @@ var DLNA = (function () {
     var backHandler = null;
     var exitTo = null;       // where Back from the top goes: the Servers list, else Home
     var picked = false;      // opened from the Servers list: no list of our own above it
+    var opened = null;       // the folders above the one openFolder was given, for its "search again"
     var searchRun = 0;       // counts searches started and screens left: an answer for an older count is dropped
 
     function list() { return document.getElementById('browse-list'); }
@@ -145,13 +146,18 @@ var DLNA = (function () {
         openServer(s);
     }
     /* A pinned server or folder (favOf), opened without a search.  It is
-     * the top of what is shown: Back there goes to `back`. */
-    function openFolder(fav, back) {
+     * the top of what is shown: Back there goes to `back`.  With `above`,
+     * the folders it was walked to through ([{ id, title }], the server's
+     * root first), Back goes up those first: the folder the app was closed
+     * in, opened again (js/session.js). */
+    function openFolder(fav, back, above) {
         exitTo = back || null;
         picked = true;
         setupBack();
         server = { id: fav.srv, name: fav.srvName || fav.name, control: fav.control };
-        stack = [];
+        opened = above;
+        stack = (Array.isArray(above) ? above : []).filter(function (f) { return f && typeof f.id === 'string' && f.id; })
+                    .map(function (f) { return { id: f.id, title: String(f.title || '') }; });
         var top = { id: fav.path, title: fav.path === '0' ? server.name : fav.name };
         folder = top;
         head(top.title, pathText());
@@ -198,7 +204,7 @@ var DLNA = (function () {
         ul.innerHTML = '';
         ul.appendChild(row('!', why));
         var again = row('↻', I18n.t('dlna.searchAgain'));
-        again.addEventListener('click', function () { openFolder(fav, exitTo); });
+        again.addEventListener('click', function () { openFolder(fav, exitTo, opened); });
         ul.appendChild(again);
         UI.focusInList(ul, again);
     }
@@ -244,6 +250,7 @@ var DLNA = (function () {
     /* The servers found, or why there are none, with a way to look again. */
     function showServers(error) {
         server = null; folder = null; stack = [];
+        if (typeof Session !== 'undefined') Session.at({ kind: 'servers' });
         head(I18n.t('dlna.title'), I18n.t('dlna.pickServer'));
         var ul = list();
         ul.innerHTML = '';
@@ -281,6 +288,11 @@ var DLNA = (function () {
     /* onFail(why): called instead of showing why the folder can't be read. */
     function render(f, focusTitle, onFail, again) {
         folder = f;
+        if (typeof Session !== 'undefined') {
+            var place = favOf(server, f.id, f.title);
+            place.above = stack.slice();
+            Session.at(place);
+        }
         head(f.title, pathText());
         message('…', I18n.t('common.loading'));
         var srv = server, here = f, above = stack.slice();
