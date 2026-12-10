@@ -1103,19 +1103,25 @@
             } catch (e) { next(i + 1); }
         })(0);
     }
-    /* Handle ← in a USB or SMB folder listing.  On a file, forget its
+    /* Handle ← in a USB, SMB or DLNA folder listing.  On a file, forget its
      * watched mark and resume position.  On a folder, ask for confirmation,
-     * then forget the history of every file below it.  Return false unless
-     * the focused row comes from listInto or smb.js (data-history).  What
-     * is forgotten on a share is forgotten on the other TVs too when
-     * watched status is shared (js/watch-sync.js). */
+     * then forget the history of every file below it; not on a DLNA server,
+     * where a file's URL does not say which folder it is in.  Return false
+     * unless the focused row comes from listInto, smb.js or dlna.js
+     * (data-history).  What is forgotten on a share is forgotten on the
+     * other TVs too when watched status is shared (js/watch-sync.js). */
     function forgetWatchedRow() {
         var li = document.querySelector('#browse-list li.focused');
         if (!li || !li.dataset.history) return false;
-        var onShare = li.dataset.history === 'smb';
-        if (!onShare && (!li.dataset.uri || state.view !== 'browse' || !state.browseDir)) return false;
+        var onShare = li.dataset.history === 'smb', onDlna = li.dataset.history === 'dlna';
+        if (onDlna && li.dataset.dir !== '0') return false;
+        if (!onShare && !onDlna && (!li.dataset.uri || state.view !== 'browse' || !state.browseDir)) return false;
         var dir = state.browseDir, uri = li.dataset.uri, name = li.dataset.name;
-        function redraw() { if (onShare) SMB.redraw(name); else listInto(dir, uri); }
+        function redraw() {
+            if (onShare) SMB.redraw(name);
+            else if (onDlna) DLNA.redraw(name);
+            else listInto(dir, uri);
+        }
         if (li.dataset.dir === '0') {
             if (!WatchHistory.forget([uri])) { UI.toast(I18n.t('watched.fileNothing')); return true; }
             UI.toast(I18n.t('watched.fileForgotten', name));

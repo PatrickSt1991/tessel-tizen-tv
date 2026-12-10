@@ -106,10 +106,19 @@ var DLNA = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    /* fav: what → on this row pins (see favOf); the ♥ shows it is pinned. */
-    function row(icon, name, meta, fav) {
+    /* fav: what → on this row pins (see favOf); the ♥ shows it is pinned.
+     * seen: the file's WatchHistory state, for the check and the bar a USB
+     * or SMB folder shows too. */
+    function row(icon, name, meta, fav, seen) {
         var li = document.createElement('li');
-        li.innerHTML = '<span class="icon">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
+        var watched = !!(seen && seen.watched);
+        if (watched) li.classList.add('watched-item');
+        li.innerHTML = (watched ? '<span class="icon" title="' + esc(I18n.t('browse.watched')) + '">✓</span>'
+                                : '<span class="icon">' + icon + '</span>') +
+                       '<span class="name">' + esc(name) +
+                           (seen && seen.progress !== null
+                               ? '<span class="progress"><i style="width:' + Math.round(seen.progress * 100) + '%"></i></span>' : '') +
+                       '</span>' +
                        (fav ? '<span class="fav-mark">♥</span>' : '') +
                        (meta ? '<span class="meta">' + esc(meta) + '</span>' : '');
         if (fav) {
@@ -335,6 +344,9 @@ var DLNA = (function () {
         var ul = list();
         ul.innerHTML = '';
         var playlist = playlistOf(entries), pictures = picturesOf(entries), focus = null;
+        // History is kept under the URL the server gives a file, the one
+        // the player saves it under.
+        var hist = typeof WatchHistory !== 'undefined' ? WatchHistory.snapshot() : null;
 
         if (stack.length || picked || found.length > 1) {
             var up = row('↩', '..');
@@ -346,8 +358,12 @@ var DLNA = (function () {
             var k = kindOf(e);
             var meta = e.isDir ? '' : e.duration ? clock(e.duration) : humanSize(e.size);
             if (!e.isDir && k === 'video' && e.subs && e.subs.length) meta = 'CC ×' + e.subs.length + (meta ? '  ' + meta : '');
-            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title) : null);
+            var seen = hist && isPlayable(k) ? hist.state(e.url) : null;
+            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title) : null, seen);
             li.dataset.dir = e.isDir ? '1' : '0';
+            // ← forgets what was watched; app.js reads what to forget off
+            // the row.
+            if (seen && seen.lastTs) { li.dataset.seen = '1'; li.dataset.history = 'dlna'; li.dataset.name = e.title; }
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
             if (focusTitle && e.title === focusTitle) focus = li;
@@ -407,6 +423,7 @@ var DLNA = (function () {
         favOf:       favOf,         // the Servers list pins servers too
         found:       foundServers,  // the Servers list shows them too
         detach:      teardownBack,
+        redraw:      function (focusTitle) { if (server && folder) render(folder, focusTitle); },
         kindOf:      kindOf,        // exposed for the Node tests
         playlistOf:  playlistOf     // exposed for the Node tests
     };
