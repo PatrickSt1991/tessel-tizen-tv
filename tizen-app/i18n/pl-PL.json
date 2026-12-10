@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Preferowany język napisów",
   "settings.repeatMode": "Tryb powtarzania",
   "settings.autoPlay": "Automatycznie odtwarzaj następny plik",
+  "settings.keyHints": "Podpowiedzi klawiszy podczas odtwarzania",
   "settings.resume": "Wznawianie odtwarzania",
   "settings.recentClear": "Wyczyść Ostatnio odtwarzane",
   "settings.shuffle": "Losowa kolejność playlisty",

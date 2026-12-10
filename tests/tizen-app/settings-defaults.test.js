@@ -185,3 +185,10 @@ test('every settings row sits in a group that starts collapsed behind its own he
     assert.deepStrictEqual(subs.match(/data-action="setting-[a-z-]+"/g).map(function (a) { return a.slice(21, -1); }),
         ['subtitle-lang', 'subtitle-size', 'subtitle-font', 'subtitle-color', 'subtitle-weight', 'subtitle-position', 'subtitle-bg']);
 });
+
+test('the player names its keys unless switched off (issue #219)', function () {
+    assert.strictEqual(loadSettings(null).get('keyHints'), true);
+    assert.strictEqual(loadSettings({ keyHints: false }).get('keyHints'), false);
+    // A stored blob from before the setting existed gets the default.
+    assert.strictEqual(loadSettings({ autoPlay: false }).get('keyHints'), true);
+});

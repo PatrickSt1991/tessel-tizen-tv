@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Limbă subtitrare preferată",
   "settings.repeatMode": "Mod repetare",
   "settings.autoPlay": "Redare automată a fișierului următor",
+  "settings.keyHints": "Indicații pentru taste în timpul redării",
   "settings.resume": "Reluare redare",
   "settings.recentClear": "Golește Redate recent",
   "settings.shuffle": "Amestecare listă de redare",

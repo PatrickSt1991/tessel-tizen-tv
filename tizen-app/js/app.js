@@ -160,6 +160,7 @@
     function init() {
         Remote.init();
         watchOsdForSubtitles();
+        applyKeyHints();
 
         // Wire button data-action click → dispatch.  Buttons stay
         // keyboard-activatable too because UI.activateFocused() calls click().
@@ -471,6 +472,7 @@
             case 'setting-browse-filter': openBrowseFilterPicker(); break;
             case 'setting-show-hidden':   openShowHiddenPicker(); break;
             case 'setting-folder-play':   openFolderPlayPicker(); break;
+            case 'setting-key-hints':     openKeyHintsPicker(); break;
             case 'setting-show-meta':     openShowMetaPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
@@ -2617,6 +2619,7 @@
         document.getElementById('setting-browse-filter-value').textContent = browseFilterName(Settings.get('browseFilter'));
         document.getElementById('setting-show-hidden-value').textContent   = I18n.t(Settings.get('showHidden') ? 'common.on' : 'common.off');
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
+        document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
@@ -2883,6 +2886,23 @@
             Settings.set('showHidden', val === 'on');
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.showHidden'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
+    /* The line under the player's buttons that names the keys (issue #219). */
+    function applyKeyHints() {
+        document.getElementById('osd-keys').classList.toggle('hidden', Settings.get('keyHints') === false);
+    }
+    function openKeyHintsPicker() {
+        pickerSetting = 'keyHints';
+        var cur = Settings.get('keyHints') ? 'on' : 'off';
+        openPicker(I18n.t('settings.keyHints'), [
+            { code: 'on',  name: I18n.t('common.on') },
+            { code: 'off', name: I18n.t('common.off') }
+        ], cur, function (val) {
+            Settings.set('keyHints', val === 'on');
+            applyKeyHints();
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.keyHints'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
         });
     }
     /* The Play all / Shuffle all rows on top of a folder (issue #174). */
@@ -3845,6 +3865,11 @@
      * opposite end and never trigger the scroll. */
     function scrollSettingsIfNoFocusMove(dy, dir) {
         if (UI.moveFocus(dir, /*noWrap*/ true)) return;   // focus moved, done
+        // Below the last header there is only something to read while TV
+        // Information is open.  Closed, a scroll just nudged the page up
+        // into its bottom padding (issue #208).
+        var info = document.getElementById('grp-tvinfo');
+        if (dy > 0 && info && info.classList.contains('is-collapsed')) return;
         var c = document.querySelector('.settings-content');
         if (c) {
             if (c.scrollBy) c.scrollBy({ top: dy, behavior: 'smooth' });

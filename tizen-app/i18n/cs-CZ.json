@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Preferovaný jazyk titulků",
   "settings.repeatMode": "Režim opakování",
   "settings.autoPlay": "Automaticky přehrát další soubor",
+  "settings.keyHints": "Nápověda kláves při přehrávání",
   "settings.resume": "Pokračovat v přehrávání",
   "settings.recentClear": "Vymazat Naposledy přehrané",
   "settings.shuffle": "Náhodné pořadí seznamu",

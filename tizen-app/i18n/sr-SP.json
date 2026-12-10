@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Жељени језик титла",
   "settings.repeatMode": "Режим понављања",
   "settings.autoPlay": "Аутоматски пусти следећу датотеку",
+  "settings.keyHints": "Помоћ за тастере током репродукције",
   "settings.resume": "Настави репродукцију",
   "settings.recentClear": "Обриши Недавно пуштено",
   "settings.shuffle": "Насумичан редослед",

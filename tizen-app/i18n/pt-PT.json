@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Idioma de legendas preferido",
   "settings.repeatMode": "Modo de repetição",
   "settings.autoPlay": "Reproduzir o ficheiro seguinte automaticamente",
+  "settings.keyHints": "Ajuda das teclas durante a reprodução",
   "settings.resume": "Retomar reprodução",
   "settings.recentClear": "Limpar Reproduzidos recentemente",
   "settings.shuffle": "Lista de reprodução aleatória",

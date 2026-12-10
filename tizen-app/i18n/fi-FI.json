@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Ensisijainen tekstityskieli",
   "settings.repeatMode": "Uusintatila",
   "settings.autoPlay": "Toista seuraava tiedosto automaattisesti",
+  "settings.keyHints": "Näppäinvihjeet toiston aikana",
   "settings.resume": "Jatka toistoa",
   "settings.recentClear": "Tyhjennä Viimeksi toistetut",
   "settings.shuffle": "Toistolistan satunnaistoisto",

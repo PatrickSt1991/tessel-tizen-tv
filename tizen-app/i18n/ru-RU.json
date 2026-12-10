@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Предпочитаемый язык субтитров",
   "settings.repeatMode": "Режим повтора",
   "settings.autoPlay": "Автовоспроизведение следующего файла",
+  "settings.keyHints": "Подсказки по кнопкам при воспроизведении",
   "settings.resume": "Продолжение воспроизведения",
   "settings.recentClear": "Очистить историю просмотра",
   "settings.shuffle": "Случайный порядок",

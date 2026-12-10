@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Ngôn ngữ phụ đề ưu tiên",
   "settings.repeatMode": "Chế độ lặp lại",
   "settings.autoPlay": "Tự động phát tệp tiếp theo",
+  "settings.keyHints": "Gợi ý phím khi đang phát",
   "settings.resume": "Tiếp tục phát",
   "settings.recentClear": "Xóa Đã phát gần đây",
   "settings.shuffle": "Phát ngẫu nhiên danh sách",

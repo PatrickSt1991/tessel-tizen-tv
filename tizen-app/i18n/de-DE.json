@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Bevorzugte Untertitelsprache",
   "settings.repeatMode": "Wiederholmodus",
   "settings.autoPlay": "Nächste Datei automatisch abspielen",
+  "settings.keyHints": "Tastenhinweise bei der Wiedergabe",
   "settings.resume": "Wiedergabe fortsetzen",
   "settings.recentClear": "Zuletzt abgespielt leeren",
   "settings.shuffle": "Playlist zufällig abspielen",

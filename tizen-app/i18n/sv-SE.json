@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Föredraget undertextspråk",
   "settings.repeatMode": "Upprepningsläge",
   "settings.autoPlay": "Spela nästa fil automatiskt",
+  "settings.keyHints": "Knapphjälp under uppspelning",
   "settings.resume": "Återuppta uppspelning",
   "settings.recentClear": "Rensa Senast spelat",
   "settings.shuffle": "Blanda spellista",

@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Langue des sous-titres préférée",
   "settings.repeatMode": "Mode de répétition",
   "settings.autoPlay": "Lecture auto du fichier suivant",
+  "settings.keyHints": "Aide des touches pendant la lecture",
   "settings.resume": "Reprise de la lecture",
   "settings.recentClear": "Vider Lus récemment",
   "settings.shuffle": "Lecture aléatoire",
