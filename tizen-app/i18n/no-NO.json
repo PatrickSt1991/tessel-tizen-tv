@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Foretrukket undertekstspråk",
   "settings.repeatMode": "Gjentakelse",
   "settings.autoPlay": "Spill av neste fil automatisk",
+  "settings.keyHints": "Tastehjelp under avspilling",
   "settings.resume": "Gjenoppta avspilling",
   "settings.recentClear": "Tøm Nylig avspilt",
   "settings.shuffle": "Tilfeldig rekkefølge",

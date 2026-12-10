@@ -64,6 +64,7 @@
   "settings.subtitleLang": "لغة الترجمة المفضلة",
   "settings.repeatMode": "وضع التكرار",
   "settings.autoPlay": "تشغيل الملف التالي تلقائيًا",
+  "settings.keyHints": "تلميحات الأزرار أثناء التشغيل",
   "settings.resume": "استئناف التشغيل",
   "settings.recentClear": "مسح «تم تشغيلها مؤخرًا»",
   "settings.shuffle": "ترتيب قائمة التشغيل عشوائيًا",

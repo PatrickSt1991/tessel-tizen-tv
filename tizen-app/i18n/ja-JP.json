@@ -64,6 +64,7 @@
   "settings.subtitleLang": "優先する字幕の言語",
   "settings.repeatMode": "リピートモード",
   "settings.autoPlay": "次のファイルを自動再生",
+  "settings.keyHints": "再生中のキー操作ヒント",
   "settings.resume": "続きから再生",
   "settings.recentClear": "最近再生した項目を消去",
   "settings.shuffle": "プレイリストをシャッフル",

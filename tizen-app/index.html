@@ -274,7 +274,7 @@
         <!-- Which key does what while the controls are up: the row of
              buttons runs left to right, yet Left / Right seek and Up / Down
              walk the buttons, which nobody guesses (issue #219). -->
-        <div class="osd-keys">
+        <div class="osd-keys" id="osd-keys">
             <span class="key">←→</span> <span data-i18n="hint.seek">seek</span>
             <span class="key">↑↓</span> <span data-i18n="hint.controls">controls</span>
             <span class="key">OK</span> <span data-i18n="hint.select">select</span>
@@ -387,6 +387,10 @@
             <button class="settings-row" data-action="setting-auto-play">
                 <div class="settings-label" data-i18n="settings.autoPlay">Auto-play next file</div>
                 <div class="settings-value" id="setting-auto-play-value">On</div>
+            </button>
+            <button class="settings-row" data-action="setting-key-hints">
+                <div class="settings-label" data-i18n="settings.keyHints">Key hints while playing</div>
+                <div class="settings-value" id="setting-key-hints-value">On</div>
             </button>
             <button class="settings-row" data-action="setting-repeat-mode">
                 <div class="settings-label" data-i18n="settings.repeatMode">Repeat mode</div>

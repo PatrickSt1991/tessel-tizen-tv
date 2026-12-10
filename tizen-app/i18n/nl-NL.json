@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Voorkeurstaal ondertitels",
   "settings.repeatMode": "Herhaalmodus",
   "settings.autoPlay": "Volgend bestand automatisch afspelen",
+  "settings.keyHints": "Toetsenhulp tijdens afspelen",
   "settings.resume": "Afspelen hervatten",
   "settings.recentClear": "Recent afgespeeld wissen",
   "settings.shuffle": "Afspeellijst willekeurig",

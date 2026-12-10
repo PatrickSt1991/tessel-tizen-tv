@@ -72,6 +72,7 @@
   "settings.subtitleLang": "Preferred subtitle language",
   "settings.repeatMode": "Repeat mode",
   "settings.autoPlay": "Auto-play next file",
+  "settings.keyHints": "Key hints while playing",
   "settings.resume": "Resume playback",
   "settings.recentClear": "Clear Recently Played",
   "settings.shuffle": "Shuffle playlist",

@@ -64,6 +64,7 @@
   "settings.subtitleLang": "偏好的字幕語言",
   "settings.repeatMode": "重複播放模式",
   "settings.autoPlay": "自動播放下一個檔案",
+  "settings.keyHints": "播放時的按鍵提示",
   "settings.resume": "接續播放",
   "settings.recentClear": "清除最近播放",
   "settings.shuffle": "隨機播放清單",

@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Tercih edilen altyazı dili",
   "settings.repeatMode": "Tekrar modu",
   "settings.autoPlay": "Sonraki dosyayı otomatik oynat",
+  "settings.keyHints": "Oynatma sırasında tuş ipuçları",
   "settings.resume": "Oynatmaya devam et",
   "settings.recentClear": "Son Oynatılanları Temizle",
   "settings.shuffle": "Oynatma listesini karıştır",

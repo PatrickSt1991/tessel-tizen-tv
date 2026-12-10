@@ -51,6 +51,9 @@ var Settings = (function () {
         // subfolders (issues #159, #174).  Off for those who only browse
         // video and find the two rows in the way.
         folderPlayRows:   true,
+        // The line under the player's buttons that names the keys.  Off
+        // for those who know them (issue #219).
+        keyHints:         true,
         // Show what a library manager (JRiver, Kodi, Jellyfin, Emby) wrote
         // next to a video: its picture in the row and its details beside
         // the list (js/media-meta.js, issue #203).  Off by default: the

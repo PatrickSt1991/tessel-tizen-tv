@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Előnyben részesített feliratnyelv",
   "settings.repeatMode": "Ismétlési mód",
   "settings.autoPlay": "Következő fájl automatikus lejátszása",
+  "settings.keyHints": "Gombsúgó lejátszás közben",
   "settings.resume": "Lejátszás folytatása",
   "settings.recentClear": "Legutóbb lejátszott törlése",
   "settings.shuffle": "Lejátszási lista keverése",

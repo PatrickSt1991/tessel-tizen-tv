@@ -64,6 +64,7 @@
   "settings.subtitleLang": "Προτιμώμενη γλώσσα υποτίτλων",
   "settings.repeatMode": "Λειτουργία επανάληψης",
   "settings.autoPlay": "Αυτόματη αναπαραγωγή επόμενου αρχείου",
+  "settings.keyHints": "Υποδείξεις πλήκτρων κατά την αναπαραγωγή",
   "settings.resume": "Συνέχιση αναπαραγωγής",
   "settings.recentClear": "Εκκαθάριση πρόσφατης αναπαραγωγής",
   "settings.shuffle": "Τυχαία σειρά λίστας",
