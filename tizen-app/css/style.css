@@ -1125,9 +1125,12 @@ button:focus { outline: none; }
     z-index: 200;
     text-align: left;
 }
+/* A line under the title tells it from the options below (issue #208). */
 .picker h2 {
     flex: none;
-    margin: 0 0 20px;
+    margin: 0 0 16px;
+    padding-bottom: 18px;
+    border-bottom: 2px solid var(--border);
     font-size: 24px;
     font-weight: 500;
     color: var(--fg);

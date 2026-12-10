@@ -3845,6 +3845,11 @@
      * opposite end and never trigger the scroll. */
     function scrollSettingsIfNoFocusMove(dy, dir) {
         if (UI.moveFocus(dir, /*noWrap*/ true)) return;   // focus moved, done
+        // Below the last header there is only something to read while TV
+        // Information is open.  Closed, a scroll just nudged the page up
+        // into its bottom padding (issue #208).
+        var info = document.getElementById('grp-tvinfo');
+        if (dy > 0 && info && info.classList.contains('is-collapsed')) return;
         var c = document.querySelector('.settings-content');
         if (c) {
             if (c.scrollBy) c.scrollBy({ top: dy, behavior: 'smooth' });
