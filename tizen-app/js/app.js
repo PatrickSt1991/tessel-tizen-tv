@@ -256,8 +256,18 @@
         document.body.addEventListener('click', function (ev) {
             var t = ev.target.closest('.settings-section-toggle');
             if (!t) return;
+            // A header in the left pane already shows its group: OK steps
+            // into it (issue #226).  One inside a group opens and closes.
+            if (isSettingsNav(t)) { enterSettingsGroup(t); return; }
             var grp = document.getElementById(t.getAttribute('data-toggle'));
             if (grp) setSettingsGroup(t, grp, grp.classList.contains('is-collapsed'));
+        });
+        // The right pane follows the cursor down the left one, and the
+        // help line follows it everywhere in Settings.
+        UI.onFocus(function (el) {
+            if (!el.closest || !el.closest('#view-settings')) return;
+            if (isSettingsNav(el)) selectSettingsGroup(el);
+            showSettingsHelp(el);
         });
 
         watchPlaylistList();
@@ -2681,7 +2691,122 @@
         refreshSettingsValues();
         renderPairingBlock();
         renderTvInfo();
+        var version = (typeof TvInfo !== 'undefined' && TvInfo.getAppVersion) ? TvInfo.getAppVersion() : '';
+        document.getElementById('settings-version').textContent = version ? 'Tessel ' + version : '';
         if (group) revealSettingsGroup(group);
+    }
+
+    /* ── Settings in two panes (issue #226) ──────────────────────────
+     * The headers directly in .settings-content are the left pane.  The
+     * one under the cursor has its group open in the right pane and every
+     * other is closed, so exactly one group shows.  Headers inside a
+     * group (SMB, WebDAV and the transcode server under Servers) still
+     * open and close in place. */
+    function isSettingsNav(el) {
+        return !!el && el.classList.contains('settings-section-toggle') &&
+               !!el.parentNode && el.parentNode.classList.contains('settings-content');
+    }
+    function settingsNavItems() {
+        var all = document.querySelectorAll('.settings-content > .settings-section-toggle');
+        return Array.prototype.slice.call(all);
+    }
+    /* The header in the left pane that el belongs to: itself, or the one
+     * whose group el is in. */
+    function settingsNavOf(el) {
+        if (isSettingsNav(el)) return el;
+        var top = null;
+        for (var g = el && el.closest ? el.closest('.settings-group') : null; g; g = g.parentNode.closest('.settings-group')) top = g;
+        return top ? settingsToggleOf(top) : null;
+    }
+    function selectSettingsGroup(toggle) {
+        settingsNavItems().forEach(function (t) {
+            var grp = document.getElementById(t.getAttribute('data-toggle'));
+            if (!grp) return;
+            var open = t === toggle;
+            if (grp.classList.contains('is-collapsed') === !open) return;
+            grp.classList.toggle('is-collapsed', !open);
+            t.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) grp.scrollTop = 0;
+        });
+        var title = toggle.querySelector('.settings-section-title');
+        document.getElementById('settings-pane-title').textContent = title ? title.textContent : '';
+        UI.refreshFocusables();
+    }
+    /* What the cursor can land on in a group, top to bottom. */
+    function settingsRowsIn(grp) {
+        var all = grp ? grp.querySelectorAll('button, input') : [];
+        return Array.prototype.filter.call(all, function (el) {
+            return el.offsetParent !== null && !el.classList.contains('hidden');
+        });
+    }
+    /* From a header into its group.  False when the group has nothing to
+     * land on (TV Information is only to read). */
+    function enterSettingsGroup(toggle) {
+        var rows = settingsRowsIn(document.getElementById(toggle.getAttribute('data-toggle')));
+        if (!rows.length) return false;
+        UI.focusOn(rows[0]);
+        return true;
+    }
+    /* Left and Right in Settings: Right on a header steps into its group,
+     * Left in a group goes back to its header.  Returns true when it took
+     * the key. */
+    function settingsSideways(dir) {
+        var at = document.querySelector('#view-settings .focused');
+        if (!at) return false;
+        if (isSettingsNav(at)) return dir > 0 ? (enterSettingsGroup(at), true) : true;
+        if (dir > 0) return true;                   // nothing further right
+        var nav = settingsNavOf(at);
+        if (nav) UI.focusOn(nav);
+        return true;
+    }
+    /* Up and Down stay in their pane.  By geometry the cursor fell out of
+     * the bottom of a group onto a header further down the left pane,
+     * which opened another group.  Returns true when the cursor moved. */
+    function settingsVertical(dir) {
+        var at = document.querySelector('#view-settings .focused');
+        if (!at) return false;
+        var nav = settingsNavOf(at);
+        var column = isSettingsNav(at) ? settingsNavItems()
+                   : settingsRowsIn(nav ? document.getElementById(nav.getAttribute('data-toggle')) : null);
+        var to = column[column.indexOf(at) + (dir === 'down' ? 1 : -1)];
+        if (!to) return false;
+        UI.focusOn(to);
+        return true;
+    }
+    /* Under the right pane: a line about the row or header under the
+     * cursor, for those that have one.  A row names its text in data-help;
+     * a header's goes by the group it opens. */
+    var GROUP_HELP = {
+        'grp-servers': 'settings.desc.grp-servers', 'grp-smb': 'settings.desc.grp-smb',
+        'grp-dav': 'settings.desc.grp-dav', 'grp-srv': 'settings.desc.grp-srv',
+        'grp-cast': 'settings.desc.grp-cast', 'grp-backup': 'settings.desc.grp-backup',
+        'grp-dbg': 'settings.desc.grp-dbg', 'grp-tvinfo': 'settings.desc.grp-tvinfo'
+    };
+    function showSettingsHelp(el) {
+        var box = document.getElementById('settings-help');
+        if (!box) return;
+        var row = el.closest('.settings-row') || el;
+        var key = row.getAttribute('data-help') || GROUP_HELP[el.getAttribute('data-toggle')] || '';
+        var text = key ? I18n.t(key) : '';
+        if (text === key) text = '';
+        document.getElementById('settings-help-text').textContent = text;
+        box.classList.toggle('hidden', !text);
+    }
+    /* The settings that are only on or off show a switch.  The word stays
+     * in the element for a screen reader; the stylesheet draws the switch
+     * over it.  By name, not by the word: Repeat mode also reads "Off" and
+     * has three values. */
+    var SWITCH_VALUES = ['setting-auto-play-value', 'setting-shared-history-value', 'setting-recent-value',
+                         'setting-shuffle-value', 'setting-show-hidden-value', 'setting-folder-play-value',
+                         'setting-key-hints-value', 'setting-show-meta-value', 'setting-show-support-value'];
+    function drawSettingsSwitches() {
+        var on = I18n.t('common.on');
+        SWITCH_VALUES.forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.classList.add('switch');
+            el.classList.toggle('is-on', el.textContent === on);
+        });
     }
     function settingsToggleOf(grp) {
         return document.querySelector('.settings-section-toggle[data-toggle="' + grp.id + '"]');
@@ -2696,9 +2821,12 @@
         var grp = document.getElementById(id);
         var toggle = grp && settingsToggleOf(grp);
         if (!toggle) return;
+        // The left pane first: that closes whichever group was showing.
+        var nav = settingsNavOf(toggle);
+        if (nav) selectSettingsGroup(nav);
         for (var up = toggle.closest('.settings-group'); up; up = up.parentNode.closest('.settings-group')) {
             var t = settingsToggleOf(up);
-            if (t) setSettingsGroup(t, up, true);
+            if (t && !isSettingsNav(t)) setSettingsGroup(t, up, true);
         }
         UI.focusOn(toggle);
     }
@@ -2708,13 +2836,18 @@
     function closeSettingsGroup() {
         var at = document.querySelector('#view-settings .focused');
         if (!at) return false;
+        // On a header of the left pane there is nothing to close: its
+        // group shows for as long as the cursor is there.
+        if (isSettingsNav(at)) return false;
         var grp = null;
         if (at.classList.contains('settings-section-toggle') && at.getAttribute('aria-expanded') === 'true')
             grp = document.getElementById(at.getAttribute('data-toggle'));
         if (!grp) grp = at.closest('.settings-group');
         var toggle = grp && settingsToggleOf(grp);
         if (!toggle) return false;
-        setSettingsGroup(toggle, grp, false);
+        // Out of a group of the right pane: back to its header, which
+        // keeps it showing.
+        if (!isSettingsNav(toggle)) setSettingsGroup(toggle, grp, false);
         UI.focusOn(toggle);
         return true;
     }
@@ -2746,6 +2879,7 @@
         document.getElementById('setting-subtitle-weight-value').textContent   = SubtitleStyle.nameForWeight(Settings.get('subtitleWeight'));
         document.getElementById('setting-subtitle-position-value').textContent = SubtitleStyle.nameForPosition(Settings.get('subtitlePosition'));
         document.getElementById('setting-subtitle-bg-value').textContent       = SubtitleStyle.nameForBg(Settings.get('subtitleBg'));
+        drawSettingsSwitches();
         // Mirror repeat + aspect state to the OSD buttons if visible
         updateRepeatButton();
         updateAspectButton();
@@ -3689,6 +3823,7 @@
                     return true;
                 }
                 if (caretCanMove(-1)) return false;
+                if (state.view === 'settings' && !pickerOpen && settingsSideways(-1)) return true;
                 if (browseShowing() && !pickerOpen && forgetWatchedRow()) return true;
                 UI.moveFocus('left');  return true;
             case K.RIGHT:
@@ -3697,6 +3832,7 @@
                     return true;
                 }
                 if (caretCanMove(+1)) return false;
+                if (state.view === 'settings' && !pickerOpen && settingsSideways(+1)) return true;
                 if (browseShowing() && !pickerOpen && (toggleSavedChannel() || toggleFavoriteRow())) return true;
                 UI.moveFocus('right'); return true;
             case K.ENTER:
@@ -3974,25 +4110,17 @@
         applySubtitlePreference(prefSub, tracks);
     }
 
-    /* On the settings view, after the last focusable row there's a TV-info
-     * panel that has no focusables.  Up/Down should:
-     *   1. Try to move focus geometrically (noWrap = don't cyclic-fallback).
-     *   2. If no element is in that direction, scroll the settings-content
-     *      panel instead so the user can read past the bottom of the info.
-     * Without noWrap the cyclic fallback would jump focus back to the
-     * opposite end and never trigger the scroll. */
+    /* Up / Down in Settings move the cursor within its pane.  When it is
+     * at the end of the left pane, on TV Information, there is nothing
+     * below to move to but a panel to read on the right: the keys scroll
+     * that instead, and Up scrolls it back before the cursor moves on. */
     function scrollSettingsIfNoFocusMove(dy, dir) {
-        if (UI.moveFocus(dir, /*noWrap*/ true)) return;   // focus moved, done
-        // Below the last header there is only something to read while TV
-        // Information is open.  Closed, a scroll just nudged the page up
-        // into its bottom padding (issue #208).
-        var info = document.getElementById('grp-tvinfo');
-        if (dy > 0 && info && info.classList.contains('is-collapsed')) return;
-        var c = document.querySelector('.settings-content');
-        if (c) {
-            if (c.scrollBy) c.scrollBy({ top: dy, behavior: 'smooth' });
-            else            c.scrollTop += dy;
-        }
+        var at = document.querySelector('#view-settings .focused');
+        var grp = at && isSettingsNav(at) ? document.getElementById(at.getAttribute('data-toggle')) : null;
+        var reading = grp && !settingsRowsIn(grp).length;       // only something to read
+        if (reading && dy < 0 && grp.scrollTop > 0) { grp.scrollTop = Math.max(0, grp.scrollTop + dy); return; }
+        if (settingsVertical(dir)) return;                      // the cursor moved, done
+        if (reading && dy > 0) grp.scrollTop += dy;
     }
 
     /* ── Helpers ──────────────────────────────────────────────────── */

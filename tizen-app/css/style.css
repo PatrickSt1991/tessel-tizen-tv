@@ -1028,35 +1028,71 @@ button:focus { outline: none; }
     border-radius: 50%;
 }
 
-/* ── Settings view ───────────────────────────────────────────────── */
+/* ── Settings view: two panes (issue #226) ───────────────────────── */
+/* The group headers and their groups are siblings in .settings-content,
+ * as they were when the page was one long list.  The headers stack down
+ * the left; a group, of which one is open at a time, is taken out of that
+ * flow and laid over the right.  Positions, not grid: Chromium 56. */
 #view-settings {
     justify-content: flex-start;
-    align-items: center;
+    align-items: stretch;
+    text-align: left;
 }
 .settings-content {
+    position: relative;
+    flex: 1;
+    min-height: 0;
     width: 100%;
-    max-width: 1100px;
-    text-align: left;
-    overflow-y: auto;
-    padding-bottom: 40px;
-    /* Hard-cap the scroll-region height so the TV-info panel always overflows
-     * and the Down-arrow scroll handler has something to scroll into.  Tuned
-     * for 1080p (window.innerHeight = 1080) but works fine on smaller too. */
-    height: calc(100vh - 260px);
-    /* Hide the native scrollbar — we navigate via remote, not pointer. */
-    scrollbar-width: none;
 }
-.settings-content::-webkit-scrollbar { display: none; }
+.settings-heading {
+    margin: 0 0 24px;
+    font-size: var(--fs-title);
+    font-weight: 700;
+    line-height: 1.1;
+}
+.settings-pane-title {
+    position: absolute; left: 540px; right: 0; top: 10px;
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.settings-content > .settings-group {
+    position: absolute; left: 540px; right: 0; top: 86px; bottom: 164px;
+    margin: 0; padding: 0 8px 0 0;
+    border: 0;
+    overflow-y: auto;
+}
+.settings-content > .settings-group::-webkit-scrollbar { width: 8px; }
+.settings-content > .settings-group::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 4px; }
+.settings-help {
+    position: absolute; left: 540px; right: 0; bottom: 0;
+    min-height: 140px;          /* three lines, the longest help text in German */
+    display: flex; align-items: flex-start;
+    padding: 18px 24px;
+    background: #121c2b;
+    border-radius: var(--r-row);
+    font-size: 26px;
+    line-height: 1.35;
+    color: var(--fg-mute);
+}
+.settings-help .ic { color: var(--accent); margin: 2px 16px 0 0; }
+.settings-version {
+    position: absolute; left: 12px; bottom: 0;
+    font-size: var(--fs-min);
+    color: var(--fg-dim);
+}
 .settings-row {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 22px 28px;
-    margin-bottom: 12px;
+    min-height: 88px;
+    padding: 16px 28px;
+    margin-bottom: 10px;
     background: var(--bg-card);
     border: 3px solid var(--border);
-    border-radius: var(--r);
+    border-radius: var(--r-row);
     color: var(--fg);
     text-align: left;
     transition: border-color .15s ease, background .15s ease;
@@ -1102,7 +1138,33 @@ button:focus { outline: none; }
     font-size: var(--fs-body);
     color: var(--accent);
     font-weight: 500;
+    margin-left: 24px;
+    text-align: right;
 }
+/* On / Off as a switch.  The word is still in the element for a screen
+ * reader; it is not drawn. */
+.settings-value.switch {
+    position: relative;
+    flex: 0 0 72px;
+    width: 72px; height: 40px;
+    border-radius: 20px;
+    background: #3a4a66;
+    font-size: 0;
+    overflow: hidden;
+}
+.settings-value.switch::after {
+    content: '';
+    position: absolute; top: 4px; left: 4px;
+    width: 32px; height: 32px;
+    border-radius: 16px;
+    background: var(--fg-mute);
+    transition: left .15s;
+}
+.settings-value.switch.is-on { background: var(--accent); }
+.settings-value.switch.is-on::after { left: 36px; background: var(--bg); }
+.settings-row:focus .settings-value.switch, .settings-row.focused .settings-value.switch { background: #9aa8bd; }
+.settings-row:focus .settings-value.switch.is-on, .settings-row.focused .settings-value.switch.is-on { background: var(--focus-accent); }
+.settings-row:focus .settings-value.switch::after, .settings-row.focused .settings-value.switch::after { background: var(--focus); }
 .settings-section-title {
     margin: 20px 0 16px;
     font-size: var(--fs-min);
@@ -1112,24 +1174,20 @@ button:focus { outline: none; }
     font-weight: 500;
 }
 
-/* Collapsible section header: a focusable button that opens its group on
- * press.  It is a box like the rows it opens, a little larger and with its
- * title in capitals, so a closed Settings page reads as a list of buttons
- * rather than a list of captions (issue #208).  Every group starts
- * collapsed, so the page opens as a short list of groups.  For the ones
- * with text-input rows (SMB, Debug logging) that also keeps the D-pad from
- * popping the on-screen keyboard for every input on the way past, the
- * trigger for the lag / crash described in issue #28. */
+/* A group header.  In the left pane it is a line of the list: the one
+ * whose group shows is tinted and in the accent, the one under the cursor
+ * has the focus style.  Inside a group (SMB, WebDAV and the transcode
+ * server under Servers) it is a box like the rows it opens and closes. */
 .settings-section-toggle {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 26px 28px;
-    margin: 0 0 12px;
+    padding: 20px 28px;
+    margin: 0 0 10px;
     background: var(--bg-card);
     border: 3px solid var(--border);
-    border-radius: var(--r);
+    border-radius: var(--r-row);
     color: var(--fg);
     text-align: left;
     cursor: pointer;
@@ -1140,9 +1198,29 @@ button:focus { outline: none; }
     font-size: var(--fs-body);
     font-weight: 600;
     color: inherit;
+    text-transform: none;
+    letter-spacing: 0;
 }
+.settings-content > .settings-section-toggle {
+    width: 480px;
+    padding: 12px 20px;
+    margin: 0 0 6px;
+    background: transparent;
+    border-color: transparent;
+}
+.settings-content > .settings-section-toggle .settings-section-title { font-weight: 500; }
+.settings-content > .settings-section-toggle .settings-section-chev { visibility: hidden; transform: none; }
+.settings-content > .settings-section-toggle[aria-expanded="true"] {
+    background: var(--bg-2);
+    border-color: var(--bg-2);
+    color: var(--accent);
+}
+.settings-content > .settings-section-toggle[aria-expanded="true"] .settings-section-chev { visibility: visible; color: var(--accent); transform: none; }
+.settings-section-toggle[aria-expanded="true"] { border-color: var(--accent-soft); }
 .settings-section-toggle:focus,
-.settings-section-toggle.focused {
+.settings-section-toggle.focused,
+.settings-content > .settings-section-toggle:focus,
+.settings-content > .settings-section-toggle.focused {
     border-color: var(--focus);
     background: var(--focus);
     color: var(--focus-fg);
@@ -1150,15 +1228,10 @@ button:focus { outline: none; }
 }
 .settings-section-toggle:focus .settings-section-chev,
 .settings-section-toggle.focused .settings-section-chev { color: var(--focus-mute); }
-/* An open group hangs off its header: a line down the left and a small
- * indent tell its rows from the headers around it.  The indent stays small
- * because the D-pad picks the next row by geometry and counts a sideways
- * offset against it. */
-.settings-section-toggle[aria-expanded="true"] { border-color: var(--accent-soft); }
-.settings-section-toggle[aria-expanded="true"]:focus,
-.settings-section-toggle[aria-expanded="true"].focused { border-color: var(--focus); }
+/* A group opened inside a group hangs off its header: a line down the left
+ * and a small indent tell its rows from the headers around it. */
 .settings-group {
-    margin: 0 0 28px 12px;
+    margin: 0 0 20px 12px;
     padding-left: 20px;
     border-left: 3px solid var(--accent-soft);
 }
@@ -1169,7 +1242,6 @@ button:focus { outline: none; }
     transition: transform .15s ease;
     margin-left: 16px;
 }
-/* Expanded state (default rendering of an open <button aria-expanded="true">) */
 .settings-section-toggle[aria-expanded="true"] .settings-section-chev {
     transform: rotate(90deg);
 }
@@ -1226,9 +1298,9 @@ button:focus { outline: none; }
     align-items: center;
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: var(--r);
+    border-radius: var(--r-row);
     padding: 24px 28px;
-    margin-bottom: 24px;
+    margin-bottom: 10px;
 }
 .support-qr {
     flex: 0 0 200px;
