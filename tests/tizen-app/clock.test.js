@@ -24,17 +24,34 @@ test('12 hours: no leading zero, midnight and noon are 12', function () {
     assert.strictEqual(Clock.format(new Date(2026, 11, 11, 11, 59), true), '11:59 AM');
 });
 
-test('12 or 24 hours follows the TV setting', function () {
-    function tv(fmt) { return { time: { getTimeFormat: function () { return fmt; } } }; }
-    assert.strictEqual(Clock.usesTwelveHour(tv('h:m:s ap'), 'de-DE'), true);
-    assert.strictEqual(Clock.usesTwelveHour(tv('H:m:s'), 'en-US'), false);
+/* Issue #226: a TV with German menus and a 24-hour clock showed "1:07 PM",
+ * because tizen.time.getTimeFormat() gives the locale's pattern and not
+ * what the TV's clock shows.  The app's language decides now. */
+test('12 or 24 hours is the habit of the language', function () {
+    assert.strictEqual(Clock.usesTwelveHour('auto', 'de-DE'), false);
+    assert.strictEqual(Clock.usesTwelveHour('auto', 'en-US'), true);
+    assert.strictEqual(Clock.usesTwelveHour(undefined, 'nl-NL'), false);
 });
 
-test('off a TV, or when the TV will not say, the language decides', function () {
-    var broken = { time: { getTimeFormat: function () { throw new Error('no'); } } };
-    assert.strictEqual(Clock.usesTwelveHour(null, 'de-DE'), false);
-    assert.strictEqual(Clock.usesTwelveHour(null, 'en-US'), true);
-    assert.strictEqual(Clock.usesTwelveHour(broken, 'de-DE'), false);
+test('the setting overrules the language', function () {
+    assert.strictEqual(Clock.usesTwelveHour('24', 'en-US'), false);
+    assert.strictEqual(Clock.usesTwelveHour('12', 'de-DE'), true);
+});
+
+test('the app language is asked, in the system\'s variant when it is the same language', function () {
+    assert.strictEqual(Clock.localeFor('de-DE', 'en-US'), 'de-DE');
+    assert.strictEqual(Clock.localeFor('en', 'en-GB'), 'en-GB');
+    assert.strictEqual(Clock.localeFor('en', 'de-DE'), 'en');
+    assert.strictEqual(Clock.localeFor('', 'fr-FR'), 'fr-FR');
+});
+
+test('what Tizen calls the time format is only logged, and there is a setting', function () {
+    var SRC = fs.readFileSync(path.join(APP, 'js/clock.js'), 'utf8');
+    assert.strictEqual(SRC.split('getTimeFormat()').length, 3, 'in the comment and in the log line');
+    assert.ok(/Debug\.send\('CLOCK'/.test(SRC));
+    assert.ok(/data-action="setting-time-format" data-help="settings\.desc\.timeFormat"/.test(HTML));
+    var Settings = fs.readFileSync(path.join(APP, 'js/settings.js'), 'utf8');
+    assert.ok(/timeFormat:\s+'auto'/.test(Settings));
 });
 
 test('the next tick lands just after the minute turns over', function () {

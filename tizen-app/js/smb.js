@@ -885,7 +885,7 @@ var SMB = (function () {
                 li.dataset.dir = e.isDir ? '1' : '0';
                 if (kind === 'other') li.classList.add('unopenable');
                 var subs = sidecars[e.name] || [];
-                var subBadge = subs.length ? '<span class="meta">CC ×' + subs.length + '</span>' : '';
+                var subBadge = subs.length ? '<span class="meta subs"><span class="glyph" data-icon="captions"></span>' + (subs.length > 1 ? subs.length : '') + '</span>' : '';
                 var seen = hist && !e.isDir && isPlayable(e.name) ? hist.state(playableUrl(join(path, e.name), current)) : null;
                 if (seen && seen.watched) li.classList.add('watched-item');
                 // ← forgets what was watched, as in a USB folder; app.js

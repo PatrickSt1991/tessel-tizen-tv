@@ -505,6 +505,17 @@ button:focus { outline: none; }
     font-size: var(--fs-min);
     flex-shrink: 0;
 }
+/* 4K / 1080p on a file whose server says so, as in the player's bar. */
+.browse-list .meta.badge {
+    padding: 0 10px;
+    border: 2px solid var(--fg-mute);
+    border-radius: 8px;
+    font-weight: 600;
+    line-height: 32px;
+}
+.browse-list li.focused .meta.badge { border-color: var(--focus-mute); }
+/* Subtitle files beside a video: the captions drawing, then how many. */
+.browse-list .meta.subs .ic { margin-right: 6px; }
 /* Watched file: the icon becomes a check and the row is dimmed, so
  * unwatched episodes stand out in a series folder. */
 .browse-list li.watched-item > * { opacity: .5; }

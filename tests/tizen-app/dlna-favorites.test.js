@@ -102,11 +102,10 @@ test('a pinned server opens from its saved address, without searching the networ
     var t = load(serviioAt(OLD), [MOVIES]);
     t.D.openFolder(SERVIIO, t.leave);
     assert.deepStrictEqual(t.calls, ['/dlna/browse ' + OLD + ' 0']);
-    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Music ♥', '📁 Movies ♥']);
-    assert.deepStrictEqual([t.row(1).classes, t.row(2).classes], [[], ['is-fav']], 'the pinned folder shows its mark');
-    assert.deepStrictEqual(JSON.parse(t.row(1).dataset.fav),
+    assert.deepStrictEqual(t.rows(), ['📁 Music ♥', '📁 Movies ♥']);
+    assert.deepStrictEqual([t.row(0).classes, t.row(1).classes], [[], ['is-fav']], 'the pinned folder shows its mark');
+    assert.deepStrictEqual(JSON.parse(t.row(0).dataset.fav),
         { kind: 'dlna', srv: 'uuid:serviio', srvName: 'Serviio', control: OLD, path: 'R1', name: 'Music' });
-    assert.strictEqual(t.row(0).dataset.fav, undefined);
     assert.strictEqual(t.path(), 'Serviio');
     // Back from its top goes where the caller said, not to a search.
     assert.strictEqual(t.back(), true);
@@ -119,9 +118,9 @@ test('a pinned folder is the top of what is shown, and the path names the way do
     t.D.openFolder(MOVIES, t.leave);
     assert.deepStrictEqual(t.calls, ['/dlna/browse ' + OLD + ' R2']);
     assert.deepStrictEqual([t.title(), t.path()], ['Movies', 'Serviio / Movies']);
-    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
-    assert.strictEqual(t.row(2).dataset.fav, undefined, 'a file is not something to pin');
-    t.row(1).click();
+    assert.deepStrictEqual(t.rows(), ['📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
+    assert.strictEqual(t.row(1).dataset.fav, undefined, 'a file is not something to pin');
+    t.row(0).click();
     assert.strictEqual(t.path(), 'Serviio / Movies / Sci Fi');
     t.back();
     assert.strictEqual(t.path(), 'Serviio / Movies');
@@ -135,9 +134,9 @@ test('a server that moved to another address is searched for once and its favori
     t.D.openFolder(MOVIES, t.leave);
     assert.deepStrictEqual(t.calls, ['/dlna/browse ' + OLD + ' R2', '/dlna/discover', '/dlna/browse ' + NEW + ' R2']);
     assert.deepStrictEqual(t.relocated, ['uuid:serviio ' + NEW]);
-    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
+    assert.deepStrictEqual(t.rows(), ['📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
     // What is pinned from here on carries the new address.
-    assert.strictEqual(JSON.parse(t.row(1).dataset.fav).control, NEW);
+    assert.strictEqual(JSON.parse(t.row(0).dataset.fav).control, NEW);
     assert.deepStrictEqual(Array.from(t.D.found(), function (s) { return s.control; }), [NEW], 'the Servers list gets what the search found');
 });
 
@@ -152,7 +151,7 @@ test('a server that is not on the network says so and offers another try', funct
     assert.deepStrictEqual(t.relocated, []);
     up = true;
     t.row(1).click();
-    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Music ♥', '📁 Movies ♥']);
+    assert.deepStrictEqual(t.rows(), ['📁 Music ♥', '📁 Movies ♥']);
     t.back();
     assert.deepStrictEqual(t.left, ['back']);
 });
@@ -167,7 +166,7 @@ test('a server without an id of its own is found again by its name, when only on
     }
     var t = load(at([{ id: NEW, name: 'Serviio', control: NEW }, { id: 'uuid:mini', name: 'mini', control: 'http://192.168.1.10:8200/ctl' }]));
     t.D.openFolder(byName, t.leave);
-    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Music ♥', '📁 Movies ♥']);
+    assert.deepStrictEqual(t.rows(), ['📁 Music ♥', '📁 Movies ♥']);
     // Two servers by that name: no telling which one was pinned.
     t = load(at([{ id: NEW, name: 'Serviio', control: NEW }, { id: 'x', name: 'Serviio', control: 'http://192.168.1.78:8895/ctl' }]));
     t.D.openFolder(byName, t.leave);
@@ -198,7 +197,7 @@ test('a folder the service does not answer for starts the service again and asks
     t.D.openFolder(MOVIES, t.leave);
     assert.deepStrictEqual(t.calls, ['/dlna/browse ' + OLD + ' R2', '/dlna/browse ' + OLD + ' R2']);
     assert.strictEqual(t.started.n, 2, 'once to open, once more when nothing answered');
-    assert.deepStrictEqual(t.rows(), ['↩ ..', '📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
+    assert.deepStrictEqual(t.rows(), ['📁 Sci Fi ♥', '🎬 Arrival 1:56:00']);
     assert.strictEqual(t.path(), 'Serviio / Movies');
     assert.deepStrictEqual(t.relocated, [], 'the server did not move, so no search of the network');
 });

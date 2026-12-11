@@ -67,20 +67,20 @@
         </div>
         <div class="tile" role="button" tabindex="0" data-action="browse-usb">
             <div class="tile-icon" data-icon="hard-drive"></div>
-            <div class="tile-label" data-i18n="home.usb">Browse USB Drive</div>
-            <div class="tile-sub" data-i18n="home.usbSub">Local files on connected storage</div>
+            <div class="tile-label" data-i18n="home.usb">USB drive</div>
+            <div class="tile-sub" data-i18n="home.usbSub">Connected storage</div>
         </div>
         <div class="tile" role="button" tabindex="0" data-action="open-url">
             <div class="tile-icon" data-icon="globe"></div>
-            <div class="tile-label" data-i18n="home.url">Open Network Stream</div>
-            <div class="tile-sub">HTTP · HLS · DASH · RTSP · RTMP</div>
+            <div class="tile-label" data-i18n="home.url">Network stream</div>
+            <div class="tile-sub" data-i18n="home.urlSub">A link to a video or stream</div>
         </div>
         <!-- Everything played, finished or not.  Settings can hide it
              (issue #142). -->
         <div class="tile" role="button" tabindex="0" data-action="browse-recent">
             <div class="tile-icon" data-icon="clock"></div>
             <div class="tile-label" data-i18n="home.recent">Recently Played</div>
-            <div class="tile-sub" data-i18n="home.recentSub">Quick access to past media</div>
+            <div class="tile-sub" data-i18n="home.recentSub">Your history</div>
         </div>
     </nav>
 
@@ -97,7 +97,7 @@
 <section id="view-url" class="view hidden">
     <header class="brand small">
         <img class="app-icon" src="icon.png" alt="">
-        <h1 data-i18n="home.url">Open Network Stream</h1>
+        <h1 data-i18n="home.url">Network stream</h1>
     </header>
 
     <div class="url-input-wrap">
@@ -395,6 +395,10 @@
             <button class="settings-row" data-action="setting-list-scroll" data-help="settings.desc.listScroll">
                 <div class="settings-label" data-i18n="settings.listScroll">Scrolling in lists</div>
                 <div class="settings-value" id="setting-list-scroll-value">Selection in the middle</div>
+            </button>
+            <button class="settings-row" data-action="setting-time-format" data-help="settings.desc.timeFormat">
+                <div class="settings-label" data-i18n="settings.timeFormat">Time format</div>
+                <div class="settings-value" id="setting-time-format-value">Automatic</div>
             </button>
             <button class="settings-row" data-action="setting-network" data-help="settings.desc.network">
                 <div class="settings-label" data-i18n="settings.network">Network access</div>

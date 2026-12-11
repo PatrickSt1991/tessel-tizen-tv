@@ -62,7 +62,12 @@ test('a started file says what is left, once, and hides its length', function ()
     var draw = fn(APPJS, 'drawBrowseSummary');
     assert.ok(/li\.querySelector\('\.left'\)/.test(draw), 'not twice');
     assert.ok(/seen\.left === null \|\| seen\.finished/.test(draw));
-    assert.ok(/I18n\.t\('home\.minLeft'/.test(draw));
+    assert.ok(/leftText\(seen\.left\)/.test(draw));
+    var text = fn(APPJS, 'leftText');
+    assert.ok(/'home\.hoursLeft'/.test(text) && /'home\.minLeft'/.test(text));
+    ['en.json', 'de-DE.json', 'nl-NL.json'].forEach(function (f) {
+        assert.ok(/\{0\}/.test(json(f)['home.hoursLeft']), f);
+    });
     assert.ok(/\.browse-list li\.has-left \.length \{ display: none; \}/.test(CSS));
 });
 

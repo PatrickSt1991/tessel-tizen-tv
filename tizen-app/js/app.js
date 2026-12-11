@@ -45,6 +45,7 @@
         // transcode server (a URL; a USB File wouldn't survive JSON).
         if (typeof item.tagSrc === 'string') entry.tagSrc = item.tagSrc;
         if (typeof item.art === 'string') entry.art = item.art;
+        if (item.width > 0 && item.height > 0) { entry.width = item.width; entry.height = item.height; }
 
         // The same USB file under the name the drive was mounted by last
         // time is the same entry (issue #181).
@@ -95,6 +96,12 @@
      * what is left of it in place of its length.  Every list module marks
      * a playable row with its address (data-uri), so the watch history
      * can be asked here, for all of them. */
+    /* "12 min left", and "2:12 h left" from an hour on, like the length
+     * it stands beside. */
+    function leftText(ms) {
+        var l = OsdFormat.left(ms);
+        return l.hours ? I18n.t('home.hoursLeft', l.hours) : I18n.t('home.minLeft', l.minutes);
+    }
     var COUNTED_ICONS = { 'folder': 1, 'film': 1, 'music': 1, 'image': 1, 'file-text': 1, 'list': 1,
                           'file': 1, 'hard-drive': 1, 'star': 1, 'check': 1 };
     function drawBrowseSummary() {
@@ -118,7 +125,7 @@
             if (seen.left === null || seen.finished) continue;
             var left = document.createElement('span');
             left.className = 'meta left';
-            left.textContent = I18n.t('home.minLeft', Math.max(1, Math.round(seen.left / 60000)));
+            left.textContent = leftText(seen.left);
             li.insertBefore(left, name.nextSibling);
             li.classList.add('has-left');
         }
@@ -194,8 +201,7 @@
             card.setAttribute('role', 'button');
             card.setAttribute('tabindex', '0');
             if (i === 0) card.setAttribute('data-focus', '');
-            var left = c.seen.left !== null
-                ? I18n.t('home.minLeft', Math.max(1, Math.round(c.seen.left / 60000))) : '';
+            var left = c.seen.left !== null ? leftText(c.seen.left) : '';
             card.innerHTML =
                 '<div class="continue-art"><span data-icon="' + continueIcon(c.item) + '"></span>' +
                     (c.seen.progress !== null ? progressBar(c.seen) : '') + '</div>' +
@@ -644,6 +650,7 @@
             case 'setting-key-hints':     openKeyHintsPicker(); break;
             case 'setting-show-meta':     openShowMetaPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
+            case 'setting-time-format':   openTimeFormatPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
             case 'setting-slideshow-interval': openSlideshowPicker(); break;
             case 'setting-subtitle-size':     openSubtitlePicker('subtitleSize',     I18n.t('settings.subSize'),     SubtitleStyle.forSize());     break;
@@ -1012,7 +1019,7 @@
                 if (e.kind === 'other') li.classList.add('unopenable');
                 var progress = progressBar(seen);
                 var subBadge = (e.subtitles && e.subtitles.length)
-                    ? '<span class="meta">CC ×' + e.subtitles.length + '</span>'
+                    ? '<span class="meta subs"><span class="glyph" data-icon="captions"></span>' + (e.subtitles.length > 1 ? e.subtitles.length : '') + '</span>'
                     : '';
                 // Show the cached duration, if any; fillLengths() probes the others.
                 var media = e.playable ? MediaInfo.get(e) : null;
@@ -1407,7 +1414,8 @@
         document.getElementById('browse-path').textContent = '';
         var ul = document.getElementById('browse-list'); ul.innerHTML = '';
         var playlist = list.map(function (item) {
-            return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art };
+            return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
+                     width: item.width, height: item.height };
         });
         // Until the USB files have been looked up (below), OK on a row
         // waits for that rather than opening a path that may have moved.
@@ -2237,12 +2245,23 @@
     }
     /* Next to the title: HDR10, HDR10+ or HLG, once the player has read it
      * out of the file (issue #200).  clear empties it for a file just opened. */
+    /* Player.describe(), with the picture size the list knew (a DLNA
+     * server gives it) where the player has none: AVPlay leaves it out on
+     * some firmware (issue #226). */
+    function describePlaying() {
+        var d = Player.describe();
+        var cur = state.playlist[state.playlistIndex];
+        if (d && d.video && !d.video.width && cur && cur.width > 0 && cur.height > 0) {
+            d.video.width = cur.width; d.video.height = cur.height;
+        }
+        return d;
+    }
     function updateOsdHdr(clear) {
         var el = document.getElementById('osd-hdr'), res = document.getElementById('osd-res');
         var text = '', size = '';
         if (!clear) {
             try {
-                var d = Player.describe();
+                var d = describePlaying();
                 if (typeof HdrSei !== 'undefined') text = HdrSei.badge(d.hdr);
                 // Beside it: 4K, 1080p or 720p (issue #226).
                 size = OsdFormat.resolution(d.video.width, d.video.height);
@@ -2745,10 +2764,8 @@
         var left = OsdFormat.remaining(timeMs, durMs, Player.getSpeed ? Player.getSpeed() : 1);
         var right = '';
         if (durMs > 0) {
-            var twelve = Clock.usesTwelveHour(typeof tizen !== 'undefined' ? tizen : null,
-                                              typeof navigator !== 'undefined' ? navigator.language : '');
             right = '\u2212' + fmtTime(left) + '  \u00b7  ' +
-                    I18n.t('player.ends', Clock.format(new Date(Date.now() + left), twelve));
+                    I18n.t('player.ends', Clock.now(new Date(Date.now() + left)));
         }
         document.getElementById('time-duration').textContent = right;
         setProgressBar(OsdFormat.percent(timeMs, durMs));
@@ -2977,6 +2994,7 @@
         document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
+        document.getElementById('setting-time-format-value').textContent   = timeFormatName(Settings.get('timeFormat'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
         document.getElementById('setting-show-support-value').textContent  = I18n.t(Settings.get('showSupport') ? 'common.on' : 'common.off');
         document.getElementById('support-block').classList.toggle('hidden', !Settings.get('showSupport'));
@@ -3288,6 +3306,24 @@
         });
     }
     /* Where the cursor sits while a long list scrolls (issue #200). */
+    /* The clock on the home screen and in the player: 24 or 12 hours, or
+     * what the app's language is used to (issue #226). */
+    function timeFormatName(code) {
+        return I18n.t(code === '24' ? 'timeFormat.h24' : code === '12' ? 'timeFormat.h12' : 'timeFormat.auto');
+    }
+    function openTimeFormatPicker() {
+        pickerSetting = 'timeFormat';
+        openPicker(I18n.t('settings.timeFormat'), [
+            { code: 'auto', name: I18n.t('timeFormat.auto') },
+            { code: '24',   name: I18n.t('timeFormat.h24') },
+            { code: '12',   name: I18n.t('timeFormat.h12') }
+        ], Settings.get('timeFormat'), function (val) {
+            Settings.set('timeFormat', val);
+            Clock.redraw();
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.timeFormat'), timeFormatName(val)));
+        });
+    }
     function listScrollName(code) {
         return I18n.t(code === 'edge' ? 'listScroll.edge' : 'listScroll.middle');
     }
@@ -3680,7 +3716,7 @@
         if (!panel.classList.contains('hidden')) { closeTrackMenu(); return; }
         closeTrackMenu();
         rememberMenuOpener();
-        var d = Player.describe();
+        var d = describePlaying();
         var dl = document.getElementById('file-info-list');
         dl.innerHTML = '';
         function row(label, value, warn) {
