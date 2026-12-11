@@ -1962,6 +1962,10 @@ function parseDidl(didl) {
                       size: parseInt(xmlAttr(pick.attrs, 'size'), 10) || 0,
                       duration: didlDuration(xmlAttr(pick.attrs, 'duration')),
                       art: xmlText(it.body, 'albumArtURI') };
+        // The picture's size, where the server says it ("3840x2160"), so a
+        // list can say 4K without opening the file (issue #226).
+        var size = /^(\d+)x(\d+)$/i.exec(xmlAttr(pick.attrs, 'resolution').trim());
+        if (size) { entry.width = +size[1]; entry.height = +size[2]; }
         if (subs.length) entry.subs = subs;
         out.push(entry);
     });

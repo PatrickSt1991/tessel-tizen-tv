@@ -2040,6 +2040,20 @@ var Player = (function () {
         return !/\b(ac-?3|eac-?3|e-ac-3|ddp?|dolby)/i.test(String(codec || ''));
     }
 
+    /* "audio/mpeg" from AVPlay is MP3 or AAC, and it does not say which.
+     * MP3 when the file is one, or when its MKV header lists MPEG audio
+     * and no AAC; AAC otherwise, which is what a film nearly always has. */
+    function mpegAudioIsMp3() {
+        if (/\.mp[23a]($|[?#])/i.test(String((subsSource && subsSource.uri) || ''))) return true;
+        var mpeg = false, aac = false;
+        for (var i = 0; i < containerTracks.length; i++) {
+            var id = String(containerTracks[i].codec || '');
+            if (/^A_MPEG\/L[123]/.test(id)) mpeg = true;
+            if (/^A_AAC/.test(id)) aac = true;
+        }
+        return mpeg && !aac;
+    }
+
     /* AVPlay's extra_info field is a JSON string with fields like
      *   { "language":"eng", "channels":2, "fourCC":"AAC", ... }
      * for audio, and similar for subtitles.  Older firmwares hand back
@@ -2065,9 +2079,11 @@ var Player = (function () {
         var codec = (obj.fourcc || obj.codec || '').toString();
         var parts = [];
         if (lang) parts.push(lang.toUpperCase());
-        if (codec) parts.push(codec);
+        // "AAC" and "5.1" rather than "audio/mpeg" and "6ch" (issue #226).
+        var short = typeof OsdFormat !== 'undefined';
+        if (codec) parts.push(short ? OsdFormat.audioCodec(codec, mpegAudioIsMp3()) : codec);
         var channels = parseInt(obj.channels, 10) || 0;
-        if (channels) parts.push(channels + 'ch');
+        if (channels) parts.push(short ? OsdFormat.channels(channels) : channels + 'ch');
         return {
             label: parts.join(' · ') || s, lang: lang, codec: codec, channels: channels,
             // VIDEO entries carry the frame size; the crop modes need it.

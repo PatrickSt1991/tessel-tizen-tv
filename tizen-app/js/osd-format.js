@@ -32,7 +32,43 @@ var OsdFormat = (function () {
         return Math.max(0, Math.min(100, ((Number(timeMs) || 0) / durMs) * 100));
     }
 
-    return { resolution: resolution, remaining: remaining, percent: percent };
+    /* A short name for the audio codec AVPlay reports.  Newer firmware
+     * gives a MIME type ("audio/mpeg", "audio/x-eac3") where older ones
+     * gave a fourCC ("AAC").  "audio/mpeg" is both MP3 and AAC and does
+     * not say which; mpegIsMp3 is what the caller knows about it.  A name
+     * not listed here is returned as it came, less the "audio/" in front. */
+    var AUDIO_CODECS = { AAC: 'AAC', MP4A: 'AAC', MP4ALATM: 'AAC', MP3: 'MP3', MPA: 'MP3',
+                         AC3: 'AC-3', EAC3: 'E-AC-3', EC3: 'E-AC-3', DTS: 'DTS', DCA: 'DTS',
+                         DTSHD: 'DTS-HD', TRUEHD: 'TrueHD', MLP: 'TrueHD', FLAC: 'FLAC',
+                         OPUS: 'Opus', VORBIS: 'Vorbis', ALAC: 'ALAC', WMA: 'WMA',
+                         PCM: 'PCM', LPCM: 'PCM', RAW: 'PCM' };
+    function audioCodec(raw, mpegIsMp3) {
+        var bare = String(raw || '').replace(/^\s+|\s+$/g, '').replace(/^audio\/(x-)?/i, '');
+        var key = bare.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (key === 'MPEG') return mpegIsMp3 ? 'MP3' : 'AAC';
+        return AUDIO_CODECS[key] || bare;
+    }
+
+    /* The speaker layout for a channel count: 6 is "5.1".  A count with
+     * no usual layout stays a count ("4ch"); '' when it is not known. */
+    var LAYOUTS = { 1: '1.0', 2: '2.0', 6: '5.1', 8: '7.1' };
+    function channels(count) {
+        var n = parseInt(count, 10) || 0;
+        if (n < 1) return '';
+        return LAYOUTS[n] || n + 'ch';
+    }
+
+    /* What is left of a started file, for a list: { minutes } under an
+     * hour and { hours: "2:12" } from there on, the way the length beside
+     * it is written.  Never less than a minute. */
+    function left(ms) {
+        var m = Math.max(1, Math.round((Number(ms) || 0) / 60000));
+        if (m < 60) return { minutes: m };
+        return { hours: Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60) };
+    }
+
+    return { resolution: resolution, remaining: remaining, percent: percent,
+             audioCodec: audioCodec, channels: channels, left: left };
 })();
 
 // Ignored by the Tizen/browser build; lets Node tests drive the module.

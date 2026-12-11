@@ -136,7 +136,7 @@ test('an entry\'s kind is the server\'s class, else the URL\'s extension', funct
     assert.strictEqual(D.kindOf({ kind: 'other', title: 'Thing', url: 'http://x/stream' }), 'other');
 });
 
-test('the player gets the folder\'s video and audio, music with its cover', function () {
+test('the player gets the folder\'s video and audio, each with its cover', function () {
     var D = loadDlna();
     var pl = plain(D.playlistOf([
         { isDir: true, title: 'Sub' },
@@ -145,7 +145,7 @@ test('the player gets the folder\'s video and audio, music with its cover', func
         { kind: 'audio', title: 'Song', url: 'http://s/3.mp3', art: 'http://s/c.jpg' }
     ]));
     assert.deepStrictEqual(pl, [
-        { uri: 'http://s/1.mkv', title: 'Film', art: null, tagSrc: null, subtitles: [] },
+        { uri: 'http://s/1.mkv', title: 'Film', art: 'http://s/a.jpg', tagSrc: null, subtitles: [] },
         { uri: 'http://s/3.mp3', title: 'Song', art: 'http://s/c.jpg', tagSrc: 'http://s/3.mp3', subtitles: [] }
     ]);
 });

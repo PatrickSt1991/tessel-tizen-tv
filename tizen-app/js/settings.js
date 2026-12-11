@@ -64,6 +64,8 @@ var Settings = (function () {
         // lets it run to the top or bottom row before the list moves
         // (issue #200).
         listScroll:       'middle',    // 'middle' | 'edge'
+        // The clock: 'auto' is the habit of the app's language (js/clock.js).
+        timeFormat:       'auto',      // 'auto' | '24' | '12'
         // The Ko-fi QR block at the top of Settings.
         showSupport:      true,
         // Network access level (see js/network-access.js): 'all'; 'own',

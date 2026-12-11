@@ -69,10 +69,28 @@ var DLNA = (function () {
     function playlistOf(entries) {
         return entries.filter(function (e) { return isPlayable(kindOf(e)); }).map(function (e) {
             var audio = kindOf(e) === 'audio';
-            return { uri: e.url, title: e.title, art: audio && e.art ? e.art : null, tagSrc: audio ? e.url : null,
-                     subtitles: audio ? [] : subtitlesOf(e) };
+            var item = { uri: e.url, title: e.title, art: e.art || null, tagSrc: audio ? e.url : null,
+                         subtitles: audio ? [] : subtitlesOf(e) };
+            // The picture's size as the server gave it: the player's 4K /
+            // 1080p badge on a TV whose AVPlay does not say (issue #226).
+            if (!audio && e.width > 0 && e.height > 0) { item.width = e.width; item.height = e.height; }
+            return item;
         });
     }
+    /* Some servers (Serviio) title a file by its name, "Film (2016).mp4".
+     * The ending says nothing here: the kind comes from the server. */
+    function titleOf(e) {
+        var t = String(e.title || '');
+        if (e.isDir || !/[^.]\.[A-Za-z0-9]{2,5}$/.test(t)) return t;
+        var k = FileTypes.kind(t);
+        return k === 'video' || k === 'audio' || k === 'image' ? t.replace(/\.[A-Za-z0-9]{2,5}$/, '') : t;
+    }
+    /* A video with subtitle files beside it: the captions drawing
+     * (js/icons.js), and how many when there are more than one. */
+    function subsBadge(n) {
+        return n ? '<span class="meta subs"><span class="glyph" data-icon="captions"></span>' + (n > 1 ? n : '') + '</span>' : '';
+    }
+
     /* The subtitle files a server offers with a video (the service reads
      * them out of the Browse reply), as the player's sidecar entries.  A
      * caption URL is rarely a readable name, so they are named after the
@@ -106,10 +124,11 @@ var DLNA = (function () {
         document.getElementById('browse-title').textContent = title;
         document.getElementById('browse-path').textContent = path;
     }
-    /* fav: what → on this row pins (see favOf); the ♥ shows it is pinned.
+    /* meta: text on the right; extras: markup that goes before it.
+     * fav: what → on this row pins (see favOf); the ♥ shows it is pinned.
      * seen: the file's WatchHistory state, for the check and the bar a USB
      * or SMB folder shows too. */
-    function row(icon, name, meta, fav, seen) {
+    function row(icon, name, meta, fav, seen, extras) {
         var li = document.createElement('li');
         var watched = !!(seen && seen.watched);
         if (watched) li.classList.add('watched-item');
@@ -120,6 +139,7 @@ var DLNA = (function () {
                                ? '<span class="progress"><i style="width:' + Math.round(seen.progress * 100) + '%"></i></span>' : '') +
                        '</span>' +
                        (fav ? '<span class="fav-mark">♥</span>' : '') +
+                       (extras || '') +
                        (meta ? '<span class="meta">' + esc(meta) + '</span>' : '');
         if (fav) {
             li.dataset.fav = JSON.stringify(fav);
@@ -329,6 +349,7 @@ var DLNA = (function () {
             }
             var filter = Settings.get('browseFilter');
             var entries = (res.entries || []).filter(function (e) { return FileTypes.shown(filter, kindOf(e)); });
+            entries.forEach(function (e) { e.title = titleOf(e); });
             dbg('browse ' + JSON.stringify(here.id) + ': ' + entries.length + ' shown of ' + (res.entries || []).length);
             draw(entries, focusTitle, function backHere(title) {
                 return function (last) {
@@ -348,18 +369,24 @@ var DLNA = (function () {
         // the player saves it under.
         var hist = typeof WatchHistory !== 'undefined' ? WatchHistory.snapshot() : null;
 
-        if (stack.length || picked || found.length > 1) {
-            var up = row('↩', '..');
-            up.dataset.dir = '1';
-            up.addEventListener('click', goUp);
-            ul.appendChild(up);
-        }
+        // No ".." row: RETURN goes up, as in every other list, and the
+        // cursor starts on the first entry (issue #226).
         entries.forEach(function (e) {
-            var k = kindOf(e);
-            var meta = e.isDir ? '' : e.duration ? clock(e.duration) : humanSize(e.size);
-            if (!e.isDir && k === 'video' && e.subs && e.subs.length) meta = 'CC ×' + e.subs.length + (meta ? '  ' + meta : '');
+            var k = kindOf(e), meta, extras = '';
+            if (e.isDir) {
+                // How many entries, when the server counted them.
+                meta = e.count === 1 ? I18n.t('browse.oneItem') : e.count > 1 ? I18n.t('browse.items', e.count) : '';
+            } else {
+                meta = e.duration ? clock(e.duration) : humanSize(e.size);
+                if (k === 'video') {
+                    // 4K / 1080p, from the size the server lists with the file.
+                    var res = typeof OsdFormat !== 'undefined' ? OsdFormat.resolution(e.width, e.height) : '';
+                    if (res) extras += '<span class="meta badge">' + res + '</span>';
+                    extras += subsBadge(e.subs ? e.subs.length : 0);
+                }
+            }
             var seen = hist && isPlayable(k) ? hist.state(e.url) : null;
-            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title) : null, seen);
+            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title) : null, seen, extras);
             li.dataset.dir = e.isDir ? '1' : '0';
             // ← forgets what was watched; app.js reads what to forget off
             // the row.
@@ -425,7 +452,8 @@ var DLNA = (function () {
         detach:      teardownBack,
         redraw:      function (focusTitle) { if (server && folder) render(folder, focusTitle); },
         kindOf:      kindOf,        // exposed for the Node tests
-        playlistOf:  playlistOf     // exposed for the Node tests
+        playlistOf:  playlistOf,    // exposed for the Node tests
+        titleOf:     titleOf        // exposed for the Node tests
     };
 })();
 
