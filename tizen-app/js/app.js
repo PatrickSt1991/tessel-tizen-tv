@@ -72,6 +72,24 @@
         renderContinue();
     }
 
+    /* The trail above a list follows the path and the title the list
+     * modules write, whichever of them writes and in whatever order. */
+    function watchBrowsePath() {
+        var path = document.getElementById('browse-path');
+        var title = document.getElementById('browse-title');
+        var crumbs = document.getElementById('browse-crumbs');
+        if (!path || !title || !crumbs) return;
+        function draw() {
+            var text = Breadcrumb.format(path.textContent, title.textContent);
+            if (crumbs.textContent !== text) crumbs.textContent = text;
+        }
+        draw();
+        if (typeof MutationObserver === 'undefined') return;
+        var seen = new MutationObserver(draw), how = { childList: true, characterData: true, subtree: true };
+        seen.observe(path, how);
+        seen.observe(title, how);
+    }
+
     /* ── Home: Continue watching (issue #226) ────────────────────────
      * The newest few entries of Recently Played that were not played to
      * the end, as cards above the sources.  OK on one opens it the way
@@ -233,6 +251,7 @@
         // list modules put in their rows (js/icons.js).
         Icons.decorate(document.body);
         Icons.watch(document.getElementById('browse-list'));
+        watchBrowsePath();
         // The home screen is shown from half a dozen places: its Continue
         // watching row follows whatever was played since.
         UI.onView(function (id) { if (id === 'view-home') renderContinue(); });

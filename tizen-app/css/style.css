@@ -391,26 +391,37 @@ button:focus { outline: none; }
     transform: scale(1.04);
 }
 
-/* ── File browser ─────────────────────────────────────────────────── */
+/* ── File browser (issue #226) ────────────────────────────────────── */
 #view-browse {
-    /* Browser needs the full width for the list; centre the container only */
     justify-content: flex-start;
-}
-.browse-path {
-    color: var(--fg-mute);
-    font-size: var(--fs-min);
-    margin-bottom: 16px;
-    word-break: break-all;
-    width: 100%;
-    max-width: 1400px;
+    align-items: stretch;
     text-align: left;
 }
+.browse-head { margin-bottom: 18px; }
+/* The trail to the folder; a line is kept for it so the title does not
+ * move when a list has none. */
+.browse-crumbs {
+    min-height: 32px;
+    font-size: var(--fs-min);
+    line-height: 32px;
+    color: var(--fg-mute);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.browse-head h1 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#view-browse .hint, #view-text .hint { text-align: center; }
+/* The raw path the list modules write: read by js/breadcrumb.js, not shown. */
+.browse-path { display: none; }
 /* The list, and beside it the details panel when a folder has one. */
 .browse-body {
     flex: 1;
     min-height: 0;
     width: 100%;
-    max-width: 1400px;
     display: flex;
     align-items: stretch;
 }
@@ -419,17 +430,20 @@ button:focus { outline: none; }
     min-width: 0;
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 10px 0 0;        /* room between the rows and the scrollbar */
     overflow-y: auto;
-    background: var(--bg-card);
-    border-radius: var(--r);
-    border: 1px solid var(--border);
     text-align: left;
 }
+/* A slim bar on the right says where in a long folder the cursor is. */
+.browse-list::-webkit-scrollbar { width: 6px; }
+.browse-list::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 3px; }
+/* Each row a strip of its own: 64px high, about eleven to a screen. */
 .browse-list li {
-    padding: 13px 24px;       /* with a 36px line: the 64px row */
+    padding: 14px 24px;
     line-height: 36px;
-    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+    background: var(--bg-card);
+    border-radius: var(--r-row);
     display: flex;
     align-items: center;
     transition: background .12s ease;
@@ -437,11 +451,9 @@ button:focus { outline: none; }
     font-size: var(--fs-row);
 }
 .browse-list li > * + * { margin-left: 24px; }
-.browse-list li:last-child { border-bottom: 0; }
 .browse-list li.focused {
     background: var(--focus);
     color: var(--focus-fg);
-    border-radius: var(--r-row);
 }
 .browse-list li.focused .icon,
 .browse-list li.focused .saved-mark,
@@ -457,7 +469,10 @@ button:focus { outline: none; }
     font-size: var(--fs-row);
     color: var(--accent);
 }
-.browse-list .name { flex: 1; }
+.browse-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A folder in amber, files in the accent, so the two tell apart at a glance. */
+.browse-list .ic-folder { color: var(--warn); }
+.browse-list li.focused .ic-folder { color: #9a5b00; }
 .browse-list .meta {
     color: var(--fg-mute);
     font-size: var(--fs-min);
@@ -480,7 +495,7 @@ button:focus { outline: none; }
 }
 .browse-list .progress i { display: block; height: 100%; background: var(--accent); }
 /* Playlist filter (issue #122), above the list. */
-.playlist-filter { width: 100%; max-width: 1400px; margin-bottom: 16px; }
+.playlist-filter { width: 100%; margin-bottom: 16px; }
 .playlist-filter input {
     width: 100%;
     background: var(--bg-card);
@@ -526,9 +541,6 @@ button:focus { outline: none; }
 .browse-list .icon.has-thumb img { display: block; }
 /* The panel: only in a folder that has something for it. */
 .browse-meta { display: none; }
-#view-browse.with-meta .browse-path,
-#view-browse.with-meta .playlist-filter,
-#view-browse.with-meta .browse-body { max-width: 1800px; }
 #view-browse.with-meta .browse-meta {
     display: flex;
     flex-direction: column;

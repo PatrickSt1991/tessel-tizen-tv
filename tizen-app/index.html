@@ -155,8 +155,12 @@
 
 <!-- ── File browser view ─────────────────────────────────────────────── -->
 <section id="view-browse" class="view hidden">
-    <header class="brand small">
-        <img class="app-icon" src="icon.png" alt="">
+    <!-- Where the list is, as a trail, and under it the name of the folder
+         (issue #226).  The list modules write the raw path into
+         #browse-path as before; it is not shown, the trail is made from it
+         (js/breadcrumb.js). -->
+    <header class="browse-head">
+        <div class="browse-crumbs" id="browse-crumbs"></div>
         <h1 id="browse-title" data-i18n="browse.usbTitle">USB Drive</h1>
     </header>
 
@@ -686,6 +690,7 @@
 <script src="js/clock.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/osd-format.js"></script>
+<script src="js/breadcrumb.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
