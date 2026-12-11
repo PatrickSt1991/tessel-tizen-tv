@@ -50,7 +50,14 @@ var Icons = (function () {
         'play':         '<path d="M6 3l14 9-14 9V3z"/>',
         'pause':        '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
         'shuffle':      '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
-        'chevron-right': '<path d="m9 18 6-6-6-6"/>'
+        'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+        'skip-back':    '<path d="M19 20 9 12l10-8v16z"/><path d="M5 19V5"/>',
+        'skip-forward': '<path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/>',
+        'rewind':       '<path d="M11 19l-9-7 9-7v14z"/><path d="M22 19l-9-7 9-7v14z"/>',
+        'fast-forward': '<path d="M13 19l9-7-9-7v14z"/><path d="M2 19l9-7-9-7v14z"/>',
+        'repeat':       '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+        'stop':         '<rect width="14" height="14" x="5" y="5" rx="2"/>',
+        'captions':     '<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4"/><path d="M15 15h2"/><path d="M7 11h2"/><path d="M13 11h4"/>'
     };
 
     /* The glyphs the list modules use, and the drawing that replaces each. */

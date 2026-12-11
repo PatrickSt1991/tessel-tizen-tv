@@ -32,6 +32,7 @@
   "hint.favorite": "map vastzetten / losmaken",
   "common.loading": "Laden…",
   "player.opening": "Stream openen…",
+  "player.ends": "Eindigt {0}",
   "player.error": "Afspeelfout",
   "player.backHome": "Terug naar start",
   "player.prev": "Opnieuw / Vorige",

@@ -32,6 +32,7 @@
   "hint.favorite": "Ordner anheften / lösen",
   "common.loading": "Wird geladen…",
   "player.opening": "Stream wird geöffnet…",
+  "player.ends": "Ende {0}",
   "player.error": "Wiedergabefehler",
   "player.backHome": "Zurück zum Start",
   "player.prev": "Neustart / Zurück",

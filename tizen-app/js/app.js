@@ -2143,12 +2143,20 @@
     /* Next to the title: HDR10, HDR10+ or HLG, once the player has read it
      * out of the file (issue #200).  clear empties it for a file just opened. */
     function updateOsdHdr(clear) {
-        var el = document.getElementById('osd-hdr'), text = '';
-        if (!clear && typeof HdrSei !== 'undefined') {
-            try { text = HdrSei.badge(Player.describe().hdr); } catch (e) {}
+        var el = document.getElementById('osd-hdr'), res = document.getElementById('osd-res');
+        var text = '', size = '';
+        if (!clear) {
+            try {
+                var d = Player.describe();
+                if (typeof HdrSei !== 'undefined') text = HdrSei.badge(d.hdr);
+                // Beside it: 4K, 1080p or 720p (issue #226).
+                size = OsdFormat.resolution(d.video.width, d.video.height);
+            } catch (e) {}
         }
         el.textContent = text;
         el.classList.toggle('hidden', !text);
+        res.textContent = size;
+        res.classList.toggle('hidden', !size);
     }
     /* Dim the prev/next OSD buttons when there's nothing on that side.
      * Prev stays lit once the file is far enough in to restart. */
@@ -2269,7 +2277,7 @@
         if (hasArt) mArt.src = art.getAttribute('src'); else mArt.removeAttribute('src');
         mArt.classList.toggle('hidden', !hasArt);
         document.getElementById('mini-note').classList.toggle('hidden', !!hasArt);
-        document.getElementById('mini-state').textContent = Player.state() === 'PAUSED' ? '❚❚' : '▶';
+        document.getElementById('mini-state').innerHTML = Icons.svg(Player.state() === 'PAUSED' ? 'pause' : 'play');
         updateMiniProgress();
     }
     function updateMiniProgress() {
@@ -2517,6 +2525,7 @@
 
     function updateScrubUI(on, posMs) {
         document.getElementById('progress-fill').classList.toggle('scrubbing', !!on);
+        document.getElementById('progress-thumb').classList.toggle('scrubbing', !!on);
         var delta = document.getElementById('time-scrub-delta');
         if (!delta) return;
         if (!on) { delta.classList.add('hidden'); return; }
@@ -2607,16 +2616,31 @@
     }
 
     function updatePlayPauseButton(state) {
-        var btn = document.getElementById('btn-playpause');
-        if (state === 'playing') btn.textContent = '⏸';
-        else                     btn.textContent = '▶';
+        // Both drawings are in the button; the class says which one shows.
+        document.getElementById('btn-playpause').classList.toggle('is-playing', state === 'playing');
     }
 
     function updateProgress(timeMs, durMs) {
-        document.getElementById('time-current').textContent  = fmtTime(timeMs);
-        document.getElementById('time-duration').textContent = fmtTime(durMs);
-        var pct = (durMs && durMs > 0) ? Math.min(100, (timeMs / durMs) * 100) : 0;
-        document.getElementById('progress-fill').style.width = pct.toFixed(1) + '%';
+        document.getElementById('time-current').textContent = fmtTime(timeMs);
+        // On the right: what is left at the speed it plays at, and the
+        // time of day it ends (issue #226).  A live stream has neither.
+        var left = OsdFormat.remaining(timeMs, durMs, Player.getSpeed ? Player.getSpeed() : 1);
+        var right = '';
+        if (durMs > 0) {
+            var twelve = Clock.usesTwelveHour(typeof tizen !== 'undefined' ? tizen : null,
+                                              typeof navigator !== 'undefined' ? navigator.language : '');
+            right = '\u2212' + fmtTime(left) + '  \u00b7  ' +
+                    I18n.t('player.ends', Clock.format(new Date(Date.now() + left), twelve));
+        }
+        document.getElementById('time-duration').textContent = right;
+        setProgressBar(OsdFormat.percent(timeMs, durMs));
+    }
+    /* The fill and the knob at its end go together. */
+    function setProgressBar(pct) {
+        var at = pct.toFixed(1) + '%';
+        document.getElementById('progress-fill').style.width = at;
+        var thumb = document.getElementById('progress-thumb');
+        if (thumb) thumb.style.left = at;
     }
 
     /* Format a duration for the browser's length column: "23m", "1h47m". */

@@ -40,6 +40,7 @@
   "watched.fileNothing": "This file has nothing watched yet",
   "common.loading": "Loading…",
   "player.opening": "Opening stream…",
+  "player.ends": "Ends {0}",
   "player.error": "Playback error",
   "player.backHome": "Back to Home",
   "player.prev": "Restart / Previous",
