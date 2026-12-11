@@ -90,11 +90,58 @@
         seen.observe(title, how);
     }
 
+    /* What a list's rows say between them, drawn once the rows are in:
+     * how many entries there are, beside the title, and on a started file
+     * what is left of it in place of its length.  Every list module marks
+     * a playable row with its address (data-uri), so the watch history
+     * can be asked here, for all of them. */
+    var COUNTED_ICONS = { 'folder': 1, 'film': 1, 'music': 1, 'image': 1, 'file-text': 1, 'list': 1,
+                          'file': 1, 'hard-drive': 1, 'star': 1, 'check': 1 };
+    function drawBrowseSummary() {
+        var ul = document.getElementById('browse-list');
+        var view = document.getElementById('view-browse');
+        var count = document.getElementById('browse-count');
+        if (!ul || !view || !count) return;
+        var hist = null, n = 0, actions = false;
+        for (var i = 0; i < ul.children.length; i++) {
+            var li = ul.children[i];
+            // Play all / Shuffle all: buttons beside the title, not entries.
+            if (li.classList.contains('folder-play')) { actions = true; continue; }
+            var drawn = li.querySelector('.icon > svg, .glyph > svg');
+            var icon = drawn ? String(drawn.getAttribute('class')).replace(/^ic ic-/, '') : '';
+            if (COUNTED_ICONS[icon] === 1) n++;
+            var uri = li.dataset ? li.dataset.uri : '';
+            var name = li.querySelector('.name');
+            if (!uri || !name || li.querySelector('.left') || !li.querySelector('.progress')) continue;
+            hist = hist || WatchHistory.snapshot();
+            var seen = hist.state(uri);
+            if (seen.left === null || seen.finished) continue;
+            var left = document.createElement('span');
+            left.className = 'meta left';
+            left.textContent = I18n.t('home.minLeft', Math.max(1, Math.round(seen.left / 60000)));
+            li.insertBefore(left, name.nextSibling);
+            li.classList.add('has-left');
+        }
+        var text = n === 0 ? '' : n === 1 ? I18n.t('browse.oneItem') : I18n.t('browse.items', n);
+        if (count.textContent !== text) count.textContent = text;
+        view.classList.toggle('has-actions', actions);
+    }
+    function watchBrowseList() {
+        var ul = document.getElementById('browse-list');
+        if (!ul) return;
+        drawBrowseSummary();
+        if (typeof MutationObserver === 'undefined') return;
+        new MutationObserver(drawBrowseSummary).observe(ul, { childList: true, subtree: true });
+    }
+
     /* ── Home: Continue watching (issue #226) ────────────────────────
      * The newest few entries of Recently Played that were not played to
      * the end, as cards above the sources.  OK on one opens it the way
      * its row in Recently Played does. */
     var CONTINUE_MAX = 4;
+    /* The file PLAY was pressed on, by its history key: that one opens
+     * at its saved position with no Continue / Start over question. */
+    var skipResumeAskFor = null;
     var continueShown = null;       // what the row was last drawn from
 
     function continueItems() {
@@ -117,6 +164,14 @@
         return 'film';
     }
 
+    /* PLAY on a Continue watching card: true when the cursor was on one. */
+    function resumeFocusedCard() {
+        var card = document.querySelector('#home-continue .focused');
+        if (!card || !card.resumeNow) return false;
+        card.resumeNow();
+        return true;
+    }
+
     function renderContinue() {
         var wrap = document.getElementById('home-continue-wrap');
         var row  = document.getElementById('home-continue');
@@ -131,6 +186,8 @@
         continueShown = sig;
         row.innerHTML = '';
         wrap.classList.toggle('hidden', !items.length);
+        var hint = document.getElementById('hint-resume');
+        if (hint) hint.classList.toggle('hidden', !items.length);
         items.forEach(function (c, i) {
             var card = document.createElement('div');
             card.className = 'tile continue-card';
@@ -153,6 +210,11 @@
                 card.firstChild.appendChild(img);
             }
             card.addEventListener('click', function () { openRecent(c.item.uri); });
+            // PLAY: carry on where it stopped, without the question.
+            card.resumeNow = function () {
+                skipResumeAskFor = UsbPaths.key(c.item.uri);
+                openRecent(c.item.uri);
+            };
             row.appendChild(card);
         });
         Icons.decorate(row);
@@ -252,6 +314,7 @@
         Icons.decorate(document.body);
         Icons.watch(document.getElementById('browse-list'));
         watchBrowsePath();
+        watchBrowseList();
         // The home screen is shown from half a dozen places: its Continue
         // watching row follows whatever was played since.
         UI.onView(function (id) { if (id === 'view-home') renderContinue(); });
@@ -1788,7 +1851,10 @@
          * playback = Ask).  The prompt runs BEFORE anything below touches
          * player state, so BACK / Cancel simply leaves the user where they
          * were.  Next/Prev, auto-play and standby wakes never ask. */
-        if (opts.askResume && !opts.resume &&
+        // PLAY on a Continue watching card already said "continue".
+        var resumeNow = !!skipResumeAskFor && UsbPaths.key(uri) === skipResumeAskFor;
+        skipResumeAskFor = null;
+        if (opts.askResume && !opts.resume && !resumeNow &&
             Settings.get('resumeMode') === 'ask' && WatchHistory.resumePosFor(uri)) {
             var again = {};
             for (var k in opts) again[k] = opts[k];
@@ -2186,6 +2252,27 @@
         el.classList.toggle('hidden', !text);
         res.textContent = size;
         res.classList.toggle('hidden', !size);
+        updateOsdTracks(clear);
+    }
+    /* After them: the audio track that plays and the subtitle that shows,
+     * as the track menu names them.  Nothing for subtitles while they are
+     * off. */
+    function updateOsdTracks(clear) {
+        var audio = '', sub = '';
+        if (!clear) {
+            try {
+                var t = Player.getTracks(), i;
+                for (i = 0; i < t.audio.length && !audio; i++) if (t.audio[i].active) audio = t.audio[i].name || '';
+                for (i = 0; i < t.subtitle.length && !sub; i++)
+                    if (t.subtitle[i].active && !t.subtitle[i].off) sub = t.subtitle[i].name || '';
+            } catch (e) {}
+        }
+        var a = document.getElementById('osd-audio'), s = document.getElementById('osd-sub');
+        a.textContent = audio;
+        a.classList.toggle('hidden', !audio);
+        // A drawing in place of a word like "SUB", which is no language's.
+        s.innerHTML = sub ? Icons.svg('captions') + escapeHtml(sub) : '';
+        s.classList.toggle('hidden', !sub);
     }
     /* Dim the prev/next OSD buttons when there's nothing on that side.
      * Prev stays lit once the file is far enough in to restart. */
@@ -2419,6 +2506,8 @@
         // would pull the cursor out of the list the user is in.
         if (visible && state.view !== 'player') return;
         var wasHidden = document.getElementById('osd-bottom').classList.contains('hidden');
+        // A track switched in the menu since the bars were last up.
+        if (visible && wasHidden) updateOsdTracks(false);
         document.getElementById('osd-top').classList.toggle('hidden', !visible);
         document.getElementById('osd-bottom').classList.toggle('hidden', !visible);
         if (visible) {
@@ -3917,6 +4006,7 @@
                     if (scrub.active) commitScrub();
                     Player.togglePause(); flashOSD(); return true;
                 }
+                if (code !== K.PAUSE && !pickerOpen && state.view === 'home' && resumeFocusedCard()) return true;
                 if (code !== K.PAUSE && !pickerOpen && playFocusedRow()) return true;
                 return false;
             case K.STOP:

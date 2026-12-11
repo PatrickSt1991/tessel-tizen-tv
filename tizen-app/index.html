@@ -87,6 +87,8 @@
     <footer class="hint">
         <span class="key">↑↓←→</span> <span data-i18n="hint.navigate">navigate</span>
         <span class="key">OK</span> <span data-i18n="hint.select">select</span>
+        <!-- Only while there is a Continue watching row. -->
+        <span class="hidden" id="hint-resume"><span class="key">PLAY</span> <span data-i18n="hint.resume">resume right away</span></span>
         <span class="key">RETURN</span> <span data-i18n="hint.exit">exit app</span>
     </footer>
 </section>
@@ -161,7 +163,11 @@
          (js/breadcrumb.js). -->
     <header class="browse-head">
         <div class="browse-crumbs" id="browse-crumbs"></div>
-        <h1 id="browse-title" data-i18n="browse.usbTitle">USB Drive</h1>
+        <div class="browse-titleline">
+            <h1 id="browse-title" data-i18n="browse.usbTitle">USB Drive</h1>
+            <!-- How many entries the list has; counted from its rows. -->
+            <span class="browse-count" id="browse-count"></span>
+        </div>
     </header>
 
     <div class="browse-path"  id="browse-path">/</div>
@@ -250,6 +256,9 @@
             <span class="osd-badge hidden" id="osd-res"></span>
             <!-- HDR10, HDR10+ or HLG, once the file says so (issue #200). -->
             <span class="osd-badge osd-hdr hidden" id="osd-hdr"></span>
+            <!-- The audio track that plays, and the subtitle that shows. -->
+            <span class="osd-badge hidden" id="osd-audio"></span>
+            <span class="osd-badge hidden" id="osd-sub"></span>
         </div>
         <!-- The time of day (issue #227), filled in by js/clock.js. -->
         <div class="clock osd-clock" aria-hidden="true"></div>

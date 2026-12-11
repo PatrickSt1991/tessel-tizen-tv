@@ -407,6 +407,33 @@ button:focus { outline: none; }
     color: var(--fg-mute);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.browse-titleline { display: flex; align-items: baseline; }
+.browse-titleline h1 { flex: 0 1 auto; min-width: 0; }
+.browse-count { flex-shrink: 0; margin-left: 20px; font-size: var(--fs-min); color: var(--fg-mute); white-space: nowrap; }
+/* Play all and Shuffle all as buttons beside the title.  They are still
+ * rows of the list (js/folder-play.js adds them, behind their setting),
+ * lifted out of it: placed against the view, they neither scroll with
+ * the list nor get clipped by it. */
+.browse-list li.folder-play {
+    position: absolute;
+    top: 76px; right: 452px;
+    width: 340px; height: 64px;
+    margin: 0; padding: 0 24px;
+    border-radius: 32px;
+    justify-content: center;
+    font-size: var(--fs-min);
+    font-weight: 600;
+}
+.browse-list li.folder-play + li.folder-play { right: var(--safe-x); }
+/* While it looks for music the button takes the room of both, for the
+ * count and "Back cancels". */
+.browse-list li.folder-play.scanning { right: var(--safe-x); width: 696px; z-index: 1; }
+.browse-list li.folder-play .icon { width: 30px; flex: 0 0 30px; height: auto; margin: 0; color: inherit; }
+.browse-list li.folder-play .name { flex: 0 1 auto; margin-left: 12px; }
+/* Room for them, so a long folder name is cut short before it. */
+#view-browse.has-actions .browse-head { padding-right: 720px; }
+/* What is left of a started file, in place of its length. */
+.browse-list li.has-left .length { display: none; }
 .browse-head h1 {
     margin: 0;
     font-size: var(--fs-heading);
@@ -741,6 +768,9 @@ button:focus { outline: none; }
     white-space: nowrap;
 }
 .osd-badge.osd-hdr { border-color: var(--warn); color: var(--warn); }
+/* A track's name can be long ("English · EAC3 5.1 · Commentary"). */
+.osd-badge { max-width: 460px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.osd-badge .ic { margin-right: 8px; }
 
 /* The bar, with a knob at the playhead.  The knob sits beside the track,
  * not in it: the track clips its fill to a rounded end. */

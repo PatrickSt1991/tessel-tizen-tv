@@ -185,7 +185,12 @@ var UI = (function () {
     /* Put the cursor on row of a list just drawn (default: the first row). */
     function focusInList(list, row) {
         refreshFocusables();
-        focusOn(row || list.firstElementChild);
+        // Not on Play all / Shuffle all: those are buttons above the list
+        // now, and a list starts with the cursor on its first entry.
+        var first = list.firstElementChild;
+        while (!row && first && first.classList && first.classList.contains('folder-play') &&
+               first.nextElementSibling) first = first.nextElementSibling;
+        focusOn(row || first);
     }
 
     /* Return the scrollTop that puts a row (offset top, height) in the

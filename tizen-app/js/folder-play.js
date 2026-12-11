@@ -125,6 +125,7 @@ var FolderPlay = (function () {
         function release() {
             if (keys) { Remote.pop(keys); keys = null; }
             name.textContent = label;
+            if (li.classList) li.classList.remove('scanning');
         }
         keys = Remote.push(function (code) {
             if (code === Remote.KEY.BACK) {
@@ -134,6 +135,8 @@ var FolderPlay = (function () {
             }
             return code !== Remote.KEY.EXIT;   // every other key waits for the scan
         });
+        // The count needs more room than the button has (issue #226).
+        if (li.classList) li.classList.add('scanning');
         name.textContent = I18n.t('folderPlay.scanning', 0);
         cancel = walk(root, list, function (found) {
             name.textContent = I18n.t('folderPlay.scanning', found);
