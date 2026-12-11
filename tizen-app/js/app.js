@@ -69,6 +69,155 @@
         if (recent) recent.classList.toggle('hidden', !Settings.get('recentHistory'));
         var servers = document.querySelector('.tile[data-action="browse-servers"]');
         if (servers) servers.classList.toggle('hidden', NetworkAccess.level() === 'none');
+        renderContinue();
+    }
+
+    /* The trail above a list follows the path and the title the list
+     * modules write, whichever of them writes and in whatever order. */
+    function watchBrowsePath() {
+        var path = document.getElementById('browse-path');
+        var title = document.getElementById('browse-title');
+        var crumbs = document.getElementById('browse-crumbs');
+        if (!path || !title || !crumbs) return;
+        function draw() {
+            var text = Breadcrumb.format(path.textContent, title.textContent);
+            if (crumbs.textContent !== text) crumbs.textContent = text;
+        }
+        draw();
+        if (typeof MutationObserver === 'undefined') return;
+        var seen = new MutationObserver(draw), how = { childList: true, characterData: true, subtree: true };
+        seen.observe(path, how);
+        seen.observe(title, how);
+    }
+
+    /* What a list's rows say between them, drawn once the rows are in:
+     * how many entries there are, beside the title, and on a started file
+     * what is left of it in place of its length.  Every list module marks
+     * a playable row with its address (data-uri), so the watch history
+     * can be asked here, for all of them. */
+    var COUNTED_ICONS = { 'folder': 1, 'film': 1, 'music': 1, 'image': 1, 'file-text': 1, 'list': 1,
+                          'file': 1, 'hard-drive': 1, 'star': 1, 'check': 1 };
+    function drawBrowseSummary() {
+        var ul = document.getElementById('browse-list');
+        var view = document.getElementById('view-browse');
+        var count = document.getElementById('browse-count');
+        if (!ul || !view || !count) return;
+        var hist = null, n = 0, actions = false;
+        for (var i = 0; i < ul.children.length; i++) {
+            var li = ul.children[i];
+            // Play all / Shuffle all: buttons beside the title, not entries.
+            if (li.classList.contains('folder-play')) { actions = true; continue; }
+            var drawn = li.querySelector('.icon > svg, .glyph > svg');
+            var icon = drawn ? String(drawn.getAttribute('class')).replace(/^ic ic-/, '') : '';
+            if (COUNTED_ICONS[icon] === 1) n++;
+            var uri = li.dataset ? li.dataset.uri : '';
+            var name = li.querySelector('.name');
+            if (!uri || !name || li.querySelector('.left') || !li.querySelector('.progress')) continue;
+            hist = hist || WatchHistory.snapshot();
+            var seen = hist.state(uri);
+            if (seen.left === null || seen.finished) continue;
+            var left = document.createElement('span');
+            left.className = 'meta left';
+            left.textContent = I18n.t('home.minLeft', Math.max(1, Math.round(seen.left / 60000)));
+            li.insertBefore(left, name.nextSibling);
+            li.classList.add('has-left');
+        }
+        var text = n === 0 ? '' : n === 1 ? I18n.t('browse.oneItem') : I18n.t('browse.items', n);
+        if (count.textContent !== text) count.textContent = text;
+        view.classList.toggle('has-actions', actions);
+    }
+    function watchBrowseList() {
+        var ul = document.getElementById('browse-list');
+        if (!ul) return;
+        drawBrowseSummary();
+        if (typeof MutationObserver === 'undefined') return;
+        new MutationObserver(drawBrowseSummary).observe(ul, { childList: true, subtree: true });
+    }
+
+    /* ── Home: Continue watching (issue #226) ────────────────────────
+     * The newest few entries of Recently Played that were not played to
+     * the end, as cards above the sources.  OK on one opens it the way
+     * its row in Recently Played does. */
+    var CONTINUE_MAX = 4;
+    /* The file PLAY was pressed on, by its history key: that one opens
+     * at its saved position with no Continue / Start over question. */
+    var skipResumeAskFor = null;
+    var continueShown = null;       // what the row was last drawn from
+
+    function continueItems() {
+        if (!Settings.get('recentHistory')) return [];
+        var hist = WatchHistory.snapshot(), list = getRecent(), out = [];
+        for (var i = 0; i < list.length && out.length < CONTINUE_MAX; i++) {
+            var seen = hist.state(list[i].uri);
+            if (!seen.finished) out.push({ item: list[i], seen: seen });
+        }
+        return out;
+    }
+
+    /* The icon for a card without a picture: by what the file is, and a
+     * globe for a stream, which has no extension to go by. */
+    function continueIcon(item) {
+        var kind = FileTypes.kind(String(item.uri || '').split(/[?#]/)[0]);
+        if (kind === 'audio') return 'music';
+        if (kind === 'image') return 'image';
+        if (kind === 'other' && /^(https?|rtsp|rtmp|rtp|udp|mms):/i.test(item.uri || '')) return 'globe';
+        return 'film';
+    }
+
+    /* PLAY on a Continue watching card: true when the cursor was on one. */
+    function resumeFocusedCard() {
+        var card = document.querySelector('#home-continue .focused');
+        if (!card || !card.resumeNow) return false;
+        card.resumeNow();
+        return true;
+    }
+
+    function renderContinue() {
+        var wrap = document.getElementById('home-continue-wrap');
+        var row  = document.getElementById('home-continue');
+        if (!wrap || !row) return;
+        var items = continueItems();
+        // Drawn again only when something changed, so the cursor finds the
+        // card it was on when the home screen comes back.
+        var sig = JSON.stringify(items.map(function (c) {
+            return [c.item.uri, c.item.title, c.item.art || '', c.seen.progress, c.seen.left];
+        }));
+        if (sig === continueShown) return;
+        continueShown = sig;
+        row.innerHTML = '';
+        wrap.classList.toggle('hidden', !items.length);
+        var hint = document.getElementById('hint-resume');
+        if (hint) hint.classList.toggle('hidden', !items.length);
+        items.forEach(function (c, i) {
+            var card = document.createElement('div');
+            card.className = 'tile continue-card';
+            card.setAttribute('role', 'button');
+            card.setAttribute('tabindex', '0');
+            if (i === 0) card.setAttribute('data-focus', '');
+            var left = c.seen.left !== null
+                ? I18n.t('home.minLeft', Math.max(1, Math.round(c.seen.left / 60000))) : '';
+            card.innerHTML =
+                '<div class="continue-art"><span data-icon="' + continueIcon(c.item) + '"></span>' +
+                    (c.seen.progress !== null ? progressBar(c.seen) : '') + '</div>' +
+                '<div class="continue-name">' + escapeHtml(c.item.title || '') + '</div>' +
+                '<div class="continue-sub">' + escapeHtml(left) + '</div>';
+            if (typeof c.item.art === 'string' && c.item.art) {
+                var img = document.createElement('img');
+                img.alt = '';
+                // No picture after all: the icon underneath stays.
+                img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
+                img.src = c.item.art;
+                card.firstChild.appendChild(img);
+            }
+            card.addEventListener('click', function () { openRecent(c.item.uri); });
+            // PLAY: carry on where it stopped, without the question.
+            card.resumeNow = function () {
+                skipResumeAskFor = UsbPaths.key(c.item.uri);
+                openRecent(c.item.uri);
+            };
+            row.appendChild(card);
+        });
+        Icons.decorate(row);
     }
 
     /* ── Watched marks and resume positions: js/watch-history.js ─────
@@ -159,6 +308,16 @@
     /* ── Init ─────────────────────────────────────────────────────── */
     function init() {
         Remote.init();
+        Clock.start();
+        // The drawings for data-icon in the markup, and for the glyphs the
+        // list modules put in their rows (js/icons.js).
+        Icons.decorate(document.body);
+        Icons.watch(document.getElementById('browse-list'));
+        watchBrowsePath();
+        watchBrowseList();
+        // The home screen is shown from half a dozen places: its Continue
+        // watching row follows whatever was played since.
+        UI.onView(function (id) { if (id === 'view-home') renderContinue(); });
         watchOsdForSubtitles();
         applyKeyHints();
 
@@ -179,8 +338,18 @@
         document.body.addEventListener('click', function (ev) {
             var t = ev.target.closest('.settings-section-toggle');
             if (!t) return;
+            // A header in the left pane already shows its group: OK steps
+            // into it (issue #226).  One inside a group opens and closes.
+            if (isSettingsNav(t)) { enterSettingsGroup(t); return; }
             var grp = document.getElementById(t.getAttribute('data-toggle'));
             if (grp) setSettingsGroup(t, grp, grp.classList.contains('is-collapsed'));
+        });
+        // The right pane follows the cursor down the left one, and the
+        // help line follows it everywhere in Settings.
+        UI.onFocus(function (el) {
+            if (!el.closest || !el.closest('#view-settings')) return;
+            if (isSettingsNav(el)) selectSettingsGroup(el);
+            showSettingsHelp(el);
         });
 
         watchPlaylistList();
@@ -1225,7 +1394,9 @@
         })(0);
     }
 
-    function openRecent() {
+    /* playUri: start this entry as soon as the list is up (a Continue
+     * watching card on the home screen). */
+    function openRecent(playUri) {
         var list = getRecent();
         if (!list.length) { UI.toast(I18n.t('recent.none')); return; }
         Session.at({ kind: 'recent' });
@@ -1264,6 +1435,11 @@
         });
         markNowPlaying();
         UI.focusInList(ul);
+        if (playUri) {
+            var wantKey = UsbPaths.key(playUri);
+            for (var w = 0; w < playlist.length; w++)
+                if (UsbPaths.key(playlist[w].uri) === wantKey) { play(playlist[w]); break; }
+        }
 
         /* A USB drive doesn't get the same mount every time it is plugged
          * in (USBDriveA1, then USBDriveB1), and an entry keeps the path
@@ -1675,7 +1851,10 @@
          * playback = Ask).  The prompt runs BEFORE anything below touches
          * player state, so BACK / Cancel simply leaves the user where they
          * were.  Next/Prev, auto-play and standby wakes never ask. */
-        if (opts.askResume && !opts.resume &&
+        // PLAY on a Continue watching card already said "continue".
+        var resumeNow = !!skipResumeAskFor && UsbPaths.key(uri) === skipResumeAskFor;
+        skipResumeAskFor = null;
+        if (opts.askResume && !opts.resume && !resumeNow &&
             Settings.get('resumeMode') === 'ask' && WatchHistory.resumePosFor(uri)) {
             var again = {};
             for (var k in opts) again[k] = opts[k];
@@ -2059,12 +2238,41 @@
     /* Next to the title: HDR10, HDR10+ or HLG, once the player has read it
      * out of the file (issue #200).  clear empties it for a file just opened. */
     function updateOsdHdr(clear) {
-        var el = document.getElementById('osd-hdr'), text = '';
-        if (!clear && typeof HdrSei !== 'undefined') {
-            try { text = HdrSei.badge(Player.describe().hdr); } catch (e) {}
+        var el = document.getElementById('osd-hdr'), res = document.getElementById('osd-res');
+        var text = '', size = '';
+        if (!clear) {
+            try {
+                var d = Player.describe();
+                if (typeof HdrSei !== 'undefined') text = HdrSei.badge(d.hdr);
+                // Beside it: 4K, 1080p or 720p (issue #226).
+                size = OsdFormat.resolution(d.video.width, d.video.height);
+            } catch (e) {}
         }
         el.textContent = text;
         el.classList.toggle('hidden', !text);
+        res.textContent = size;
+        res.classList.toggle('hidden', !size);
+        updateOsdTracks(clear);
+    }
+    /* After them: the audio track that plays and the subtitle that shows,
+     * as the track menu names them.  Nothing for subtitles while they are
+     * off. */
+    function updateOsdTracks(clear) {
+        var audio = '', sub = '';
+        if (!clear) {
+            try {
+                var t = Player.getTracks(), i;
+                for (i = 0; i < t.audio.length && !audio; i++) if (t.audio[i].active) audio = t.audio[i].name || '';
+                for (i = 0; i < t.subtitle.length && !sub; i++)
+                    if (t.subtitle[i].active && !t.subtitle[i].off) sub = t.subtitle[i].name || '';
+            } catch (e) {}
+        }
+        var a = document.getElementById('osd-audio'), s = document.getElementById('osd-sub');
+        a.textContent = audio;
+        a.classList.toggle('hidden', !audio);
+        // A drawing in place of a word like "SUB", which is no language's.
+        s.innerHTML = sub ? Icons.svg('captions') + escapeHtml(sub) : '';
+        s.classList.toggle('hidden', !sub);
     }
     /* Dim the prev/next OSD buttons when there's nothing on that side.
      * Prev stays lit once the file is far enough in to restart. */
@@ -2185,7 +2393,7 @@
         if (hasArt) mArt.src = art.getAttribute('src'); else mArt.removeAttribute('src');
         mArt.classList.toggle('hidden', !hasArt);
         document.getElementById('mini-note').classList.toggle('hidden', !!hasArt);
-        document.getElementById('mini-state').textContent = Player.state() === 'PAUSED' ? '❚❚' : '▶';
+        document.getElementById('mini-state').innerHTML = Icons.svg(Player.state() === 'PAUSED' ? 'pause' : 'play');
         updateMiniProgress();
     }
     function updateMiniProgress() {
@@ -2298,6 +2506,8 @@
         // would pull the cursor out of the list the user is in.
         if (visible && state.view !== 'player') return;
         var wasHidden = document.getElementById('osd-bottom').classList.contains('hidden');
+        // A track switched in the menu since the bars were last up.
+        if (visible && wasHidden) updateOsdTracks(false);
         document.getElementById('osd-top').classList.toggle('hidden', !visible);
         document.getElementById('osd-bottom').classList.toggle('hidden', !visible);
         if (visible) {
@@ -2433,6 +2643,7 @@
 
     function updateScrubUI(on, posMs) {
         document.getElementById('progress-fill').classList.toggle('scrubbing', !!on);
+        document.getElementById('progress-thumb').classList.toggle('scrubbing', !!on);
         var delta = document.getElementById('time-scrub-delta');
         if (!delta) return;
         if (!on) { delta.classList.add('hidden'); return; }
@@ -2523,16 +2734,31 @@
     }
 
     function updatePlayPauseButton(state) {
-        var btn = document.getElementById('btn-playpause');
-        if (state === 'playing') btn.textContent = '⏸';
-        else                     btn.textContent = '▶';
+        // Both drawings are in the button; the class says which one shows.
+        document.getElementById('btn-playpause').classList.toggle('is-playing', state === 'playing');
     }
 
     function updateProgress(timeMs, durMs) {
-        document.getElementById('time-current').textContent  = fmtTime(timeMs);
-        document.getElementById('time-duration').textContent = fmtTime(durMs);
-        var pct = (durMs && durMs > 0) ? Math.min(100, (timeMs / durMs) * 100) : 0;
-        document.getElementById('progress-fill').style.width = pct.toFixed(1) + '%';
+        document.getElementById('time-current').textContent = fmtTime(timeMs);
+        // On the right: what is left at the speed it plays at, and the
+        // time of day it ends (issue #226).  A live stream has neither.
+        var left = OsdFormat.remaining(timeMs, durMs, Player.getSpeed ? Player.getSpeed() : 1);
+        var right = '';
+        if (durMs > 0) {
+            var twelve = Clock.usesTwelveHour(typeof tizen !== 'undefined' ? tizen : null,
+                                              typeof navigator !== 'undefined' ? navigator.language : '');
+            right = '\u2212' + fmtTime(left) + '  \u00b7  ' +
+                    I18n.t('player.ends', Clock.format(new Date(Date.now() + left), twelve));
+        }
+        document.getElementById('time-duration').textContent = right;
+        setProgressBar(OsdFormat.percent(timeMs, durMs));
+    }
+    /* The fill and the knob at its end go together. */
+    function setProgressBar(pct) {
+        var at = pct.toFixed(1) + '%';
+        document.getElementById('progress-fill').style.width = at;
+        var thumb = document.getElementById('progress-thumb');
+        if (thumb) thumb.style.left = at;
     }
 
     /* Format a duration for the browser's length column: "23m", "1h47m". */
@@ -2573,7 +2799,122 @@
         refreshSettingsValues();
         renderPairingBlock();
         renderTvInfo();
+        var version = (typeof TvInfo !== 'undefined' && TvInfo.getAppVersion) ? TvInfo.getAppVersion() : '';
+        document.getElementById('settings-version').textContent = version ? 'Tessel ' + version : '';
         if (group) revealSettingsGroup(group);
+    }
+
+    /* ── Settings in two panes (issue #226) ──────────────────────────
+     * The headers directly in .settings-content are the left pane.  The
+     * one under the cursor has its group open in the right pane and every
+     * other is closed, so exactly one group shows.  Headers inside a
+     * group (SMB, WebDAV and the transcode server under Servers) still
+     * open and close in place. */
+    function isSettingsNav(el) {
+        return !!el && el.classList.contains('settings-section-toggle') &&
+               !!el.parentNode && el.parentNode.classList.contains('settings-content');
+    }
+    function settingsNavItems() {
+        var all = document.querySelectorAll('.settings-content > .settings-section-toggle');
+        return Array.prototype.slice.call(all);
+    }
+    /* The header in the left pane that el belongs to: itself, or the one
+     * whose group el is in. */
+    function settingsNavOf(el) {
+        if (isSettingsNav(el)) return el;
+        var top = null;
+        for (var g = el && el.closest ? el.closest('.settings-group') : null; g; g = g.parentNode.closest('.settings-group')) top = g;
+        return top ? settingsToggleOf(top) : null;
+    }
+    function selectSettingsGroup(toggle) {
+        settingsNavItems().forEach(function (t) {
+            var grp = document.getElementById(t.getAttribute('data-toggle'));
+            if (!grp) return;
+            var open = t === toggle;
+            if (grp.classList.contains('is-collapsed') === !open) return;
+            grp.classList.toggle('is-collapsed', !open);
+            t.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) grp.scrollTop = 0;
+        });
+        var title = toggle.querySelector('.settings-section-title');
+        document.getElementById('settings-pane-title').textContent = title ? title.textContent : '';
+        UI.refreshFocusables();
+    }
+    /* What the cursor can land on in a group, top to bottom. */
+    function settingsRowsIn(grp) {
+        var all = grp ? grp.querySelectorAll('button, input') : [];
+        return Array.prototype.filter.call(all, function (el) {
+            return el.offsetParent !== null && !el.classList.contains('hidden');
+        });
+    }
+    /* From a header into its group.  False when the group has nothing to
+     * land on (TV Information is only to read). */
+    function enterSettingsGroup(toggle) {
+        var rows = settingsRowsIn(document.getElementById(toggle.getAttribute('data-toggle')));
+        if (!rows.length) return false;
+        UI.focusOn(rows[0]);
+        return true;
+    }
+    /* Left and Right in Settings: Right on a header steps into its group,
+     * Left in a group goes back to its header.  Returns true when it took
+     * the key. */
+    function settingsSideways(dir) {
+        var at = document.querySelector('#view-settings .focused');
+        if (!at) return false;
+        if (isSettingsNav(at)) return dir > 0 ? (enterSettingsGroup(at), true) : true;
+        if (dir > 0) return true;                   // nothing further right
+        var nav = settingsNavOf(at);
+        if (nav) UI.focusOn(nav);
+        return true;
+    }
+    /* Up and Down stay in their pane.  By geometry the cursor fell out of
+     * the bottom of a group onto a header further down the left pane,
+     * which opened another group.  Returns true when the cursor moved. */
+    function settingsVertical(dir) {
+        var at = document.querySelector('#view-settings .focused');
+        if (!at) return false;
+        var nav = settingsNavOf(at);
+        var column = isSettingsNav(at) ? settingsNavItems()
+                   : settingsRowsIn(nav ? document.getElementById(nav.getAttribute('data-toggle')) : null);
+        var to = column[column.indexOf(at) + (dir === 'down' ? 1 : -1)];
+        if (!to) return false;
+        UI.focusOn(to);
+        return true;
+    }
+    /* Under the right pane: a line about the row or header under the
+     * cursor, for those that have one.  A row names its text in data-help;
+     * a header's goes by the group it opens. */
+    var GROUP_HELP = {
+        'grp-servers': 'settings.desc.grp-servers', 'grp-smb': 'settings.desc.grp-smb',
+        'grp-dav': 'settings.desc.grp-dav', 'grp-srv': 'settings.desc.grp-srv',
+        'grp-cast': 'settings.desc.grp-cast', 'grp-backup': 'settings.desc.grp-backup',
+        'grp-dbg': 'settings.desc.grp-dbg', 'grp-tvinfo': 'settings.desc.grp-tvinfo'
+    };
+    function showSettingsHelp(el) {
+        var box = document.getElementById('settings-help');
+        if (!box) return;
+        var row = el.closest('.settings-row') || el;
+        var key = row.getAttribute('data-help') || GROUP_HELP[el.getAttribute('data-toggle')] || '';
+        var text = key ? I18n.t(key) : '';
+        if (text === key) text = '';
+        document.getElementById('settings-help-text').textContent = text;
+        box.classList.toggle('hidden', !text);
+    }
+    /* The settings that are only on or off show a switch.  The word stays
+     * in the element for a screen reader; the stylesheet draws the switch
+     * over it.  By name, not by the word: Repeat mode also reads "Off" and
+     * has three values. */
+    var SWITCH_VALUES = ['setting-auto-play-value', 'setting-shared-history-value', 'setting-recent-value',
+                         'setting-shuffle-value', 'setting-show-hidden-value', 'setting-folder-play-value',
+                         'setting-key-hints-value', 'setting-show-meta-value', 'setting-show-support-value'];
+    function drawSettingsSwitches() {
+        var on = I18n.t('common.on');
+        SWITCH_VALUES.forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.classList.add('switch');
+            el.classList.toggle('is-on', el.textContent === on);
+        });
     }
     function settingsToggleOf(grp) {
         return document.querySelector('.settings-section-toggle[data-toggle="' + grp.id + '"]');
@@ -2588,9 +2929,12 @@
         var grp = document.getElementById(id);
         var toggle = grp && settingsToggleOf(grp);
         if (!toggle) return;
+        // The left pane first: that closes whichever group was showing.
+        var nav = settingsNavOf(toggle);
+        if (nav) selectSettingsGroup(nav);
         for (var up = toggle.closest('.settings-group'); up; up = up.parentNode.closest('.settings-group')) {
             var t = settingsToggleOf(up);
-            if (t) setSettingsGroup(t, up, true);
+            if (t && !isSettingsNav(t)) setSettingsGroup(t, up, true);
         }
         UI.focusOn(toggle);
     }
@@ -2600,13 +2944,18 @@
     function closeSettingsGroup() {
         var at = document.querySelector('#view-settings .focused');
         if (!at) return false;
+        // On a header of the left pane there is nothing to close: its
+        // group shows for as long as the cursor is there.
+        if (isSettingsNav(at)) return false;
         var grp = null;
         if (at.classList.contains('settings-section-toggle') && at.getAttribute('aria-expanded') === 'true')
             grp = document.getElementById(at.getAttribute('data-toggle'));
         if (!grp) grp = at.closest('.settings-group');
         var toggle = grp && settingsToggleOf(grp);
         if (!toggle) return false;
-        setSettingsGroup(toggle, grp, false);
+        // Out of a group of the right pane: back to its header, which
+        // keeps it showing.
+        if (!isSettingsNav(toggle)) setSettingsGroup(toggle, grp, false);
         UI.focusOn(toggle);
         return true;
     }
@@ -2638,6 +2987,7 @@
         document.getElementById('setting-subtitle-weight-value').textContent   = SubtitleStyle.nameForWeight(Settings.get('subtitleWeight'));
         document.getElementById('setting-subtitle-position-value').textContent = SubtitleStyle.nameForPosition(Settings.get('subtitlePosition'));
         document.getElementById('setting-subtitle-bg-value').textContent       = SubtitleStyle.nameForBg(Settings.get('subtitleBg'));
+        drawSettingsSwitches();
         // Mirror repeat + aspect state to the OSD buttons if visible
         updateRepeatButton();
         updateAspectButton();
@@ -3342,7 +3692,11 @@
                 dd.appendChild(document.createTextNode(v));
             }); else dd.textContent = value;
             if (warn) dd.className = 'warn';
-            dl.appendChild(dt); dl.appendChild(dd);
+            // A row per pair, for a flexbox layout: no grid on a 2018 set.
+            var pair = document.createElement('div');
+            pair.className = 'info-row';
+            pair.appendChild(dt); pair.appendChild(dd);
+            dl.appendChild(pair);
         }
         var size = d.video.width && d.video.height ? d.video.width + ' × ' + d.video.height : '';
         row(I18n.t('info.video'), [d.video.codec, size].filter(Boolean).join(' · '));
@@ -3577,6 +3931,7 @@
                     return true;
                 }
                 if (caretCanMove(-1)) return false;
+                if (state.view === 'settings' && !pickerOpen && settingsSideways(-1)) return true;
                 if (browseShowing() && !pickerOpen && forgetWatchedRow()) return true;
                 UI.moveFocus('left');  return true;
             case K.RIGHT:
@@ -3585,6 +3940,7 @@
                     return true;
                 }
                 if (caretCanMove(+1)) return false;
+                if (state.view === 'settings' && !pickerOpen && settingsSideways(+1)) return true;
                 if (browseShowing() && !pickerOpen && (toggleSavedChannel() || toggleFavoriteRow())) return true;
                 UI.moveFocus('right'); return true;
             case K.ENTER:
@@ -3650,6 +4006,7 @@
                     if (scrub.active) commitScrub();
                     Player.togglePause(); flashOSD(); return true;
                 }
+                if (code !== K.PAUSE && !pickerOpen && state.view === 'home' && resumeFocusedCard()) return true;
                 if (code !== K.PAUSE && !pickerOpen && playFocusedRow()) return true;
                 return false;
             case K.STOP:
@@ -3862,25 +4219,17 @@
         applySubtitlePreference(prefSub, tracks);
     }
 
-    /* On the settings view, after the last focusable row there's a TV-info
-     * panel that has no focusables.  Up/Down should:
-     *   1. Try to move focus geometrically (noWrap = don't cyclic-fallback).
-     *   2. If no element is in that direction, scroll the settings-content
-     *      panel instead so the user can read past the bottom of the info.
-     * Without noWrap the cyclic fallback would jump focus back to the
-     * opposite end and never trigger the scroll. */
+    /* Up / Down in Settings move the cursor within its pane.  When it is
+     * at the end of the left pane, on TV Information, there is nothing
+     * below to move to but a panel to read on the right: the keys scroll
+     * that instead, and Up scrolls it back before the cursor moves on. */
     function scrollSettingsIfNoFocusMove(dy, dir) {
-        if (UI.moveFocus(dir, /*noWrap*/ true)) return;   // focus moved, done
-        // Below the last header there is only something to read while TV
-        // Information is open.  Closed, a scroll just nudged the page up
-        // into its bottom padding (issue #208).
-        var info = document.getElementById('grp-tvinfo');
-        if (dy > 0 && info && info.classList.contains('is-collapsed')) return;
-        var c = document.querySelector('.settings-content');
-        if (c) {
-            if (c.scrollBy) c.scrollBy({ top: dy, behavior: 'smooth' });
-            else            c.scrollTop += dy;
-        }
+        var at = document.querySelector('#view-settings .focused');
+        var grp = at && isSettingsNav(at) ? document.getElementById(at.getAttribute('data-toggle')) : null;
+        var reading = grp && !settingsRowsIn(grp).length;       // only something to read
+        if (reading && dy < 0 && grp.scrollTop > 0) { grp.scrollTop = Math.max(0, grp.scrollTop + dy); return; }
+        if (settingsVertical(dir)) return;                      // the cursor moved, done
+        if (reading && dy > 0) grp.scrollTop += dy;
     }
 
     /* ── Helpers ──────────────────────────────────────────────────── */

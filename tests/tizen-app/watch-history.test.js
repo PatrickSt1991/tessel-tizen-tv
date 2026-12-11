@@ -106,11 +106,11 @@ test('a snapshot tells watched, progress and finished apart', function () {
     h.saveResumePos('credits', 38 * MIN, 40 * MIN);
     h.saveResumePos('nodur', 20 * MIN, 0);
     var s = h.snapshot();
-    assert.deepStrictEqual(s.state('done'),    { watched: true,  progress: null, finished: true,  lastTs: h.storage.json(h.WATCHED_KEY).done });
-    assert.deepStrictEqual(s.state('half'),    { watched: false, progress: 0.5,  finished: false, lastTs: h.storage.json(h.RESUME_KEY).half.ts });
-    assert.deepStrictEqual(s.state('credits'), { watched: false, progress: 0.95, finished: true,  lastTs: h.storage.json(h.RESUME_KEY).credits.ts });
-    assert.deepStrictEqual(s.state('nodur'),   { watched: false, progress: null, finished: false, lastTs: h.storage.json(h.RESUME_KEY).nodur.ts });
-    assert.deepStrictEqual(s.state('never'),   { watched: false, progress: null, finished: false, lastTs: 0 });
+    assert.deepStrictEqual(s.state('done'),    { watched: true,  progress: null, left: null, finished: true,  lastTs: h.storage.json(h.WATCHED_KEY).done });
+    assert.deepStrictEqual(s.state('half'),    { watched: false, progress: 0.5,  left: 20 * MIN, finished: false, lastTs: h.storage.json(h.RESUME_KEY).half.ts });
+    assert.deepStrictEqual(s.state('credits'), { watched: false, progress: 0.95, left: 2 * MIN, finished: true,  lastTs: h.storage.json(h.RESUME_KEY).credits.ts });
+    assert.deepStrictEqual(s.state('nodur'),   { watched: false, progress: null, left: null, finished: false, lastTs: h.storage.json(h.RESUME_KEY).nodur.ts });
+    assert.deepStrictEqual(s.state('never'),   { watched: false, progress: null, left: null, finished: false, lastTs: 0 });
 });
 
 test('a position past the watched fraction counts as finished', function () {

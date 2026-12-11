@@ -27,54 +27,68 @@
 
 <!-- ── Home view ─────────────────────────────────────────────────────── -->
 <section id="view-home" class="view" data-remember-focus>
-    <header class="brand">
+    <!-- Name on the left; the time of day (issue #227) and Settings on the
+         right (issue #226). -->
+    <header class="home-head">
         <img class="app-icon" src="icon.png" alt="">
         <h1>Tessel</h1>
+        <div class="clock home-clock" aria-hidden="true"></div>
+        <button class="icon-btn" data-action="open-settings" title="Settings"
+                data-i18n-title="home.settings" data-i18n-aria-label="home.settings">
+            <span data-icon="sliders"></span>
+        </button>
     </header>
 
+    <!-- What was started and not finished, newest first; the app fills it
+         from Recently Played and hides it when there is nothing.  The D-pad
+         lands here first: the common return visit is "carry on with what I
+         was watching" (issue #56). -->
+    <div class="home-section hidden" id="home-continue-wrap">
+        <h2 class="home-title" data-i18n="home.continue">Continue watching</h2>
+        <div class="continue-row" id="home-continue"></div>
+    </div>
+
+    <h2 class="home-title" data-i18n="home.sources">Sources</h2>
     <nav class="home-tiles">
-        <!-- Recently Played is intentionally the leftmost tile so the D-pad
-             lands on it first — the common return-visit action is "resume
-             what I was watching", not "browse from scratch" (issue #56).
-             Settings can hide it (issue #142); the D-pad then lands on
-             Favorites. -->
-        <button class="tile" data-action="browse-recent" data-focus>
-            <div class="tile-icon">★</div>
-            <div class="tile-label" data-i18n="home.recent">Recently Played</div>
-            <div class="tile-sub" data-i18n="home.recentSub">Quick access to past media</div>
-        </button>
-        <button class="tile" data-action="browse-favorites">
-            <div class="tile-icon">♥</div>
+        <!-- A div with role="button", not a <button>: a button centres what
+             is in it, and before Chromium 83 it cannot be told otherwise,
+             so tiles with one and with two lines of text did not line up. -->
+        <div class="tile" role="button" tabindex="0" data-action="browse-favorites" data-focus>
+            <div class="tile-icon" data-icon="heart"></div>
             <div class="tile-label" data-i18n="home.favorites">Favorites</div>
             <div class="tile-sub" data-i18n="home.favoritesSub">Folders you pinned</div>
-        </button>
-        <button class="tile" data-action="open-url">
-            <div class="tile-icon">URL</div>
-            <div class="tile-label" data-i18n="home.url">Open Network Stream</div>
-            <div class="tile-sub">HTTP · HLS · DASH · RTSP · RTMP</div>
-        </button>
-        <button class="tile" data-action="browse-usb">
-            <div class="tile-icon">USB</div>
-            <div class="tile-label" data-i18n="home.usb">Browse USB Drive</div>
-            <div class="tile-sub" data-i18n="home.usbSub">Local files on connected storage</div>
-        </button>
+        </div>
         <!-- SMB shares, DLNA media servers and WebDAV servers share one
-             tile (js/servers.js): three tiles made eight in a row. -->
-        <button class="tile" data-action="browse-servers">
-            <div class="tile-icon">LAN</div>
+             tile (js/servers.js). -->
+        <div class="tile" role="button" tabindex="0" data-action="browse-servers">
+            <div class="tile-icon" data-icon="server"></div>
             <div class="tile-label" data-i18n="home.servers">Servers</div>
             <div class="tile-sub" data-i18n="home.serversSub">SMB, WebDAV and DLNA</div>
-        </button>
-        <button class="tile" data-action="open-settings">
-            <div class="tile-icon">⚙</div>
-            <div class="tile-label" data-i18n="home.settings">Settings</div>
-            <div class="tile-sub" data-i18n="home.settingsSub">Preferences &amp; TV info</div>
-        </button>
+        </div>
+        <div class="tile" role="button" tabindex="0" data-action="browse-usb">
+            <div class="tile-icon" data-icon="hard-drive"></div>
+            <div class="tile-label" data-i18n="home.usb">Browse USB Drive</div>
+            <div class="tile-sub" data-i18n="home.usbSub">Local files on connected storage</div>
+        </div>
+        <div class="tile" role="button" tabindex="0" data-action="open-url">
+            <div class="tile-icon" data-icon="globe"></div>
+            <div class="tile-label" data-i18n="home.url">Open Network Stream</div>
+            <div class="tile-sub">HTTP · HLS · DASH · RTSP · RTMP</div>
+        </div>
+        <!-- Everything played, finished or not.  Settings can hide it
+             (issue #142). -->
+        <div class="tile" role="button" tabindex="0" data-action="browse-recent">
+            <div class="tile-icon" data-icon="clock"></div>
+            <div class="tile-label" data-i18n="home.recent">Recently Played</div>
+            <div class="tile-sub" data-i18n="home.recentSub">Quick access to past media</div>
+        </div>
     </nav>
 
     <footer class="hint">
         <span class="key">↑↓←→</span> <span data-i18n="hint.navigate">navigate</span>
         <span class="key">OK</span> <span data-i18n="hint.select">select</span>
+        <!-- Only while there is a Continue watching row. -->
+        <span class="hidden" id="hint-resume"><span class="key">PLAY</span> <span data-i18n="hint.resume">resume right away</span></span>
         <span class="key">RETURN</span> <span data-i18n="hint.exit">exit app</span>
     </footer>
 </section>
@@ -143,9 +157,17 @@
 
 <!-- ── File browser view ─────────────────────────────────────────────── -->
 <section id="view-browse" class="view hidden">
-    <header class="brand small">
-        <img class="app-icon" src="icon.png" alt="">
-        <h1 id="browse-title" data-i18n="browse.usbTitle">USB Drive</h1>
+    <!-- Where the list is, as a trail, and under it the name of the folder
+         (issue #226).  The list modules write the raw path into
+         #browse-path as before; it is not shown, the trail is made from it
+         (js/breadcrumb.js). -->
+    <header class="browse-head">
+        <div class="browse-crumbs" id="browse-crumbs"></div>
+        <div class="browse-titleline">
+            <h1 id="browse-title" data-i18n="browse.usbTitle">USB Drive</h1>
+            <!-- How many entries the list has; counted from its rows. -->
+            <span class="browse-count" id="browse-count"></span>
+        </div>
     </header>
 
     <div class="browse-path"  id="browse-path">/</div>
@@ -224,13 +246,22 @@
         <div class="audio-sub" id="audio-sub"></div>
     </div>
 
-    <!-- Top bar: title -->
+    <!-- Top bar: the title, a line of badges under it, the time of day. -->
     <div class="osd osd-top hidden" id="osd-top">
-        <span id="osd-title" data-i18n="common.loading">Loading…</span>
-        <!-- HDR10, HDR10+ or HLG, once the file says so (issue #200). -->
-        <span class="osd-hdr hidden" id="osd-hdr"></span>
-        <!-- Which file of the folder or playlist this is, "2 / 10" (issue #200). -->
-        <div class="osd-count hidden" id="osd-count"></div>
+        <div id="osd-title" data-i18n="common.loading">Loading…</div>
+        <div class="osd-badges">
+            <!-- Which file of the folder or playlist this is, "2 / 10" (issue #200). -->
+            <span class="osd-count hidden" id="osd-count"></span>
+            <!-- 4K, 1080p or 720p, once the player knows the picture's size. -->
+            <span class="osd-badge hidden" id="osd-res"></span>
+            <!-- HDR10, HDR10+ or HLG, once the file says so (issue #200). -->
+            <span class="osd-badge osd-hdr hidden" id="osd-hdr"></span>
+            <!-- The audio track that plays, and the subtitle that shows. -->
+            <span class="osd-badge hidden" id="osd-audio"></span>
+            <span class="osd-badge hidden" id="osd-sub"></span>
+        </div>
+        <!-- The time of day (issue #227), filled in by js/clock.js. -->
+        <div class="clock osd-clock" aria-hidden="true"></div>
     </div>
 
     <!-- Center spinner while opening -->
@@ -249,27 +280,40 @@
 
     <!-- Bottom OSD: progress + controls -->
     <div class="osd osd-bottom hidden" id="osd-bottom">
+        <!-- The bar with a knob at the playhead; under it the position on
+             the left, and on the right what is left and when it ends. -->
+        <div class="progress-bar">
+            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+            <div class="progress-thumb" id="progress-thumb"></div>
+        </div>
         <div class="time">
             <span id="time-current">00:00</span>
             <span id="time-scrub-delta" class="scrub-delta hidden"></span>
-            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+            <span class="time-gap"></span>
             <span id="time-duration">00:00</span>
         </div>
+        <!-- Three groups (issue #226): what carries over to the next file on
+             the left, the transport in the middle, this file's options on
+             the right.  Up / Down walk them in this order. -->
         <div class="controls">
-            <button class="ctrl" data-action="prev" id="btn-prev" title="Restart / Previous" data-i18n-title="player.prev">⏮</button>
-            <button class="ctrl" data-action="rewind">⏪</button>
-            <button class="ctrl big" data-action="play-pause" id="btn-playpause" data-focus>▶</button>
-            <button class="ctrl" data-action="forward">⏩</button>
-            <button class="ctrl" data-action="next" id="btn-next" title="Next" data-i18n-title="player.next">⏭</button>
-            <span class="ctrl-sep" aria-hidden="true"></span>
-            <button class="ctrl" data-action="open-track-menu">CC</button>
-            <button class="ctrl ctrl-text" data-action="open-file-info" title="File info" data-i18n-title="info.title">INFO</button>
-            <button class="ctrl ctrl-text" data-action="open-speed-picker" id="btn-speed" title="Playback speed" data-i18n-title="player.speed">1×</button>
-            <button class="ctrl ctrl-text" data-action="open-aspect-picker" id="btn-aspect" title="Aspect ratio / zoom" data-i18n-title="player.aspect">Fit</button>
-            <button class="ctrl" data-action="toggle-repeat" id="btn-repeat" title="Repeat" data-i18n-title="player.repeat">↻</button>
-            <button class="ctrl" data-action="toggle-shuffle" id="btn-shuffle" title="Shuffle" data-i18n-title="player.shuffle">🔀</button>
-            <span class="ctrl-sep" aria-hidden="true"></span>
-            <button class="ctrl" data-action="stop">⏹</button>
+            <div class="ctrl-group left">
+                <button class="ctrl" data-action="toggle-repeat" id="btn-repeat" title="Repeat" data-i18n-title="player.repeat"><span data-icon="repeat"></span></button>
+                <button class="ctrl" data-action="toggle-shuffle" id="btn-shuffle" title="Shuffle" data-i18n-title="player.shuffle"><span data-icon="shuffle"></span></button>
+                <button class="ctrl" data-action="stop"><span data-icon="stop"></span></button>
+            </div>
+            <div class="ctrl-group main">
+                <button class="ctrl plain" data-action="prev" id="btn-prev" title="Restart / Previous" data-i18n-title="player.prev"><span data-icon="skip-back"></span></button>
+                <button class="ctrl plain" data-action="rewind"><span data-icon="rewind"></span></button>
+                <button class="ctrl big" data-action="play-pause" id="btn-playpause" data-focus><span class="i-play" data-icon="play"></span><span class="i-pause" data-icon="pause"></span></button>
+                <button class="ctrl plain" data-action="forward"><span data-icon="fast-forward"></span></button>
+                <button class="ctrl plain" data-action="next" id="btn-next" title="Next" data-i18n-title="player.next"><span data-icon="skip-forward"></span></button>
+            </div>
+            <div class="ctrl-group right">
+                <button class="ctrl ctrl-text" data-action="open-track-menu"><span data-icon="captions"></span><span data-i18n="tracks.title">Tracks</span></button>
+                <button class="ctrl ctrl-text" data-action="open-speed-picker" id="btn-speed" title="Playback speed" data-i18n-title="player.speed">1×</button>
+                <button class="ctrl ctrl-text" data-action="open-aspect-picker" id="btn-aspect" title="Aspect ratio / zoom" data-i18n-title="player.aspect">Fit</button>
+                <button class="ctrl" data-action="open-file-info" title="File info" data-i18n-title="info.title"><span data-icon="info"></span></button>
+            </div>
         </div>
         <!-- Which key does what while the controls are up: the row of
              buttons runs left to right, yet Left / Right seek and Up / Down
@@ -319,20 +363,15 @@
 
 <!-- ── Settings view ─────────────────────────────────────────────────── -->
 <section id="view-settings" class="view hidden">
-    <header class="brand small">
-        <img class="app-icon" src="icon.png" alt="">
-        <h1 data-i18n="home.settings">Settings</h1>
-    </header>
-
+    <!-- Two panes (issue #226): the group headers down the left, the rows
+         of the one group that is open on the right, and under them a line
+         of help for whatever the cursor is on.  The headers and groups
+         are the same elements as before; css/style.css lays them out. -->
     <div class="settings-content">
-        <div class="support-block" id="support-block">
-            <img src="ko-fi-qr.webp" alt="Ko-fi QR code" data-i18n-alt="settings.kofiAlt" class="support-qr">
-            <div class="support-text">
-                <div class="support-headline" data-i18n="settings.enjoying">Enjoying Tessel?</div>
-                <div class="support-hint" data-i18n="settings.kofiHint">Scan the QR with your phone to support development on Ko-fi.</div>
-            </div>
-        </div>
-
+        <h1 class="settings-heading" data-i18n="home.settings">Settings</h1>
+        <h2 class="settings-pane-title" id="settings-pane-title"></h2>
+        <div class="settings-help hidden" id="settings-help"><span data-icon="info"></span><span id="settings-help-text"></span></div>
+        <div class="settings-version" id="settings-version"></div>
         <!-- Every group of settings is collapsed behind its header (issue
              #208): the page opens as a short list of groups instead of one
              long list of rows.  The header is a focusable button that opens
@@ -345,26 +384,35 @@
             <span class="settings-section-chev" aria-hidden="true">▸</span>
         </button>
         <div class="settings-group is-collapsed" id="grp-general">
-            <button class="settings-row" data-action="setting-ui-lang">
+            <button class="settings-row" data-action="setting-ui-lang" data-help="settings.desc.uiLang">
                 <div class="settings-label" data-i18n="settings.uiLang">App language</div>
                 <div class="settings-value" id="setting-ui-lang-value"></div>
             </button>
-            <button class="settings-row" data-action="setting-start-screen">
+            <button class="settings-row" data-action="setting-start-screen" data-help="settings.desc.startScreen">
                 <div class="settings-label" data-i18n="settings.startScreen">Start screen</div>
                 <div class="settings-value" id="setting-start-screen-value">Home screen</div>
             </button>
-            <button class="settings-row" data-action="setting-list-scroll">
+            <button class="settings-row" data-action="setting-list-scroll" data-help="settings.desc.listScroll">
                 <div class="settings-label" data-i18n="settings.listScroll">Scrolling in lists</div>
                 <div class="settings-value" id="setting-list-scroll-value">Selection in the middle</div>
             </button>
-            <button class="settings-row" data-action="setting-network">
+            <button class="settings-row" data-action="setting-network" data-help="settings.desc.network">
                 <div class="settings-label" data-i18n="settings.network">Network access</div>
                 <div class="settings-value" id="setting-network-value">Servers you set up</div>
             </button>
-            <button class="settings-row" data-action="setting-show-support">
+            <button class="settings-row" data-action="setting-show-support" data-help="settings.desc.showSupport">
                 <div class="settings-label" data-i18n="settings.showSupport">Show Ko-fi donation banner</div>
                 <div class="settings-value" id="setting-show-support-value">On</div>
             </button>
+            <!-- At the end of its group, where the switch above shows or hides
+                 it, so it no longer pushes the page down (issue #226). -->
+            <div class="support-block" id="support-block">
+                <img src="ko-fi-qr.webp" alt="Ko-fi QR code" data-i18n-alt="settings.kofiAlt" class="support-qr">
+                <div class="support-text">
+                    <div class="support-headline" data-i18n="settings.enjoying">Enjoying Tessel?</div>
+                    <div class="support-hint" data-i18n="settings.kofiHint">Scan the QR with your phone to support development on Ko-fi.</div>
+                </div>
+            </div>
         </div>
 
         <button class="settings-section-toggle" data-toggle="grp-playback" aria-expanded="false">
@@ -372,39 +420,39 @@
             <span class="settings-section-chev" aria-hidden="true">▸</span>
         </button>
         <div class="settings-group is-collapsed" id="grp-playback">
-            <button class="settings-row" data-action="setting-audio-lang">
+            <button class="settings-row" data-action="setting-audio-lang" data-help="settings.desc.audioLang">
                 <div class="settings-label" data-i18n="settings.audioLang">Preferred audio language</div>
                 <div class="settings-value" id="setting-audio-lang-value">Auto</div>
             </button>
-            <button class="settings-row" data-action="setting-resume-mode">
+            <button class="settings-row" data-action="setting-resume-mode" data-help="settings.desc.resume">
                 <div class="settings-label" data-i18n="settings.resume">Resume playback</div>
                 <div class="settings-value" id="setting-resume-mode-value">Ask</div>
             </button>
-            <button class="settings-row" data-action="setting-shared-history">
+            <button class="settings-row" data-action="setting-shared-history" data-help="settings.desc.sharedHistory">
                 <div class="settings-label" data-i18n="settings.sharedHistory">Share watched status between TVs (SMB)</div>
                 <div class="settings-value" id="setting-shared-history-value">Off</div>
             </button>
-            <button class="settings-row" data-action="setting-auto-play">
+            <button class="settings-row" data-action="setting-auto-play" data-help="settings.desc.autoPlay">
                 <div class="settings-label" data-i18n="settings.autoPlay">Auto-play next file</div>
                 <div class="settings-value" id="setting-auto-play-value">On</div>
             </button>
-            <button class="settings-row" data-action="setting-key-hints">
+            <button class="settings-row" data-action="setting-key-hints" data-help="settings.desc.keyHints">
                 <div class="settings-label" data-i18n="settings.keyHints">Key hints while playing</div>
                 <div class="settings-value" id="setting-key-hints-value">On</div>
             </button>
-            <button class="settings-row" data-action="setting-repeat-mode">
+            <button class="settings-row" data-action="setting-repeat-mode" data-help="settings.desc.repeatMode">
                 <div class="settings-label" data-i18n="settings.repeatMode">Repeat mode</div>
                 <div class="settings-value" id="setting-repeat-mode-value">Off</div>
             </button>
-            <button class="settings-row" data-action="setting-shuffle">
+            <button class="settings-row" data-action="setting-shuffle" data-help="settings.desc.shuffle">
                 <div class="settings-label" data-i18n="settings.shuffle">Shuffle playlist</div>
                 <div class="settings-value" id="setting-shuffle-value">Off</div>
             </button>
-            <button class="settings-row" data-action="setting-aspect-mode">
+            <button class="settings-row" data-action="setting-aspect-mode" data-help="settings.desc.aspect">
                 <div class="settings-label" data-i18n="settings.aspect">Video aspect ratio</div>
                 <div class="settings-value" id="setting-aspect-mode-value">Fit screen (keep black bars)</div>
             </button>
-            <button class="settings-row" data-action="setting-slideshow-interval">
+            <button class="settings-row" data-action="setting-slideshow-interval" data-help="settings.desc.slideshow">
                 <div class="settings-label" data-i18n="settings.slideshow">Slideshow interval</div>
                 <div class="settings-value" id="setting-slideshow-interval-value">5 seconds</div>
             </button>
@@ -415,31 +463,31 @@
             <span class="settings-section-chev" aria-hidden="true">▸</span>
         </button>
         <div class="settings-group is-collapsed" id="grp-subs">
-            <button class="settings-row" data-action="setting-subtitle-lang">
+            <button class="settings-row" data-action="setting-subtitle-lang" data-help="settings.desc.subtitleLang">
                 <div class="settings-label" data-i18n="settings.subtitleLang">Preferred subtitle language</div>
                 <div class="settings-value" id="setting-subtitle-lang-value">Off</div>
             </button>
-            <button class="settings-row" data-action="setting-subtitle-size">
+            <button class="settings-row" data-action="setting-subtitle-size" data-help="settings.desc.subSize">
                 <div class="settings-label" data-i18n="settings.subSize">Subtitle size</div>
                 <div class="settings-value" id="setting-subtitle-size-value">Medium</div>
             </button>
-            <button class="settings-row" data-action="setting-subtitle-font">
+            <button class="settings-row" data-action="setting-subtitle-font" data-help="settings.desc.subFont">
                 <div class="settings-label" data-i18n="settings.subFont">Subtitle font</div>
                 <div class="settings-value" id="setting-subtitle-font-value">Sans-serif</div>
             </button>
-            <button class="settings-row" data-action="setting-subtitle-color">
+            <button class="settings-row" data-action="setting-subtitle-color" data-help="settings.desc.subColor">
                 <div class="settings-label" data-i18n="settings.subColor">Subtitle colour</div>
                 <div class="settings-value" id="setting-subtitle-color-value">White</div>
             </button>
-            <button class="settings-row" data-action="setting-subtitle-weight">
+            <button class="settings-row" data-action="setting-subtitle-weight" data-help="settings.desc.subWeight">
                 <div class="settings-label" data-i18n="settings.subWeight">Subtitle weight</div>
                 <div class="settings-value" id="setting-subtitle-weight-value">Normal</div>
             </button>
-            <button class="settings-row" data-action="setting-subtitle-position">
+            <button class="settings-row" data-action="setting-subtitle-position" data-help="settings.desc.subPosition">
                 <div class="settings-label" data-i18n="settings.subPosition">Subtitle position</div>
                 <div class="settings-value" id="setting-subtitle-position-value">Bottom</div>
             </button>
-            <button class="settings-row" data-action="setting-subtitle-bg">
+            <button class="settings-row" data-action="setting-subtitle-bg" data-help="settings.desc.subBg">
                 <div class="settings-label" data-i18n="settings.subBg">Subtitle background</div>
                 <div class="settings-value" id="setting-subtitle-bg-value">None</div>
             </button>
@@ -450,27 +498,27 @@
             <span class="settings-section-chev" aria-hidden="true">▸</span>
         </button>
         <div class="settings-group is-collapsed" id="grp-browse">
-            <button class="settings-row" data-action="setting-browse-filter">
+            <button class="settings-row" data-action="setting-browse-filter" data-help="settings.desc.browseFilter">
                 <div class="settings-label" data-i18n="settings.browseFilter">File browser shows</div>
                 <div class="settings-value" id="setting-browse-filter-value">All files</div>
             </button>
-            <button class="settings-row" data-action="setting-show-hidden">
+            <button class="settings-row" data-action="setting-show-hidden" data-help="settings.desc.showHidden">
                 <div class="settings-label" data-i18n="settings.showHidden">Show hidden files</div>
                 <div class="settings-value" id="setting-show-hidden-value">Off</div>
             </button>
-            <button class="settings-row" data-action="setting-folder-play">
+            <button class="settings-row" data-action="setting-folder-play" data-help="settings.desc.folderPlayRows">
                 <div class="settings-label" data-i18n="settings.folderPlayRows">Play all / Shuffle all in folders</div>
                 <div class="settings-value" id="setting-folder-play-value">On</div>
             </button>
-            <button class="settings-row" data-action="setting-show-meta">
+            <button class="settings-row" data-action="setting-show-meta" data-help="settings.desc.showMeta">
                 <div class="settings-label" data-i18n="settings.showMeta">Film and episode info in folders</div>
                 <div class="settings-value" id="setting-show-meta-value">Off</div>
             </button>
-            <button class="settings-row" data-action="setting-recent">
+            <button class="settings-row" data-action="setting-recent" data-help="settings.desc.recent">
                 <div class="settings-label" data-i18n="home.recent">Recently Played</div>
                 <div class="settings-value" id="setting-recent-value">On</div>
             </button>
-            <button class="settings-row" data-action="setting-recent-clear">
+            <button class="settings-row" data-action="setting-recent-clear" data-help="settings.desc.recentClear">
                 <span class="settings-label" data-i18n="settings.recentClear">Clear Recently Played</span>
             </button>
         </div>
@@ -606,7 +654,7 @@
             <span class="key">■</span> <span data-i18n="hint.stop">stop</span>
         </div>
     </div>
-    <div class="mini-state" id="mini-state">▶</div>
+    <div class="mini-state" id="mini-state"></div>
 </div>
 
 <!-- ── Toast / status flash ──────────────────────────────────────────── -->
@@ -648,6 +696,10 @@
 <script src="js/media-info.js"></script>
 <script src="js/media-meta.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/clock.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/osd-format.js"></script>
+<script src="js/breadcrumb.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

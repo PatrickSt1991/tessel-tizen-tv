@@ -89,7 +89,7 @@ test('every start screen is a Home tile, and Home itself fires nothing', functio
     var StartScreen = loadModules().StartScreen;
     var html = fs.readFileSync(path.join(__dirname, '../../tizen-app/index.html'), 'utf8');
     var tiles = {};
-    var re = /<button class="tile" data-action="([^"]+)"/g, m;
+    var re = /<div class="tile" role="button" tabindex="0" data-action="([^"]+)"/g, m;
     while ((m = re.exec(html))) tiles[m[1]] = true;
     assert.strictEqual(StartScreen.actionFor('home'), '');
     StartScreen.forList().forEach(function (s) {

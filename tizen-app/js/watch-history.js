@@ -198,8 +198,9 @@ var WatchHistory = (function () {
         function snapshot() {
             var w = read(WATCHED_KEY), r = read(RESUME_KEY);
 
-            /* Return { watched, progress, finished, lastTs } for uri.
-             * progress is 0..1, or null if unknown; lastTs is 0 if the file
+            /* Return { watched, progress, left, finished, lastTs } for uri.
+             * progress is 0..1, or null if unknown; left is what remains
+             * of a started file in ms, or null; lastTs is 0 if the file
              * was never played.  A resume entry is always newer than the
              * watched mark (markWatched deletes it), so when present it
              * determines progress and finished.  A position past
@@ -208,10 +209,11 @@ var WatchHistory = (function () {
             function state(uri) {
                 uri = keyOf(uri);
                 var ts = w[uri] || 0, pos = r[uri] || null;
-                var s = { watched: !!ts, progress: null, finished: !!ts && !pos,
+                var s = { watched: !!ts, progress: null, left: null, finished: !!ts && !pos,
                           lastTs: Math.max(ts, pos ? pos.ts || 0 : 0) };
                 if (pos && pos.dur > 0) {
                     s.progress = Math.min(1, pos.pos / pos.dur);
+                    s.left = Math.max(0, pos.dur - pos.pos);
                     s.finished = s.progress >= WATCHED_FRACTION;
                 }
                 return s;
