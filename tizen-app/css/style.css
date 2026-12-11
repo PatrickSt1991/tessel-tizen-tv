@@ -8,25 +8,45 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 :root {
-    /* Slate-blue palette — same blue family as the icon but lifted out of
-     * pure-navy darkness so text reads comfortably on a TV at 3 m. */
-    --bg:        #1e2a3d;       /* base background, comfortable charcoal-blue */
-    --bg-2:      #283549;       /* subtle elevation step */
-    --bg-3:      #324159;       /* second elevation step */
-    --bg-card:   #2a3854;       /* tile/card surface */
-    --bg-card-h: #3a4a6a;       /* hovered/focused card */
+    /* Colours, sizes and spacing shared by every screen (issue #226).  The
+     * background is a step darker than the surfaces on it, so posters and
+     * the row with the focus stand out. */
+    --bg:        #0e1520;       /* base background */
+    --bg-card:   #182233;       /* tile / row / panel surface */
+    --bg-2:      #22304a;       /* one step up: key caps, selected item */
+    --bg-3:      #2c3c5a;       /* two steps up: scrollbar thumb, toast */
 
-    --fg:        #ffffff;
-    --fg-mute:   #d0dae5;       /* lighter secondary text — easier reading */
-    --fg-dim:    #8da0b8;
+    --fg:        #f4f7fb;
+    --fg-mute:   #b9c6d8;       /* secondary text */
+    --fg-dim:    #8a9ab0;
 
     --accent:    #4fc3f7;       /* sky blue from the icon */
     --accent-2:  #81d4fa;
     --accent-soft: rgba(79,195,247,.18);
+    --warn:      #ffb74d;
     --danger:    #ff6b6b;
 
+    /* The one focus style: a light fill with dark text.  No shadow, a Tizen 6
+     * TV drew a soft one as bands (issue #196). */
+    --focus:        #f4f7fb;
+    --focus-fg:     #0e1520;
+    --focus-mute:   #46566f;    /* secondary text on the light fill */
+    --focus-accent: #0a6c9c;    /* the accent, dark enough to read on it */
+
+    /* Type scale for a screen seen from 3 m.  Nothing goes under --fs-min. */
+    --fs-title:   56px;
+    --fs-heading: 40px;
+    --fs-row:     28px;
+    --fs-body:    28px;
+    --fs-min:     24px;
+
+    /* Safe margin, 5 % of 1920×1080: nothing sits closer to the edge. */
+    --safe-x:    96px;
+    --safe-y:    54px;
+
     --border:    rgba(255,255,255,.08);
-    --r:         16px;
+    --r:         20px;          /* tiles and panels */
+    --r-row:     12px;          /* rows */
     --r-sm:      10px;
 }
 
@@ -45,8 +65,11 @@ html, body {
      * video.  Individual non-player views set their own backgrounds. */
     background: #000;
     color: var(--fg);
-    font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    font-size: 26px;
+    /* The TV's own font first.  Segoe UI, which this used to ask for, is not
+     * on a TV, so each model fell back to something of its own. */
+    font-family: 'SamsungOneUI', 'Samsung One UI', 'SamsungOne', 'TizenSans',
+                 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: var(--fs-body);
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
@@ -63,7 +86,7 @@ button:focus { outline: none; }
  * to see black behind the home/url/browse UIs. */
 .view {
     position: absolute; top: 0; right: 0; bottom: 0; left: 0;
-    padding: 60px;
+    padding: var(--safe-y) var(--safe-x);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -113,38 +136,37 @@ button:focus { outline: none; }
 
 /* ── Home tiles ───────────────────────────────────────────────────── */
 .home-tiles {
-    display: grid; grid-gap: 16px;   /* grid-gap, not gap: TV WebView is Chromium 63 */
-    /* One 280px column per tile shown — six at most: 6×280 + 5×16 = 1760px,
-     * fits 1080p.  A hidden tile (Recently Played off, Servers with network
-     * access off) takes no column, and the rest stay centred. */
-    grid-auto-flow: column; grid-auto-columns: 280px;
+    /* Flexbox, not grid: a 2018 set runs Chromium 56, which has no grid and
+     * would stack the tiles.  Six tiles at most: 6×272 + 5×16 = 1712px, inside
+     * the safe margins of a 1080p screen.  A hidden tile (Recently Played
+     * off, Servers with network access off) takes no room, and the rest
+     * stay centred. */
+    display: flex;
     justify-content: center;
+    align-items: stretch;
 }
+.home-tiles > .tile { flex: 0 0 272px; width: 272px; margin: 0 8px; }
 
 .tile {
     background: var(--bg-card);
     border: 3px solid var(--border);
     border-radius: var(--r);
-    padding: 64px 16px;   /* six tiles since the Servers tile: 280px leaves ~240px for a label */
+    padding: 40px 16px;   /* 272px leaves ~234px for a label */
     text-align: center;
-    transition: transform .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    transition: transform .15s ease, border-color .15s ease, background .15s ease;
     color: var(--fg);
 }
-
-/* No soft shadow under the tile with the focus (issue #196): a Tizen 6 TV
- * drew its 32px of blur as bands around the tile.  The border, the ring,
- * the lighter fill and the size say where the remote is. */
 .tile:focus, .tile.focused {
-    border-color: var(--accent);
-    background: var(--bg-card-h);
-    transform: scale(1.05) translateY(-4px);
-    box-shadow: 0 0 0 6px var(--accent-soft);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
+    transform: scale(1.05);
 }
 
 .tile-icon {
     font-size: 36px;
     font-weight: 700;
-    color: var(--fg);
+    color: inherit;
     background: var(--accent-soft);
     border: 2px solid var(--accent);
     width: 96px; height: 96px;
@@ -154,22 +176,24 @@ button:focus { outline: none; }
     letter-spacing: 1px;
 }
 .tile:focus .tile-icon, .tile.focused .tile-icon {
-    background: var(--accent);
-    color: #102035;
+    background: var(--focus-fg);
+    border-color: var(--focus-fg);
+    color: var(--focus);
 }
 
 .tile-label {
     font-size: 24px;          /* 26px broke "Netzwerkstream" mid-word back when the tile was 216px */
     word-break: break-word;   /* a single long word (ru "Медиасерверы") wraps rather than spills */
-    font-weight: 500;
-    color: var(--fg);
+    font-weight: 600;
+    color: inherit;
     margin-bottom: 10px;
 }
 .tile-sub {
-    font-size: 18px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
-    line-height: 1.4;
+    line-height: 1.3;
 }
+.tile:focus .tile-sub, .tile.focused .tile-sub { color: var(--focus-mute); }
 
 /* ── URL input view ───────────────────────────────────────────────── */
 .url-input-wrap {
@@ -179,7 +203,7 @@ button:focus { outline: none; }
 }
 .url-input-wrap label {
     display: block;
-    font-size: 18px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     text-transform: uppercase;
     letter-spacing: 2px;
@@ -190,19 +214,23 @@ button:focus { outline: none; }
     background: var(--bg-card);
     color: var(--fg);
     font: inherit;
-    font-size: 26px;
+    font-size: var(--fs-body);
     border: 3px solid var(--border);
     border-radius: var(--r-sm);
     padding: 22px 28px;
     text-align: center;
     transition: border-color .15s ease, background .15s ease;
 }
+/* Each spelling in a rule of its own: an engine drops the whole rule when
+ * it does not know one of the selectors, and Chromium 56 only knows the
+ * prefixed one. */
+.url-input-wrap input::-webkit-input-placeholder { color: var(--fg-dim); }
 .url-input-wrap input::placeholder { color: var(--fg-dim); }
 .url-input-wrap input:focus, .url-input-wrap input.focused {
     outline: none;
-    border-color: var(--accent);
-    background: var(--bg-card-h);
-    box-shadow: 0 0 0 6px var(--accent-soft);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
 }
 
 .presets {
@@ -215,7 +243,7 @@ button:focus { outline: none; }
 }
 .presets-label {
     width: 100%;
-    font-size: 16px;
+    font-size: var(--fs-min);
     color: var(--fg-dim);
     text-transform: uppercase;
     letter-spacing: 2px;
@@ -226,15 +254,15 @@ button:focus { outline: none; }
     border: 2px solid var(--border);
     border-radius: 999px;
     padding: 12px 28px;
-    font-size: 18px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     margin: 7px;     /* spacing instead of flex gap */
     transition: border-color .15s, color .15s, background .15s;
 }
 .preset:focus, .preset.focused {
-    border-color: var(--accent);
-    color: var(--fg);
-    background: var(--bg-card-h);
+    border-color: var(--focus);
+    color: var(--focus-fg);
+    background: var(--focus);
 }
 
 /* Saved streams (issue #119): a chip that plays, and a ⋯ chip beside it for
@@ -269,8 +297,8 @@ button:focus { outline: none; }
 .btn {
     border: 3px solid transparent;
     border-radius: 999px;
-    padding: 18px 56px;
-    font-size: 22px;
+    padding: 14px 44px;
+    font-size: var(--fs-body);
     font-weight: 500;
     transition: border-color .15s ease, background .15s ease, color .15s ease, transform .15s ease;
 }
@@ -282,11 +310,9 @@ button:focus { outline: none; }
     font-weight: 600;
 }
 .btn.primary:focus, .btn.primary.focused {
-    /* Solid fill + glow only when it actually has focus. */
-    background: var(--accent);
-    color: #102035;
+    background: var(--focus);
+    color: var(--focus-fg);
     transform: scale(1.04);
-    box-shadow: 0 0 0 6px var(--accent-soft);
 }
 .btn.ghost {
     background: var(--bg-card);
@@ -294,8 +320,9 @@ button:focus { outline: none; }
     border-color: var(--border);
 }
 .btn.ghost:focus, .btn.ghost.focused {
-    border-color: var(--accent);
-    background: var(--bg-card-h);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
     transform: scale(1.04);
 }
 
@@ -306,7 +333,7 @@ button:focus { outline: none; }
 }
 .browse-path {
     color: var(--fg-mute);
-    font-size: 20px;
+    font-size: var(--fs-min);
     margin-bottom: 16px;
     word-break: break-all;
     width: 100%;
@@ -335,31 +362,40 @@ button:focus { outline: none; }
     text-align: left;
 }
 .browse-list li {
-    padding: 20px 32px;
+    padding: 13px 24px;       /* with a 36px line: the 64px row */
+    line-height: 36px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    transition: background .12s ease, border-left .12s ease;
+    transition: background .12s ease;
     color: var(--fg);
-    font-size: 22px;
+    font-size: var(--fs-row);
 }
 .browse-list li > * + * { margin-left: 24px; }
 .browse-list li:last-child { border-bottom: 0; }
 .browse-list li.focused {
-    background: var(--accent-soft);
-    border-left: 6px solid var(--accent);
-    padding-left: 26px;
+    background: var(--focus);
+    color: var(--focus-fg);
+    border-radius: var(--r-row);
 }
+.browse-list li.focused .icon,
+.browse-list li.focused .saved-mark,
+.browse-list li.focused .fav-mark,
+.browse-list li.focused.now-playing .name,
+.browse-list li.focused.now-playing::after { color: var(--focus-accent); }
+.browse-list li.focused .meta { color: var(--focus-mute); }
+.browse-list li.focused .progress { background: rgba(14,21,32,.2); }
+.browse-list li.focused .progress i { background: var(--focus-accent); }
 .browse-list .icon {
     width: 36px; flex: 0 0 36px;
     text-align: center;
-    font-size: 22px;
+    font-size: var(--fs-row);
     color: var(--accent);
 }
 .browse-list .name { flex: 1; }
 .browse-list .meta {
     color: var(--fg-mute);
-    font-size: 18px;
+    font-size: var(--fs-min);
     flex-shrink: 0;
 }
 /* Watched file: the icon becomes a check and the row is dimmed, so
@@ -385,17 +421,18 @@ button:focus { outline: none; }
     background: var(--bg-card);
     color: var(--fg);
     font: inherit;
-    font-size: 22px;
+    font-size: var(--fs-body);
     border: 2px solid var(--border);
     border-radius: var(--r-sm);
     padding: 14px 24px;
 }
+.playlist-filter input::-webkit-input-placeholder { color: var(--fg-dim); }
 .playlist-filter input::placeholder { color: var(--fg-dim); }
 .playlist-filter input:focus, .playlist-filter input.focused {
     outline: none;
-    border-color: var(--accent);
-    background: var(--bg-card-h);
-    box-shadow: 0 0 0 4px var(--accent-soft);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
 }
 /* Channel logos (issue #123): a fixed box so rows don't shift when one
  * arrives; the plain icon shows until it has loaded. */
@@ -404,10 +441,10 @@ button:focus { outline: none; }
 .browse-list .channel-icon.has-logo img { display: block; }
 .browse-list .channel-icon.has-logo .glyph { display: none; }
 /* A playlist channel that is on Saved streams (issue #121). */
-.browse-list .saved-mark { display: none; flex-shrink: 0; color: var(--accent); font-size: 22px; }
+.browse-list .saved-mark { display: none; flex-shrink: 0; color: var(--accent); font-size: var(--fs-body); }
 .browse-list li.is-saved .saved-mark { display: inline; }
 /* A folder pinned to Favorites (issue #140). */
-.browse-list .fav-mark { display: none; flex-shrink: 0; color: var(--accent); font-size: 22px; }
+.browse-list .fav-mark { display: none; flex-shrink: 0; color: var(--accent); font-size: var(--fs-body); }
 .browse-list li.is-fav .fav-mark { display: inline; }
 
 /* ── Film and episode info in folders (js/media-meta.js, issue #203) ── */
@@ -416,7 +453,7 @@ button:focus { outline: none; }
  * height it has without one. */
 .browse-list.with-thumbs .icon {
     width: 96px; flex: 0 0 96px;
-    height: 54px; margin-top: -14px; margin-bottom: -14px;
+    height: 54px; margin-top: -9px; margin-bottom: -9px;
     display: flex; align-items: center; justify-content: center;
 }
 .browse-list .icon img { display: none; max-width: 96px; max-height: 54px; object-fit: contain; border-radius: 4px; }
@@ -449,18 +486,18 @@ button:focus { outline: none; }
     border-radius: var(--r-sm);
     margin-bottom: 20px;
 }
-.browse-meta .meta-show { color: var(--accent); font-size: 20px; margin-bottom: 4px; }
+.browse-meta .meta-show { color: var(--accent); font-size: var(--fs-min); margin-bottom: 4px; }
 .browse-meta .meta-title { font-size: 28px; line-height: 1.25; word-wrap: break-word; }
-.browse-meta .meta-facts { color: var(--fg-mute); font-size: 20px; margin-top: 10px; }
-.browse-meta .meta-genres { color: var(--fg-dim); font-size: 18px; margin-top: 6px; }
-/* The plot in full, up to nine lines; the names below it get the room
+.browse-meta .meta-facts { color: var(--fg-mute); font-size: var(--fs-min); margin-top: 10px; }
+.browse-meta .meta-genres { color: var(--fg-dim); font-size: var(--fs-min); margin-top: 6px; }
+/* The plot in full, up to eight lines; the names below it get the room
  * that is left and are cut off there. */
 .browse-meta .meta-plot {
-    max-height: 252px;
+    max-height: 256px;          /* eight lines */
     overflow: hidden;
     margin-top: 16px;
-    font-size: 20px;
-    line-height: 28px;
+    font-size: var(--fs-min);
+    line-height: 32px;
     color: var(--fg-mute);
     white-space: pre-line;
 }
@@ -469,8 +506,8 @@ button:focus { outline: none; }
     min-height: 0;
     overflow: hidden;
     margin: 16px 0 0;
-    font-size: 18px;
-    line-height: 24px;
+    font-size: var(--fs-min);
+    line-height: 30px;
 }
 .browse-meta .meta-people dt { color: var(--fg-dim); }
 .browse-meta .meta-people dd { margin: 0 0 8px; color: var(--fg-mute); }
@@ -526,7 +563,7 @@ button:focus { outline: none; }
     text-align: center;
     color: var(--sub-color, #fff);
     font-size: var(--sub-size, 36px);
-    font-family: var(--sub-font, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif);
+    font-family: var(--sub-font, 'SamsungOneUI', 'Samsung One UI', 'SamsungOne', 'TizenSans', 'Helvetica Neue', Helvetica, Arial, sans-serif);
     font-weight: var(--sub-weight, 500);
     line-height: 1.3;
     text-shadow:
@@ -578,15 +615,29 @@ button:focus { outline: none; }
 }
 .osd-top {
     top: 0;
-    padding: 32px 60px 100px;
+    padding: var(--safe-y) var(--safe-x) 100px;
     background: linear-gradient(180deg, rgba(0,0,0,.85), rgba(0,0,0,0));
     text-align: left;
 }
 .osd-bottom {
     bottom: 0;
-    padding: 100px 60px 48px;
+    padding: 100px var(--safe-x) var(--safe-y);
     background: linear-gradient(0deg, rgba(0,0,0,.92), rgba(0,0,0,0));
 }
+
+/* The time of day (issue #227), top right on the home screen and in the
+ * player's top bar. */
+.clock {
+    position: absolute;
+    top: var(--safe-y); right: var(--safe-x);
+    font-size: 34px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.home-clock { color: var(--fg-mute); font-weight: 500; }
+/* Room beside the title for it, so a long name does not run underneath. */
+.osd-top { padding-right: 320px; }
 
 #osd-title {
     font-size: 28px;
@@ -594,18 +645,18 @@ button:focus { outline: none; }
 }
 .osd-hdr {
     margin-left: 14px;
-    padding: 2px 10px;
+    padding: 0 10px;
     border: 2px solid var(--fg-mute);
     border-radius: 6px;
-    font-size: 18px;
+    font-size: var(--fs-min);
     font-weight: 600;
     color: var(--fg-mute);
-    vertical-align: 3px;
+    vertical-align: 2px;
     white-space: nowrap;
 }
 .osd-count {
     margin-top: 6px;
-    font-size: 20px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     font-variant-numeric: tabular-nums;
 }
@@ -615,7 +666,7 @@ button:focus { outline: none; }
     align-items: center;
     margin-bottom: 32px;
     font-variant-numeric: tabular-nums;
-    font-size: 22px;
+    font-size: var(--fs-body);
     color: var(--fg);
     position: relative;   /* anchors the floating scrub-delta label */
 }
@@ -662,9 +713,9 @@ button:focus { outline: none; }
     margin-top: 22px;
     text-align: center;
     color: var(--fg-mute);
-    font-size: 16px;
+    font-size: var(--fs-min);
 }
-.osd-keys .key { font-size: 14px; padding: 2px 10px; margin: 0 4px 0 18px; }
+.osd-keys .key { padding: 0 10px; margin: 0 4px 0 18px; }
 
 /* Visual separator pushes Stop apart from the playback / track controls so
  * an accidental over-press from play-pause can't land on it. */
@@ -691,14 +742,12 @@ button:focus { outline: none; }
     background: var(--accent);
     color: #102035;
 }
-.ctrl:focus, .ctrl.focused {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    transform: scale(1.06);
-}
+.ctrl:focus, .ctrl.focused,
 .ctrl.big:focus, .ctrl.big.focused {
-    background: var(--accent-2);
-    border-color: var(--accent-2);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
+    transform: scale(1.06);
 }
 /* Prev/Next greyed out when there's no sibling in that direction.  Stays
  * focusable so the remote doesn't get stuck skipping over it. */
@@ -753,7 +802,7 @@ button:focus { outline: none; }
     max-width: 1200px;
 }
 .error-hint {
-    font-size: 20px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     max-width: 1000px;
     line-height: 1.5;
@@ -762,7 +811,7 @@ button:focus { outline: none; }
 }
 /* Legacy — kept in case any pre-update DOM still references it */
 .error-msg {
-    font-size: 26px;
+    font-size: var(--fs-body);
     color: var(--fg);
     max-width: 1100px;
     line-height: 1.4;
@@ -770,13 +819,13 @@ button:focus { outline: none; }
 
 /* ── Track menu ───────────────────────────────────────────────────── */
 .track-menu {
-    position: absolute; right: 60px; bottom: 240px;
+    position: absolute; right: var(--safe-x); bottom: 240px;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--r);
     padding: 32px;
-    min-width: 480px;
-    max-width: 600px;
+    min-width: 560px;
+    max-width: 720px;
     /* Grows upward from bottom:240px, so cap it well short of the top of
      * the screen.  Rips with 20+ subtitle tracks used to push the first
      * entries off-screen where the D-pad could reach them but nothing was
@@ -804,16 +853,17 @@ button:focus { outline: none; }
 }
 .track-menu h2 {
     margin: 0 0 20px;
-    font-size: 24px;
+    font-size: var(--fs-body);
     font-weight: 500;
 }
 .track-section { margin-bottom: 24px; }
 .track-section h3 {
     margin: 0 0 12px;
-    font-size: 16px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     text-transform: uppercase;
-    letter-spacing: 1.5px;
+    letter-spacing: 1px;
+    font-weight: 600;
 }
 .track-section ul { list-style: none; margin: 0; padding: 0; }
 .track-section li {
@@ -822,7 +872,10 @@ button:focus { outline: none; }
     transition: background .12s ease;
     color: var(--fg);
 }
-.track-section li.focused { background: var(--accent-soft); }
+.track-section li.focused { background: var(--focus); color: var(--focus-fg); }
+.track-section li.focused.active::before,
+.track-section li.style-row.focused .style-value { color: var(--focus-accent); }
+.track-section li.focused.muted { color: var(--focus-mute); }
 .track-section li.active::before {
     content: '✓ ';
     color: var(--accent);
@@ -831,41 +884,47 @@ button:focus { outline: none; }
 .track-section li.muted { color: var(--fg-dim); font-style: italic; }
 /* Subtitle style rows in the CC menu (issue #149): the setting's name on
  * the left, its current value on the right, like a Settings row. */
-.track-section li.style-row { display: flex; justify-content: space-between; gap: 24px; }
-.track-section li.style-row .style-value { color: var(--accent); font-weight: 500; white-space: nowrap; }
+.track-section li.style-row { display: flex; justify-content: space-between; }
+/* margin, not flex `gap`: that only came with Chromium 84 (2022 sets) */
+.track-section li.style-row .style-value { margin-left: 24px; color: var(--accent); font-weight: 500; white-space: nowrap; }
 
 /* INFO panel (issue #128): label / value rows in the track menu's box. */
-.file-info dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 12px 28px;
-    margin: 0 0 8px;
-    font-size: 20px;
-}
-.file-info dt { color: var(--fg-mute); }
-.file-info dd { margin: 0; }
-.file-info dd.warn { color: #ffb74d; }
+.file-info dl { margin: 0 0 8px; font-size: var(--fs-min); }
+/* One row per pair (app.js wraps them), laid out with flexbox: grid is
+ * missing on a 2018 set and its `gap` on a 2019 one. */
+.file-info .info-row { display: flex; align-items: baseline; }
+.file-info .info-row + .info-row { margin-top: 12px; }
+.file-info dt { flex: 0 0 220px; margin-right: 28px; color: var(--fg-mute); word-wrap: break-word; }
+.file-info dd { flex: 1; min-width: 0; margin: 0; word-wrap: break-word; }
+.file-info dd.warn { color: var(--warn); }
 
 /* ── Hints / footer ───────────────────────────────────────────────── */
 .hint {
     margin-top: 48px;
     color: var(--fg-mute);
-    font-size: 18px;
+    font-size: var(--fs-min);
 }
 .key {
     display: inline-block;
-    background: var(--bg-3);
-    padding: 4px 12px;
-    border-radius: 4px;
+    background: var(--bg-2);
+    padding: 0 12px;
+    border-radius: 6px;
     font-family: 'Consolas', monospace;
     color: var(--fg);
-    font-size: 16px;
+    font-size: var(--fs-min);
     margin: 0 4px;
 }
 
-/* Word/percentage labels ("Fit", "125%") in the round OSD buttons need a
- * smaller type size than the glyph controls to stay inside the circle. */
-.ctrl.ctrl-text { font-size: 18px; }
+/* Word/percentage labels ("Fit", "125%", "INFO") get a pill as wide as the
+ * word: at a size that reads from the sofa they do not fit a circle. */
+.ctrl.ctrl-text {
+    width: auto; min-width: 64px;
+    padding: 0 20px;
+    border-radius: 32px;
+    font-size: var(--fs-min);
+    font-weight: 600;
+    white-space: nowrap;
+}
 
 /* ── Repeat / shuffle / aspect buttons (active state highlight) ──── */
 .ctrl.repeat-on,
@@ -874,16 +933,23 @@ button:focus { outline: none; }
     color: var(--accent);
     background: var(--accent-soft);
 }
+/* Switched on and under the cursor: the focus style, with the accent kept. */
+.ctrl.repeat-on:focus,  .ctrl.repeat-on.focused,
+.ctrl.shuffle-on:focus, .ctrl.shuffle-on.focused,
+.ctrl.aspect-on:focus,  .ctrl.aspect-on.focused {
+    color: var(--focus-accent);
+    background: var(--focus);
+}
 .ctrl.repeat-one::after {
     content: '1';
     position: absolute;
-    top: -2px; right: -2px;
-    width: 18px; height: 18px;
-    line-height: 18px;
+    top: -10px; right: -10px;
+    width: 30px; height: 30px;
+    line-height: 30px;
     text-align: center;
     background: var(--accent);
     color: var(--bg);
-    font-size: 12px; font-weight: 700;
+    font-size: var(--fs-min); font-weight: 700;
     border-radius: 50%;
 }
 .ctrl { position: relative; }   /* needed for the badge above */
@@ -922,11 +988,12 @@ button:focus { outline: none; }
     transition: border-color .15s ease, background .15s ease;
 }
 .settings-row:focus, .settings-row.focused {
-    border-color: var(--accent);
-    background: var(--bg-card-h);
-    box-shadow: 0 0 0 4px var(--accent-soft);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
 }
-.settings-label { font-size: 24px; }
+.settings-row:focus .settings-value, .settings-row.focused .settings-value { color: var(--focus-accent); }
+.settings-label { font-size: var(--fs-body); }
 
 /* SMB text fields: stack the label above a full-width input so the focusable
  * <input> shares the same horizontal centre as the full-width button rows.
@@ -940,27 +1007,31 @@ button:focus { outline: none; }
 .settings-row-input input {
     width: 100%;
     box-sizing: border-box;
-    font-size: 22px;
+    font-size: var(--fs-body);
     padding: 12px 16px;
     background: var(--bg);
     border: 2px solid var(--border);
     border-radius: var(--r-sm);
     color: var(--fg);
 }
-.settings-row-input:focus-within,
+/* :focus-within in a rule of its own: Chromium 56 does not know it and
+ * would drop the two selectors below along with it. */
+.settings-row-input:focus-within { border-color: var(--focus); }
 .settings-row-input input:focus,
 .settings-row-input input.focused {
-    border-color: var(--accent);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
     outline: none;
 }
 .settings-value {
-    font-size: 20px;
+    font-size: var(--fs-body);
     color: var(--accent);
     font-weight: 500;
 }
 .settings-section-title {
     margin: 20px 0 16px;
-    font-size: 22px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     text-transform: uppercase;
     letter-spacing: 2px;
@@ -992,22 +1063,26 @@ button:focus { outline: none; }
 }
 .settings-section-toggle .settings-section-title {
     margin: 0;
-    font-size: 24px;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: inherit;
 }
 .settings-section-toggle:focus,
 .settings-section-toggle.focused {
-    border-color: var(--accent);
-    background: var(--bg-card-h);
+    border-color: var(--focus);
+    background: var(--focus);
+    color: var(--focus-fg);
     outline: none;
-    box-shadow: 0 0 0 4px var(--accent-soft);
 }
+.settings-section-toggle:focus .settings-section-chev,
+.settings-section-toggle.focused .settings-section-chev { color: var(--focus-mute); }
 /* An open group hangs off its header: a line down the left and a small
  * indent tell its rows from the headers around it.  The indent stays small
  * because the D-pad picks the next row by geometry and counts a sideways
  * offset against it. */
 .settings-section-toggle[aria-expanded="true"] { border-color: var(--accent-soft); }
+.settings-section-toggle[aria-expanded="true"]:focus,
+.settings-section-toggle[aria-expanded="true"].focused { border-color: var(--focus); }
 .settings-group {
     margin: 0 0 28px 12px;
     padding-left: 20px;
@@ -1015,7 +1090,7 @@ button:focus { outline: none; }
 }
 .settings-group > :last-child { margin-bottom: 0; }
 .settings-section-chev {
-    font-size: 20px;
+    font-size: var(--fs-min);
     color: var(--fg-dim);
     transition: transform .15s ease;
     margin-left: 16px;
@@ -1037,7 +1112,7 @@ button:focus { outline: none; }
     border: 1px solid var(--border);
     border-radius: var(--r);
     padding: 24px 28px;
-    font-size: 19px;
+    font-size: var(--fs-min);
     line-height: 1.6;
 }
 .tvinfo .row {
@@ -1047,29 +1122,26 @@ button:focus { outline: none; }
     border-bottom: 1px solid var(--border);
 }
 .tvinfo .row:last-child { border-bottom: 0; }
-.tvinfo .k { flex: 0 0 220px; color: var(--fg-mute); }
+.tvinfo .k { flex: 0 0 300px; color: var(--fg-mute); }
 .tvinfo .v { flex: 1; color: var(--fg); word-break: break-all; }
 .tvinfo h3 {
     margin: 18px 0 8px;
-    font-size: 18px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     text-transform: uppercase;
     letter-spacing: 1.5px;
     font-weight: 500;
 }
-/* 2-column grid for the codec list — twice the density so everything fits
- * on a 1080p screen without needing to scroll. */
-.tvinfo .codecs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-column-gap: 28px;   /* grid-column-gap for Chromium 63 */
-}
+/* Two columns for the codec list, so everything fits on a 1080p screen
+ * without needing to scroll.  Wrapping flexbox: a 2018 set has no grid. */
+.tvinfo .codecs { display: flex; flex-wrap: wrap; }
 .tvinfo .codec {
+    flex: 0 0 50%;
     display: flex;
-    padding: 4px 0;
-    font-size: 18px;
+    padding: 4px 14px 4px 0;
+    font-size: var(--fs-min);
 }
-.tvinfo .codec .name { flex: 0 0 160px; color: var(--fg-mute); }
+.tvinfo .codec .name { flex: 0 0 200px; color: var(--fg-mute); }
 .tvinfo .codec .status.ok    { color: #6ad06a; }
 .tvinfo .codec .status.maybe { color: var(--accent-2); }
 .tvinfo .codec .status.no    { color: var(--danger); }
@@ -1092,17 +1164,17 @@ button:focus { outline: none; }
     padding: 10px;
     border-radius: 12px;
     image-rendering: pixelated;
-    margin-right: 32px;     /* flex `gap` is unsupported on the TV WebView (Chromium 63) */
+    margin-right: 32px;     /* flex `gap` only came with Chromium 84 (2022 sets) */
 }
 .support-text { flex: 1; }
 .support-headline {
-    font-size: 22px;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: var(--fg);
     margin-bottom: 6px;
 }
 .support-hint {
-    font-size: 18px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     line-height: 1.5;
 }
@@ -1112,7 +1184,7 @@ button:focus { outline: none; }
     position: fixed;
     top: 10%; left: 50%;
     transform: translateX(-50%);
-    width: 600px; max-width: 90%;
+    width: 720px; max-width: 90%;
     max-height: 80vh;
     /* The title and Cancel stay put; a long list (the languages) scrolls
      * between them (issue #200). */
@@ -1131,7 +1203,7 @@ button:focus { outline: none; }
     margin: 0 0 16px;
     padding-bottom: 18px;
     border-bottom: 2px solid var(--border);
-    font-size: 24px;
+    font-size: var(--fs-body);
     font-weight: 500;
     color: var(--fg);
 }
@@ -1154,7 +1226,8 @@ button:focus { outline: none; }
     transition: background .12s ease;
     cursor: pointer;
 }
-.picker li.focused { background: var(--accent-soft); }
+.picker li.focused { background: var(--focus); color: var(--focus-fg); }
+.picker li.focused.active::before { color: var(--focus-accent); }
 .picker li.active::before {
     content: '✓ ';
     color: var(--accent);
@@ -1170,7 +1243,7 @@ button:focus { outline: none; }
     color: var(--fg);
     padding: 16px 36px;
     border-radius: 999px;
-    font-size: 20px;
+    font-size: var(--fs-min);
     z-index: 1000;
     border: 1px solid var(--border);
 }
@@ -1179,7 +1252,7 @@ button:focus { outline: none; }
 .url-drop-hint {
     margin: 14px 2px 0;
     color: #8499b3;
-    font-size: 17px;
+    font-size: var(--fs-min);
     line-height: 1.5;
 }
 .url-drop-hint b { color: #ff8800; font-weight: 600; word-break: break-all; }
@@ -1187,7 +1260,7 @@ button:focus { outline: none; }
 
 /* ── Pairing block (Settings → Cast from another device) ─────────────── */
 .cast-hint {
-    font-size: 22px;
+    font-size: var(--fs-min);
     color: var(--fg-mute);
     line-height: 1.7;       /* doubles as spacing between the two lines */
 }
@@ -1219,22 +1292,22 @@ button:focus { outline: none; }
     position: absolute; left: 50%; top: 50%;
     transform: translate(-50%, -50%);
     color: var(--fg-mute);
-    font-size: 26px;
+    font-size: var(--fs-body);
 }
 .image-bar {
     position: absolute; left: 0; right: 0; bottom: 0;
-    padding: 28px 60px 36px;
+    padding: 28px var(--safe-x) var(--safe-y);
     background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,0));
     text-align: left;
 }
-.image-caption { font-size: 26px; margin-bottom: 12px; }
-.image-info { color: var(--fg-mute); font-size: 20px; margin-left: 24px; }
-.image-keys { color: var(--fg-mute); font-size: 18px; }
+.image-caption { font-size: var(--fs-body); margin-bottom: 12px; }
+.image-info { color: var(--fg-mute); font-size: var(--fs-min); margin-left: 24px; }
+.image-keys { color: var(--fg-mute); font-size: var(--fs-min); }
 
 /* ── Text viewer ──────────────────────────────────────────────────── */
 #view-text {
     justify-content: flex-start;
-    padding: 48px 60px 36px;
+    padding: var(--safe-y) var(--safe-x) 36px;
 }
 .text-head {
     width: 100%;
@@ -1245,7 +1318,7 @@ button:focus { outline: none; }
     text-align: left;
 }
 .text-name { flex: 1; font-size: 28px; word-break: break-all; }
-.text-info { color: var(--fg-mute); font-size: 18px; margin-left: 24px; flex-shrink: 0; }
+.text-info { color: var(--fg-mute); font-size: var(--fs-min); margin-left: 24px; flex-shrink: 0; }
 .text-body {
     flex: 1;
     width: 100%;
@@ -1308,7 +1381,7 @@ button:focus { outline: none; }
     object-fit: cover;
     border-radius: var(--r);
 }
-.audio-sub { margin-top: 12px; font-size: 26px; color: var(--fg-mute); word-break: break-word; }
+.audio-sub { margin-top: 12px; font-size: var(--fs-body); color: var(--fg-mute); word-break: break-word; }
 
 /* Listed, but nothing in the app opens it. */
 .browse-list li.unopenable .name,
@@ -1316,8 +1389,8 @@ button:focus { outline: none; }
 
 /* ── Mini-player ──────────────────────────────────────────────────── */
 .mini-player {
-    position: fixed; right: 36px; bottom: 36px;
-    width: 600px;
+    position: fixed; right: var(--safe-x); bottom: var(--safe-y);
+    width: 860px;
     display: flex; align-items: center;
     padding: 16px 20px;
     background: rgba(20, 30, 46, .96);
@@ -1348,13 +1421,13 @@ button:focus { outline: none; }
 .mini-text { flex: 1; min-width: 0; margin-left: 20px; }
 .mini-title, .mini-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-title { font-size: 24px; }
-.mini-sub { font-size: 18px; color: var(--fg-mute); margin-top: 2px; }
+.mini-sub { font-size: var(--fs-min); color: var(--fg-mute); margin-top: 2px; }
 .mini-track { height: 6px; margin: 10px 0 8px; background: var(--bg-3); border-radius: 3px; overflow: hidden; }
 .mini-fill { height: 100%; width: 0; background: var(--accent); }
-.mini-keys { font-size: 14px; color: var(--fg-mute); }
-.mini-keys .key { font-size: 12px; padding: 2px 6px; margin: 0 2px; }
+.mini-keys { font-size: var(--fs-min); color: var(--fg-mute); }
+.mini-keys .key { padding: 0 8px; margin: 0 2px; }
 .mini-state { font-size: 32px; color: var(--accent); margin-left: 16px; flex-shrink: 0; }
 .browse-list li.now-playing .name { color: var(--accent); }
 .browse-list li.now-playing::after { content: '♪'; color: var(--accent); margin-left: 24px; font-size: 24px; }
 /* Room under the last row, so it can scroll clear of the mini-player. */
-.mini-on .browse-list { padding-bottom: 120px; }
+.mini-on .browse-list { padding-bottom: 150px; }

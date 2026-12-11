@@ -27,6 +27,8 @@
 
 <!-- ── Home view ─────────────────────────────────────────────────────── -->
 <section id="view-home" class="view" data-remember-focus>
+    <!-- The time of day (issue #227), filled in by js/clock.js. -->
+    <div class="clock home-clock" aria-hidden="true"></div>
     <header class="brand">
         <img class="app-icon" src="icon.png" alt="">
         <h1>Tessel</h1>
@@ -231,6 +233,8 @@
         <span class="osd-hdr hidden" id="osd-hdr"></span>
         <!-- Which file of the folder or playlist this is, "2 / 10" (issue #200). -->
         <div class="osd-count hidden" id="osd-count"></div>
+        <!-- The time of day (issue #227), filled in by js/clock.js. -->
+        <div class="clock osd-clock" aria-hidden="true"></div>
     </div>
 
     <!-- Center spinner while opening -->
@@ -648,6 +652,7 @@
 <script src="js/media-info.js"></script>
 <script src="js/media-meta.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/clock.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

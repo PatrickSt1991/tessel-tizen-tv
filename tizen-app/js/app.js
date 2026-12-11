@@ -159,6 +159,7 @@
     /* ── Init ─────────────────────────────────────────────────────── */
     function init() {
         Remote.init();
+        Clock.start();
         watchOsdForSubtitles();
         applyKeyHints();
 
@@ -3342,7 +3343,11 @@
                 dd.appendChild(document.createTextNode(v));
             }); else dd.textContent = value;
             if (warn) dd.className = 'warn';
-            dl.appendChild(dt); dl.appendChild(dd);
+            // A row per pair, for a flexbox layout: no grid on a 2018 set.
+            var pair = document.createElement('div');
+            pair.className = 'info-row';
+            pair.appendChild(dt); pair.appendChild(dd);
+            dl.appendChild(pair);
         }
         var size = d.video.width && d.video.height ? d.video.width + ' × ' + d.video.height : '';
         row(I18n.t('info.video'), [d.video.codec, size].filter(Boolean).join(' · '));
