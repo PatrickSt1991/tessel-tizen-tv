@@ -69,6 +69,75 @@
         if (recent) recent.classList.toggle('hidden', !Settings.get('recentHistory'));
         var servers = document.querySelector('.tile[data-action="browse-servers"]');
         if (servers) servers.classList.toggle('hidden', NetworkAccess.level() === 'none');
+        renderContinue();
+    }
+
+    /* ── Home: Continue watching (issue #226) ────────────────────────
+     * The newest few entries of Recently Played that were not played to
+     * the end, as cards above the sources.  OK on one opens it the way
+     * its row in Recently Played does. */
+    var CONTINUE_MAX = 4;
+    var continueShown = null;       // what the row was last drawn from
+
+    function continueItems() {
+        if (!Settings.get('recentHistory')) return [];
+        var hist = WatchHistory.snapshot(), list = getRecent(), out = [];
+        for (var i = 0; i < list.length && out.length < CONTINUE_MAX; i++) {
+            var seen = hist.state(list[i].uri);
+            if (!seen.finished) out.push({ item: list[i], seen: seen });
+        }
+        return out;
+    }
+
+    /* The icon for a card without a picture: by what the file is, and a
+     * globe for a stream, which has no extension to go by. */
+    function continueIcon(item) {
+        var kind = FileTypes.kind(String(item.uri || '').split(/[?#]/)[0]);
+        if (kind === 'audio') return 'music';
+        if (kind === 'image') return 'image';
+        if (kind === 'other' && /^(https?|rtsp|rtmp|rtp|udp|mms):/i.test(item.uri || '')) return 'globe';
+        return 'film';
+    }
+
+    function renderContinue() {
+        var wrap = document.getElementById('home-continue-wrap');
+        var row  = document.getElementById('home-continue');
+        if (!wrap || !row) return;
+        var items = continueItems();
+        // Drawn again only when something changed, so the cursor finds the
+        // card it was on when the home screen comes back.
+        var sig = JSON.stringify(items.map(function (c) {
+            return [c.item.uri, c.item.title, c.item.art || '', c.seen.progress, c.seen.left];
+        }));
+        if (sig === continueShown) return;
+        continueShown = sig;
+        row.innerHTML = '';
+        wrap.classList.toggle('hidden', !items.length);
+        items.forEach(function (c, i) {
+            var card = document.createElement('div');
+            card.className = 'tile continue-card';
+            card.setAttribute('role', 'button');
+            card.setAttribute('tabindex', '0');
+            if (i === 0) card.setAttribute('data-focus', '');
+            var left = c.seen.left !== null
+                ? I18n.t('home.minLeft', Math.max(1, Math.round(c.seen.left / 60000))) : '';
+            card.innerHTML =
+                '<div class="continue-art"><span data-icon="' + continueIcon(c.item) + '"></span>' +
+                    (c.seen.progress !== null ? progressBar(c.seen) : '') + '</div>' +
+                '<div class="continue-name">' + escapeHtml(c.item.title || '') + '</div>' +
+                '<div class="continue-sub">' + escapeHtml(left) + '</div>';
+            if (typeof c.item.art === 'string' && c.item.art) {
+                var img = document.createElement('img');
+                img.alt = '';
+                // No picture after all: the icon underneath stays.
+                img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
+                img.src = c.item.art;
+                card.firstChild.appendChild(img);
+            }
+            card.addEventListener('click', function () { openRecent(c.item.uri); });
+            row.appendChild(card);
+        });
+        Icons.decorate(row);
     }
 
     /* ── Watched marks and resume positions: js/watch-history.js ─────
@@ -160,6 +229,13 @@
     function init() {
         Remote.init();
         Clock.start();
+        // The drawings for data-icon in the markup, and for the glyphs the
+        // list modules put in their rows (js/icons.js).
+        Icons.decorate(document.body);
+        Icons.watch(document.getElementById('browse-list'));
+        // The home screen is shown from half a dozen places: its Continue
+        // watching row follows whatever was played since.
+        UI.onView(function (id) { if (id === 'view-home') renderContinue(); });
         watchOsdForSubtitles();
         applyKeyHints();
 
@@ -1226,7 +1302,9 @@
         })(0);
     }
 
-    function openRecent() {
+    /* playUri: start this entry as soon as the list is up (a Continue
+     * watching card on the home screen). */
+    function openRecent(playUri) {
         var list = getRecent();
         if (!list.length) { UI.toast(I18n.t('recent.none')); return; }
         Session.at({ kind: 'recent' });
@@ -1265,6 +1343,11 @@
         });
         markNowPlaying();
         UI.focusInList(ul);
+        if (playUri) {
+            var wantKey = UsbPaths.key(playUri);
+            for (var w = 0; w < playlist.length; w++)
+                if (UsbPaths.key(playlist[w].uri) === wantKey) { play(playlist[w]); break; }
+        }
 
         /* A USB drive doesn't get the same mount every time it is plugged
          * in (USBDriveA1, then USBDriveB1), and an entry keeps the path

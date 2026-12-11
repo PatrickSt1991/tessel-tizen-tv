@@ -36,6 +36,9 @@ var UI = (function () {
         if (!v) return;
         v.classList.remove('hidden');
         currentView = v;
+        // Before the cursor is placed: the home screen fills its Continue
+        // watching row here, and the first card is where the cursor starts.
+        for (var w = 0; w < viewWatchers.length; w++) viewWatchers[w](id);
         refreshFocusables();
         // A marked element that is hidden (the Recently Played tile with
         // the list switched off, issue #142) doesn't take the cursor.
@@ -87,6 +90,10 @@ var UI = (function () {
             return !el.classList.contains('hidden') && el.offsetParent !== null;
         });
     }
+
+    /* Called with a view's id every time it is shown. */
+    var viewWatchers = [];
+    function onView(fn) { viewWatchers.push(fn); }
 
     /* Called with the element every time the cursor lands on one: the
      * details panel beside a folder list follows it (js/media-meta.js). */
@@ -361,6 +368,7 @@ var UI = (function () {
         showView:          showView,
         focusOn:           focusOn,
         onFocus:           onFocus,
+        onView:            onView,
         focusInList:       focusInList,
         centredScrollTop:  centredScrollTop,
         edgeScrollTop:     edgeScrollTop,

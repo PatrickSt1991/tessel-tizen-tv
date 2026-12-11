@@ -134,59 +134,90 @@ button:focus { outline: none; }
 }
 .brand.small .app-icon { width: 56px; height: 56px; border-radius: 12px; }
 
-/* ── Home tiles ───────────────────────────────────────────────────── */
-.home-tiles {
-    /* Flexbox, not grid: a 2018 set runs Chromium 56, which has no grid and
-     * would stack the tiles.  Six tiles at most: 6×272 + 5×16 = 1712px, inside
-     * the safe margins of a 1080p screen.  A hidden tile (Recently Played
-     * off, Servers with network access off) takes no room, and the rest
-     * stay centred. */
-    display: flex;
-    justify-content: center;
-    align-items: stretch;
+/* ── Icons (js/icons.js) ──────────────────────────────────────────── */
+/* Drawn in the colour of the text around them and sized by its font. */
+.ic {
+    width: 1.2em; height: 1.2em;
+    vertical-align: -0.22em;
+    flex-shrink: 0;
 }
-.home-tiles > .tile { flex: 0 0 272px; width: 272px; margin: 0 8px; }
+
+/* ── Home screen (issue #226) ─────────────────────────────────────── */
+#view-home {
+    align-items: stretch;
+    justify-content: flex-start;
+    text-align: left;
+}
+.home-head {
+    display: flex;
+    align-items: center;
+    margin-bottom: 36px;
+}
+.home-head .app-icon { width: 56px; height: 56px; border-radius: 12px; }
+.home-head h1 {
+    flex: 1;
+    margin: 0 0 0 20px;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+/* In the row here, not pinned to the corner as in the player. */
+.home-head .home-clock { position: static; margin-right: 24px; }
+/* A round button that is only an icon: Settings, top right. */
+.icon-btn {
+    width: 64px; height: 64px;
+    border-radius: 32px;
+    background: var(--bg-card);
+    color: var(--fg);
+    font-size: var(--fs-body);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .15s ease, background .15s ease;
+}
+.icon-btn:focus, .icon-btn.focused {
+    background: var(--focus);
+    color: var(--focus-fg);
+    transform: scale(1.06);
+}
+.home-title {
+    margin: 0 0 16px;
+    font-size: 32px;
+    font-weight: 600;
+}
+.home-section { margin-bottom: 32px; }
+
+/* Flexbox, not grid: a 2018 set runs Chromium 56, which has no grid and
+ * would stack these.  Margins between them, flex `gap` came with 84. */
+.continue-row, .home-tiles { display: flex; align-items: stretch; }
+.continue-row > .tile + .tile { margin-left: 24px; }
+.home-tiles > .tile + .tile   { margin-left: 16px; }
 
 .tile {
     background: var(--bg-card);
     border: 3px solid var(--border);
     border-radius: var(--r);
-    padding: 40px 16px;   /* 272px leaves ~234px for a label */
-    text-align: center;
+    padding: 24px;
+    text-align: left;
     transition: transform .15s ease, border-color .15s ease, background .15s ease;
     color: var(--fg);
+    cursor: pointer;
+    outline: none;
 }
 .tile:focus, .tile.focused {
     border-color: var(--focus);
     background: var(--focus);
     color: var(--focus-fg);
-    transform: scale(1.05);
+    transform: scale(1.04);
 }
 
-.tile-icon {
-    font-size: 36px;
-    font-weight: 700;
-    color: inherit;
-    background: var(--accent-soft);
-    border: 2px solid var(--accent);
-    width: 96px; height: 96px;
-    line-height: 92px;
-    border-radius: 24px;
-    margin: 0 auto 28px;
-    letter-spacing: 1px;
-}
-.tile:focus .tile-icon, .tile.focused .tile-icon {
-    background: var(--focus-fg);
-    border-color: var(--focus-fg);
-    color: var(--focus);
-}
-
+/* Sources: five at most, sharing the row.  A hidden one (Recently Played
+ * off, Servers with network access off) takes no room. */
+.home-tiles > .tile { flex: 1 1 0; min-width: 0; }
+.tile-icon { font-size: 40px; color: var(--accent); margin-bottom: 20px; line-height: 1; }
+.tile:focus .tile-icon, .tile.focused .tile-icon { color: var(--focus-accent); }
 .tile-label {
-    font-size: 24px;          /* 26px broke "Netzwerkstream" mid-word back when the tile was 216px */
-    word-break: break-word;   /* a single long word (ru "Медиасерверы") wraps rather than spills */
+    font-size: var(--fs-body);
     font-weight: 600;
-    color: inherit;
-    margin-bottom: 10px;
+    word-wrap: break-word;    /* a single long word (ru "Медиасерверы") wraps rather than spills */
+    margin-bottom: 6px;
 }
 .tile-sub {
     font-size: var(--fs-min);
@@ -194,6 +225,40 @@ button:focus { outline: none; }
     line-height: 1.3;
 }
 .tile:focus .tile-sub, .tile.focused .tile-sub { color: var(--focus-mute); }
+
+/* Continue watching: four cards, each a quarter of the row whether or not
+ * all four are there.  (1728 − 3×24) / 4 = 414px. */
+.continue-card { flex: 0 0 414px; width: 414px; padding: 10px 10px 16px; }
+.continue-art {
+    position: relative;
+    height: 216px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg-2);
+    color: var(--fg-mute);
+    font-size: 64px;
+    display: flex; align-items: center; justify-content: center;
+}
+.continue-art img {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+}
+.continue-art .progress {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    height: 6px;
+    background: rgba(255,255,255,.25);
+}
+.continue-art .progress i { display: block; height: 100%; background: var(--accent); }
+.continue-name, .continue-sub {
+    padding: 0 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.continue-name { font-size: var(--fs-body); font-weight: 600; }
+.continue-sub  { font-size: var(--fs-min); color: var(--fg-mute); min-height: 30px; }
+.tile:focus .continue-sub, .tile.focused .continue-sub { color: var(--focus-mute); }
+#view-home .hint { margin-top: auto; text-align: center; }
 
 /* ── URL input view ───────────────────────────────────────────────── */
 .url-input-wrap {

@@ -27,51 +27,61 @@
 
 <!-- ── Home view ─────────────────────────────────────────────────────── -->
 <section id="view-home" class="view" data-remember-focus>
-    <!-- The time of day (issue #227), filled in by js/clock.js. -->
-    <div class="clock home-clock" aria-hidden="true"></div>
-    <header class="brand">
+    <!-- Name on the left; the time of day (issue #227) and Settings on the
+         right (issue #226). -->
+    <header class="home-head">
         <img class="app-icon" src="icon.png" alt="">
         <h1>Tessel</h1>
+        <div class="clock home-clock" aria-hidden="true"></div>
+        <button class="icon-btn" data-action="open-settings" title="Settings"
+                data-i18n-title="home.settings" data-i18n-aria-label="home.settings">
+            <span data-icon="sliders"></span>
+        </button>
     </header>
 
+    <!-- What was started and not finished, newest first; the app fills it
+         from Recently Played and hides it when there is nothing.  The D-pad
+         lands here first: the common return visit is "carry on with what I
+         was watching" (issue #56). -->
+    <div class="home-section hidden" id="home-continue-wrap">
+        <h2 class="home-title" data-i18n="home.continue">Continue watching</h2>
+        <div class="continue-row" id="home-continue"></div>
+    </div>
+
+    <h2 class="home-title" data-i18n="home.sources">Sources</h2>
     <nav class="home-tiles">
-        <!-- Recently Played is intentionally the leftmost tile so the D-pad
-             lands on it first — the common return-visit action is "resume
-             what I was watching", not "browse from scratch" (issue #56).
-             Settings can hide it (issue #142); the D-pad then lands on
-             Favorites. -->
-        <button class="tile" data-action="browse-recent" data-focus>
-            <div class="tile-icon">★</div>
-            <div class="tile-label" data-i18n="home.recent">Recently Played</div>
-            <div class="tile-sub" data-i18n="home.recentSub">Quick access to past media</div>
-        </button>
-        <button class="tile" data-action="browse-favorites">
-            <div class="tile-icon">♥</div>
+        <!-- A div with role="button", not a <button>: a button centres what
+             is in it, and before Chromium 83 it cannot be told otherwise,
+             so tiles with one and with two lines of text did not line up. -->
+        <div class="tile" role="button" tabindex="0" data-action="browse-favorites" data-focus>
+            <div class="tile-icon" data-icon="heart"></div>
             <div class="tile-label" data-i18n="home.favorites">Favorites</div>
             <div class="tile-sub" data-i18n="home.favoritesSub">Folders you pinned</div>
-        </button>
-        <button class="tile" data-action="open-url">
-            <div class="tile-icon">URL</div>
-            <div class="tile-label" data-i18n="home.url">Open Network Stream</div>
-            <div class="tile-sub">HTTP · HLS · DASH · RTSP · RTMP</div>
-        </button>
-        <button class="tile" data-action="browse-usb">
-            <div class="tile-icon">USB</div>
-            <div class="tile-label" data-i18n="home.usb">Browse USB Drive</div>
-            <div class="tile-sub" data-i18n="home.usbSub">Local files on connected storage</div>
-        </button>
+        </div>
         <!-- SMB shares, DLNA media servers and WebDAV servers share one
-             tile (js/servers.js): three tiles made eight in a row. -->
-        <button class="tile" data-action="browse-servers">
-            <div class="tile-icon">LAN</div>
+             tile (js/servers.js). -->
+        <div class="tile" role="button" tabindex="0" data-action="browse-servers">
+            <div class="tile-icon" data-icon="server"></div>
             <div class="tile-label" data-i18n="home.servers">Servers</div>
             <div class="tile-sub" data-i18n="home.serversSub">SMB, WebDAV and DLNA</div>
-        </button>
-        <button class="tile" data-action="open-settings">
-            <div class="tile-icon">⚙</div>
-            <div class="tile-label" data-i18n="home.settings">Settings</div>
-            <div class="tile-sub" data-i18n="home.settingsSub">Preferences &amp; TV info</div>
-        </button>
+        </div>
+        <div class="tile" role="button" tabindex="0" data-action="browse-usb">
+            <div class="tile-icon" data-icon="hard-drive"></div>
+            <div class="tile-label" data-i18n="home.usb">Browse USB Drive</div>
+            <div class="tile-sub" data-i18n="home.usbSub">Local files on connected storage</div>
+        </div>
+        <div class="tile" role="button" tabindex="0" data-action="open-url">
+            <div class="tile-icon" data-icon="globe"></div>
+            <div class="tile-label" data-i18n="home.url">Open Network Stream</div>
+            <div class="tile-sub">HTTP · HLS · DASH · RTSP · RTMP</div>
+        </div>
+        <!-- Everything played, finished or not.  Settings can hide it
+             (issue #142). -->
+        <div class="tile" role="button" tabindex="0" data-action="browse-recent">
+            <div class="tile-icon" data-icon="clock"></div>
+            <div class="tile-label" data-i18n="home.recent">Recently Played</div>
+            <div class="tile-sub" data-i18n="home.recentSub">Quick access to past media</div>
+        </div>
     </nav>
 
     <footer class="hint">
@@ -653,6 +663,7 @@
 <script src="js/media-meta.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/clock.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
