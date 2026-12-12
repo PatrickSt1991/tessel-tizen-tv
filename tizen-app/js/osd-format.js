@@ -67,8 +67,36 @@ var OsdFormat = (function () {
         return { hours: Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60) };
     }
 
+    /* A track's language as the badges and the track menu write it.  Some
+     * languages have two three-letter codes, an older one from the English
+     * name and one from the language's own ("ger" and "deu"), and files
+     * use either: both are written the second way, so that one language
+     * does not show as GER in one file and DEU in the next.  Anything else
+     * is only put in capitals. */
+    var LANG_CODES = { alb: 'sqi', arm: 'hye', baq: 'eus', bur: 'mya', chi: 'zho', cze: 'ces',
+                       dut: 'nld', fre: 'fra', geo: 'kat', ger: 'deu', gre: 'ell', ice: 'isl',
+                       mac: 'mkd', mao: 'mri', may: 'msa', per: 'fas', rum: 'ron', slo: 'slk',
+                       tib: 'bod', wel: 'cym' };
+    function langCode(lang) {
+        var l = String(lang || '').replace(/^\s+|\s+$/g, '').toLowerCase();
+        return (Object.prototype.hasOwnProperty.call(LANG_CODES, l) ? LANG_CODES[l] : l).toUpperCase();
+    }
+
+    /* The subtitle badge: the language when the track has one, as short
+     * as the audio beside it.  Without one, the track's name less the
+     * folder and the extension of a subtitle file, cut at 24 characters. */
+    var SUB_BADGE_MAX = 24;
+    function subtitle(lang, name) {
+        var code = langCode(lang);
+        if (code && code !== 'UND') return code;
+        var n = String(name || '').replace(/^.*\//, '').replace(/\.[A-Za-z0-9]{2,4}$/, '');
+        n = n.replace(/^\s+|\s+$/g, '');
+        return n.length > SUB_BADGE_MAX ? n.slice(0, SUB_BADGE_MAX - 1) + '\u2026' : n;
+    }
+
     return { resolution: resolution, remaining: remaining, percent: percent,
-             audioCodec: audioCodec, channels: channels, left: left };
+             audioCodec: audioCodec, channels: channels, left: left,
+             langCode: langCode, subtitle: subtitle };
 })();
 
 // Ignored by the Tizen/browser build; lets Node tests drive the module.

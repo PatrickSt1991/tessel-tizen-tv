@@ -56,6 +56,14 @@
  * showing the English first makes the home tiles jump when a longer
  * language replaces it. */
 html.i18n-pending body { visibility: hidden; }
+/* And until app.js has drawn the icons and the Continue watching row (it
+ * takes this class off): a TV showed the tiles without them first. */
+html.app-pending body { visibility: hidden; }
+
+/* The focus style is put on and taken off at once, with no transition.
+ * A TV draws a fade of 150 ms slowly enough that the row or button just
+ * left was still lit while the next one already was, a trail behind
+ * every key press (issue #226). */
 
 html, body {
     margin: 0; padding: 0;
@@ -102,37 +110,27 @@ button:focus { outline: none; }
     background: transparent;
 }
 
-/* ── Brand (logo + wordmark) ──────────────────────────────────────── */
-.brand {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 80px;
+/* ── A view's title, top left (the Network stream screen) ─────────── */
+/* Where the lists have theirs: under the line they keep for the trail. */
+.view-head {
+    align-self: stretch;
+    margin: 32px 0 48px;
+    text-align: left;
 }
-.brand.small { margin-bottom: 48px; }
-
-.brand h1 {
-    margin: 0 0 0 24px;       /* was flex `gap`, swapped for margin for WebKit 537 */
-    font-size: 64px;
-    font-weight: 200;
-    letter-spacing: 2px;
-    color: var(--fg);
-}
-.brand.small h1 { font-size: 40px; }
-
-.brand h1 span {
-    color: var(--accent);
-    font-weight: 600;
-    margin-left: 8px;
+.view-head h1 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* Brand mark — uses the actual app icon so it always matches the launcher */
+/* The home screen's mark, the app's own icon. */
 .app-icon {
     width: 96px; height: 96px;
     border-radius: 18px;
     flex-shrink: 0;
 }
-.brand.small .app-icon { width: 56px; height: 56px; border-radius: 12px; }
 
 /* ── Icons (js/icons.js) ──────────────────────────────────────────── */
 /* Drawn in the colour of the text around them and sized by its font. */
@@ -170,7 +168,6 @@ button:focus { outline: none; }
     color: var(--fg);
     font-size: var(--fs-body);
     display: flex; align-items: center; justify-content: center;
-    transition: transform .15s ease, background .15s ease;
 }
 .icon-btn:focus, .icon-btn.focused {
     background: var(--focus);
@@ -196,7 +193,6 @@ button:focus { outline: none; }
     border-radius: var(--r);
     padding: 24px;
     text-align: left;
-    transition: transform .15s ease, border-color .15s ease, background .15s ease;
     color: var(--fg);
     cursor: pointer;
     outline: none;
@@ -223,7 +219,13 @@ button:focus { outline: none; }
     font-size: var(--fs-min);
     color: var(--fg-mute);
     line-height: 1.3;
+    /* One line.  With five tiles a longer language does not fit on it;
+     * app.js then leaves the second line off all of them (.no-subs), so
+     * the tiles stay alike. */
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.home-tiles.no-subs .tile-sub { display: none; }
+.home-tiles.no-subs .tile-label { margin-bottom: 0; }
 .tile:focus .tile-sub, .tile.focused .tile-sub { color: var(--focus-mute); }
 
 /* Continue watching: four cards, each a quarter of the row whether or not
@@ -261,6 +263,8 @@ button:focus { outline: none; }
 #view-home .hint { margin-top: auto; text-align: center; }
 
 /* ── URL input view ───────────────────────────────────────────────── */
+/* From the top down like every other screen, not centred on it. */
+#view-url { justify-content: flex-start; }
 .url-input-wrap {
     width: 100%;
     max-width: 1080px;
@@ -284,7 +288,6 @@ button:focus { outline: none; }
     border-radius: var(--r-sm);
     padding: 22px 28px;
     text-align: center;
-    transition: border-color .15s ease, background .15s ease;
 }
 /* Each spelling in a rule of its own: an engine drops the whole rule when
  * it does not know one of the selectors, and Chromium 56 only knows the
@@ -322,7 +325,6 @@ button:focus { outline: none; }
     font-size: var(--fs-min);
     color: var(--fg-mute);
     margin: 7px;     /* spacing instead of flex gap */
-    transition: border-color .15s, color .15s, background .15s;
 }
 .preset:focus, .preset.focused {
     border-color: var(--focus);
@@ -350,7 +352,7 @@ button:focus { outline: none; }
 .saved-edit { display: none; width: 100%; max-width: 1080px; flex-direction: column; align-items: center; }
 .saved-edit .url-input-wrap + .url-input-wrap { margin-top: 28px; }
 #view-url.editing .saved-edit { display: flex; }
-#view-url.editing > :not(.brand):not(.saved-edit) { display: none; }
+#view-url.editing > :not(.view-head):not(.saved-edit) { display: none; }
 
 .actions {
     display: flex;
@@ -365,8 +367,9 @@ button:focus { outline: none; }
     padding: 14px 44px;
     font-size: var(--fs-body);
     font-weight: 500;
-    transition: border-color .15s ease, background .15s ease, color .15s ease, transform .15s ease;
 }
+/* An icon before the word (Save, Get URL from device). */
+.btn .ic { margin-right: 12px; }
 .btn.primary {
     /* Resting primary: a faint tint + accent label, so it reads as the main
      * action WITHOUT looking like the solid accent focus highlight. */
@@ -473,7 +476,6 @@ button:focus { outline: none; }
     border-radius: var(--r-row);
     display: flex;
     align-items: center;
-    transition: background .12s ease;
     color: var(--fg);
     font-size: var(--fs-row);
 }
@@ -856,7 +858,6 @@ button:focus { outline: none; }
     font-size: var(--fs-body);
     color: var(--fg);
     display: flex; align-items: center; justify-content: center;
-    transition: border-color .15s ease, background .15s ease, transform .15s;
 }
 /* The transport beside play / pause: no disc of its own. */
 .ctrl.plain { width: 80px; height: 80px; border-radius: 40px; background: transparent; font-size: 32px; }
@@ -979,8 +980,12 @@ button:focus { outline: none; }
     background: var(--bg-3);
     border-radius: 4px;
 }
+/* A line under the title, as in the pickers. */
 .track-menu h2 {
+    flex: none;
     margin: 0 0 20px;
+    padding-bottom: 18px;
+    border-bottom: 2px solid var(--border);
     font-size: var(--fs-body);
     font-weight: 500;
 }
@@ -997,7 +1002,6 @@ button:focus { outline: none; }
 .track-section li {
     padding: 12px 18px;
     border-radius: 8px;
-    transition: background .12s ease;
     color: var(--fg);
 }
 .track-section li.focused { background: var(--focus); color: var(--focus-fg); }
@@ -1148,7 +1152,6 @@ button:focus { outline: none; }
     border-radius: var(--r-row);
     color: var(--fg);
     text-align: left;
-    transition: border-color .15s ease, background .15s ease;
 }
 .settings-row:focus, .settings-row.focused {
     border-color: var(--focus);
@@ -1244,7 +1247,6 @@ button:focus { outline: none; }
     color: var(--fg);
     text-align: left;
     cursor: pointer;
-    transition: border-color .15s ease, background .15s ease;
 }
 .settings-section-toggle .settings-section-title {
     margin: 0;
@@ -1422,7 +1424,6 @@ button:focus { outline: none; }
     padding: 14px 18px;
     border-radius: 8px;
     color: var(--fg);
-    transition: background .12s ease;
     cursor: pointer;
 }
 .picker li.focused { background: var(--focus); color: var(--focus-fg); }

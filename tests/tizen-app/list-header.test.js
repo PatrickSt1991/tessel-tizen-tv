@@ -73,13 +73,23 @@ test('a started file says what is left, once, and hides its length', function ()
 
 test('PLAY on a Continue watching card skips the question, for that file and once', function () {
     assert.ok(/state\.view === 'home' && resumeFocusedCard\(\)/.test(APPJS));
-    assert.ok(/skipResumeAskFor = UsbPaths\.key\(c\.item\.uri\);\s+openRecent\(c\.item\.uri\);/.test(APPJS));
+    assert.ok(/skipResumeAskFor = UsbPaths\.key\(c\.item\.uri\);\s+playContinue\(c\.item\.uri\);/.test(APPJS));
     var at = APPJS.indexOf('var resumeNow = !!skipResumeAskFor && UsbPaths.key(uri) === skipResumeAskFor;');
     assert.ok(at > 0);
     var after = APPJS.slice(at, at + 400);
     assert.ok(/skipResumeAskFor = null;/.test(after), 'used up by the first file opened');
     assert.ok(/opts\.askResume && !opts\.resume && !resumeNow &&/.test(after));
     assert.ok(HTML.indexOf('id="hint-resume"') > 0 && /data-i18n="hint\.resume"/.test(HTML));
+});
+
+test('a Continue watching card plays from the home screen, not by way of Recently Played', function () {
+    var play = fn(APPJS, 'playContinue');
+    assert.ok(/playFromList\('home', playlist, i, null\)/.test(play), 'leaving the player comes back home');
+    assert.ok(!/openRecent\(/.test(play));
+    assert.ok(/UsbPaths\.relocate\(/.test(play), 'a USB file is found on the drive as it is mounted now');
+    assert.ok(/state\.view !== 'home'/.test(play), 'not when the screen was left meanwhile');
+    assert.ok(/card\.addEventListener\('click', function \(\) \{ playContinue\(c\.item\.uri\); \}\);/.test(APPJS));
+    assert.ok(/function openRecent\(\) \{/.test(APPJS), 'the list no longer starts a file by itself');
 });
 
 test('the player has a badge for the audio track and one for the subtitle', function () {

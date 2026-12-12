@@ -41,7 +41,7 @@ test('every help text for a group header belongs to a header on the page', funct
         assert.ok(en[m[2]], m[2]);
         assert.ok(PAGE.indexOf('data-toggle="' + m[1] + '"') > 0, m[1] + ' is a header');
     }
-    assert.strictEqual(n, 8);
+    assert.strictEqual(n, 12);
 });
 
 test('no help text in English is left without a row or header, and German has them all', function () {

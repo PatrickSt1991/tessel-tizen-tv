@@ -1144,8 +1144,14 @@ var Player = (function () {
      * ('SDH', 'Latin America'), the language tag, and whichever flags tell
      * two same-language tracks apart.  Bare: the "(embedded)" tag and the
      * ⚠ mark are added when the row is shown (embeddedRowName). */
+    /* A language tag as it is shown: in capitals, and "ger" and "deu"
+     * written the same way (js/osd-format.js, issue #226). */
+    function langTag(lang) {
+        return typeof OsdFormat !== 'undefined' ? OsdFormat.langCode(lang) : String(lang || '').toUpperCase();
+    }
+
     function containerSubLabel(t) {
-        var tag  = (t.lang || '').toUpperCase();
+        var tag  = langTag(t.lang);
         var bits = [];
         if (t.name) bits.push(t.name);
         if (t.hearingImpaired && !/sdh|hearing/i.test(t.name || '')) bits.push('SDH');
@@ -1982,7 +1988,7 @@ var Player = (function () {
                 if (!d.video.width)  { d.video.width = vt.width; d.video.height = vt.height; }
             }
             if (!d.audio.length) d.audio = aud.map(function (a) {
-                return [(a.lang || '').toUpperCase(), MkvSubs.codecName(a.codec)].filter(Boolean).join(' · ');
+                return [langTag(a.lang), MkvSubs.codecName(a.codec)].filter(Boolean).join(' · ');
             });
             d.hdr = MkvSubs.describeHdr(containerTracks);
         } else if (mp4Tracks.length && typeof Mp4Subs !== 'undefined' && Mp4Subs.describeHdr) {
@@ -2078,7 +2084,7 @@ var Player = (function () {
         var lang  = (obj.language || obj.lang || obj.track_lang || '').toString().toLowerCase();
         var codec = (obj.fourcc || obj.codec || '').toString();
         var parts = [];
-        if (lang) parts.push(lang.toUpperCase());
+        if (lang) parts.push(langTag(lang));
         // "AAC" and "5.1" rather than "audio/mpeg" and "6ch" (issue #226).
         var short = typeof OsdFormat !== 'undefined';
         if (codec) parts.push(short ? OsdFormat.audioCodec(codec, mpegAudioIsMp3()) : codec);
@@ -2330,7 +2336,7 @@ var Player = (function () {
             for (var k = 0; k < playerSubtitles.length; k++) {
                 var s = playerSubtitles[k];
                 if (s._onDemand) continue;      // shown as its embedded row
-                var label = (s.lang ? '[' + s.lang.toUpperCase() + '] ' : '') + subEntryName(s);
+                var label = (s.lang ? '[' + langTag(s.lang) + '] ' : '') + subEntryName(s);
                 out.subtitle.push({
                     index:  'ext:' + k,
                     name:   label,
@@ -2389,7 +2395,7 @@ var Player = (function () {
                 var s = h5Subtitles[k];
                 out.subtitle.push({
                     index:  k,
-                    name:   (s.lang ? '[' + s.lang.toUpperCase() + '] ' : '') + subEntryName(s),
+                    name:   (s.lang ? '[' + langTag(s.lang) + '] ' : '') + subEntryName(s),
                     lang:   s.lang || '',
                     loose:  !!s.loose,
                     type:   'HTML5_EXTERNAL',

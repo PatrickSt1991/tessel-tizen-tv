@@ -143,8 +143,9 @@
 
     /* ── Home: Continue watching (issue #226) ────────────────────────
      * The newest few entries of Recently Played that were not played to
-     * the end, as cards above the sources.  OK on one opens it the way
-     * its row in Recently Played does. */
+     * the end, as cards above the sources.  OK on one plays it the way
+     * its row in Recently Played does, from here: leaving the player
+     * comes back to the home screen. */
     var CONTINUE_MAX = 4;
     /* The file PLAY was pressed on, by its history key: that one opens
      * at its saved position with no Continue / Start over question. */
@@ -169,6 +170,51 @@
         if (kind === 'image') return 'image';
         if (kind === 'other' && /^(https?|rtsp|rtmp|rtp|udp|mms):/i.test(item.uri || '')) return 'globe';
         return 'film';
+    }
+
+    /* The second line of the source tiles is one line.  Where it does not
+     * fit on one, in a longer language with all five tiles on screen, it
+     * is left off every tile rather than cut short on some (issue #226). */
+    function fitTileSubs() {
+        var row = document.querySelector('.home-tiles');
+        if (!row) return;
+        row.classList.remove('no-subs');
+        var subs = row.querySelectorAll('.tile-sub'), cut = false;
+        for (var i = 0; i < subs.length && !cut; i++)
+            if (subs[i].offsetParent !== null && subs[i].scrollWidth > subs[i].clientWidth + 1) cut = true;
+        if (cut) row.classList.add('no-subs');
+    }
+
+    /* Recently Played as a list to play from. */
+    function recentPlaylist() {
+        return getRecent().map(function (item) {
+            return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
+                     width: item.width, height: item.height };
+        });
+    }
+
+    /* Play a Continue watching card.  A USB file is looked up first: its
+     * drive may be mounted under another name than when it was played
+     * (issue #181), as openRecent() does for its rows. */
+    var continueOpening = false;
+    function playContinue(uri) {
+        if (continueOpening) return;
+        continueOpening = true;
+        var want = UsbPaths.key(uri);
+        UsbPaths.relocate(typeof tizen !== 'undefined' ? tizen.filesystem : null,
+                          getRecent().map(function (p) { return p.uri; }), function (moves) {
+            continueOpening = false;
+            if (Object.keys(moves).length) {
+                var stored = UsbPaths.relocateItems(getRecent(), moves);
+                if (stored.changed) setRecent(stored.list);
+            }
+            // Left the home screen while the drives were asked.
+            if (state.view !== 'home') { skipResumeAskFor = null; return; }
+            var playlist = recentPlaylist();
+            for (var i = 0; i < playlist.length; i++)
+                if (UsbPaths.key(playlist[i].uri) === want) { playFromList('home', playlist, i, null); return; }
+            skipResumeAskFor = null;
+        });
     }
 
     /* PLAY on a Continue watching card: true when the cursor was on one. */
@@ -215,11 +261,11 @@
                 img.src = c.item.art;
                 card.firstChild.appendChild(img);
             }
-            card.addEventListener('click', function () { openRecent(c.item.uri); });
+            card.addEventListener('click', function () { playContinue(c.item.uri); });
             // PLAY: carry on where it stopped, without the question.
             card.resumeNow = function () {
                 skipResumeAskFor = UsbPaths.key(c.item.uri);
-                openRecent(c.item.uri);
+                playContinue(c.item.uri);
             };
             row.appendChild(card);
         });
@@ -312,7 +358,16 @@
     var pendingResume   = null;
 
     /* ── Init ─────────────────────────────────────────────────────── */
+    /* index.html starts out hidden (class app-pending on <html>) until the
+     * home screen is complete.  The scripts load one after the other, and
+     * a TV drew the page in between: the tiles without their icons and
+     * without the Continue watching row, which then pushed them down
+     * (issue #226).  Shown whatever happens in start(), an error included. */
     function init() {
+        try { start(); }
+        finally { document.documentElement.classList.remove('app-pending'); }
+    }
+    function start() {
         Remote.init();
         Clock.start();
         // The drawings for data-icon in the markup, and for the glyphs the
@@ -323,7 +378,12 @@
         watchBrowseList();
         // The home screen is shown from half a dozen places: its Continue
         // watching row follows whatever was played since.
-        UI.onView(function (id) { if (id === 'view-home') renderContinue(); });
+        UI.onView(function (id) {
+            if (id === 'view-home') { renderContinue(); fitTileSubs(); }
+            // The server lists (SMB, WebDAV, DLNA) show this view themselves:
+            // without this the app went on thinking it was on the home screen.
+            if (id === 'view-browse') state.view = 'browse';
+        });
         watchOsdForSubtitles();
         applyKeyHints();
 
@@ -387,6 +447,11 @@
                 scheduleOSDHide();
                 applyLanguagePreferences();
                 updateSpeedButton();   // Player.open reset speed to 1×; reflect it on the OSD
+                // The picture's size and the tracks are known from here on.
+                // 'oninfoupdated' only comes for a file whose container the
+                // app reads itself, which a DLNA MP4 is not (issue #226).
+                osdInfoKnown = true;
+                updateOsdHdr(false);
 
                 /* Post-standby resume (issue #42): apply the saved position
                  * + paused state once the freshly-reopened file is actually
@@ -1209,23 +1274,14 @@
             // The SMB browser takes over the view and BACK.  The pinned
             // folder is the top of what it shows: Back there comes out to
             // Favorites, not to the folder it sits in (issue #183).
-            state.view = 'home';
-            if (!SMB.openFolder(f.srv, f.path, back, true)) {
-                state.view = 'browse';
-                UI.toast(I18n.t('favorites.serverGone'));
-            }
+            if (!SMB.openFolder(f.srv, f.path, back, true)) UI.toast(I18n.t('favorites.serverGone'));
             return;
         }
         if (f.kind === 'webdav') {
-            state.view = 'home';
-            if (!WebDAV.openFolder(f.srv, f.path, back, true)) {
-                state.view = 'browse';
-                UI.toast(I18n.t('dav.serverGone'));
-            }
+            if (!WebDAV.openFolder(f.srv, f.path, back, true)) UI.toast(I18n.t('dav.serverGone'));
             return;
         }
         if (f.kind === 'dlna') {
-            state.view = 'home';
             DLNA.openFolder(f, back);
             return;
         }
@@ -1401,9 +1457,7 @@
         })(0);
     }
 
-    /* playUri: start this entry as soon as the list is up (a Continue
-     * watching card on the home screen). */
-    function openRecent(playUri) {
+    function openRecent() {
         var list = getRecent();
         if (!list.length) { UI.toast(I18n.t('recent.none')); return; }
         Session.at({ kind: 'recent' });
@@ -1413,10 +1467,7 @@
         document.getElementById('browse-title').textContent = I18n.t('home.recent');
         document.getElementById('browse-path').textContent = '';
         var ul = document.getElementById('browse-list'); ul.innerHTML = '';
-        var playlist = list.map(function (item) {
-            return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
-                     width: item.width, height: item.height };
-        });
+        var playlist = recentPlaylist();
         // Until the USB files have been looked up (below), OK on a row
         // waits for that rather than opening a path that may have moved.
         var located = false, waiting = null, rows = [];
@@ -1443,11 +1494,6 @@
         });
         markNowPlaying();
         UI.focusInList(ul);
-        if (playUri) {
-            var wantKey = UsbPaths.key(playUri);
-            for (var w = 0; w < playlist.length; w++)
-                if (UsbPaths.key(playlist[w].uri) === wantKey) { play(playlist[w]); break; }
-        }
 
         /* A USB drive doesn't get the same mount every time it is plugged
          * in (USBDriveA1, then USBDriveB1), and an entry keeps the path
@@ -1923,6 +1969,7 @@
 
         document.getElementById('osd-title').textContent = title || uri;
         updateOsdCount();
+        osdInfoKnown = false;
         updateOsdHdr(true);
         var isAudio = FileTypes.kind(title || '') === 'audio' ||
                       FileTypes.kind(String(uri).split('?')[0]) === 'audio';
@@ -2256,6 +2303,10 @@
         }
         return d;
     }
+    /* False from the moment a file is opened until it plays: in between
+     * the player still describes the file before it. */
+    var osdInfoKnown = false;
+    function osdInfoReady() { return osdInfoKnown; }
     function updateOsdHdr(clear) {
         var el = document.getElementById('osd-hdr'), res = document.getElementById('osd-res');
         var text = '', size = '';
@@ -2282,8 +2333,11 @@
             try {
                 var t = Player.getTracks(), i;
                 for (i = 0; i < t.audio.length && !audio; i++) if (t.audio[i].active) audio = t.audio[i].name || '';
+                // Short, like the audio beside it: the language where the
+                // track has one, the menu has the rest (issue #226).
                 for (i = 0; i < t.subtitle.length && !sub; i++)
-                    if (t.subtitle[i].active && !t.subtitle[i].off) sub = t.subtitle[i].name || '';
+                    if (t.subtitle[i].active && !t.subtitle[i].off)
+                        sub = OsdFormat.subtitle(t.subtitle[i].lang, t.subtitle[i].baseName || t.subtitle[i].name);
             } catch (e) {}
         }
         var a = document.getElementById('osd-audio'), s = document.getElementById('osd-sub');
@@ -2525,8 +2579,10 @@
         // would pull the cursor out of the list the user is in.
         if (visible && state.view !== 'player') return;
         var wasHidden = document.getElementById('osd-bottom').classList.contains('hidden');
-        // A track switched in the menu since the bars were last up.
-        if (visible && wasHidden) updateOsdTracks(false);
+        // A track switched in the menu since the bars were last up, or a
+        // picture size the player learned in the meantime.  Not while a
+        // file is still opening: the player then describes the one before.
+        if (visible && wasHidden && osdInfoReady()) updateOsdHdr(false);
         document.getElementById('osd-top').classList.toggle('hidden', !visible);
         document.getElementById('osd-bottom').classList.toggle('hidden', !visible);
         if (visible) {
@@ -2902,6 +2958,8 @@
      * cursor, for those that have one.  A row names its text in data-help;
      * a header's goes by the group it opens. */
     var GROUP_HELP = {
+        'grp-general': 'settings.desc.grp-general', 'grp-playback': 'settings.desc.grp-playback',
+        'grp-subs': 'settings.desc.grp-subs', 'grp-browse': 'settings.desc.grp-browse',
         'grp-servers': 'settings.desc.grp-servers', 'grp-smb': 'settings.desc.grp-smb',
         'grp-dav': 'settings.desc.grp-dav', 'grp-srv': 'settings.desc.grp-srv',
         'grp-cast': 'settings.desc.grp-cast', 'grp-backup': 'settings.desc.grp-backup',
@@ -3195,7 +3253,7 @@
         // 🔇 postfix when audio is silenced by the speed change so the OSD
         // makes the trade-off visible at a glance (issue #49).
         if (Player.isSpeedMuted && Player.isSpeedMuted()) label += ' 🔇';
-        btn.textContent = label;
+        (btn.querySelector('.ctrl-value') || btn).textContent = label;
     }
     /* Video aspect (user request: "remove the black bars").  Unlike playback
      * speed this IS persisted — someone who wants a filled screen wants it
@@ -3230,7 +3288,7 @@
         var btn = document.getElementById('btn-aspect');
         if (!btn) return;
         var mode = Settings.get('aspectMode');
-        btn.textContent = AspectRatio.shortFor(mode);
+        (btn.querySelector('.ctrl-value') || btn).textContent = AspectRatio.shortFor(mode);
         // Highlight whenever the picture is NOT in the default fit mode, so
         // a cropped/stretched picture is never a mystery.
         btn.classList.toggle('aspect-on', AspectRatio.isKnown(mode) && mode !== 'fit');
