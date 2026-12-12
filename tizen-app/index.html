@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <!-- i18n-pending keeps the page out of sight until js/i18n.js has put the
      chosen language in: the markup below is English, and a TV paints it
-     before the scripts at the end of <body> have loaded (issue #208). -->
-<html lang="en" class="i18n-pending">
+     before the scripts at the end of <body> have loaded (issue #208).
+     app-pending does the same until the app has drawn the icons and the
+     Continue watching row (issue #226). -->
+<html lang="en" class="i18n-pending app-pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
@@ -95,8 +97,8 @@
 
 <!-- ── URL input view ────────────────────────────────────────────────── -->
 <section id="view-url" class="view hidden">
-    <header class="brand small">
-        <img class="app-icon" src="icon.png" alt="">
+    <!-- The same header as the lists: the title top left, no logo. -->
+    <header class="view-head">
         <h1 data-i18n="home.url">Network stream</h1>
     </header>
 
@@ -109,8 +111,8 @@
 
     <div class="actions">
         <button class="btn primary" data-action="open-current-url" data-i18n="common.play">Play</button>
-        <button class="btn ghost"   data-action="save-current-url" data-i18n="saved.save">☆ Save</button>
-        <button class="btn ghost"   data-action="fetch-remote-url" data-i18n="url.fromDevice">📲 Get URL from device</button>
+        <button class="btn ghost"   data-action="save-current-url"><span data-icon="star"></span><span data-i18n="saved.save">Save</span></button>
+        <button class="btn ghost"   data-action="fetch-remote-url"><span data-icon="smartphone"></span><span data-i18n="url.fromDevice">Get URL from device</span></button>
         <!-- No Cancel: the remote's Back key does that (issue #126). -->
     </div>
 
@@ -310,8 +312,8 @@
             </div>
             <div class="ctrl-group right">
                 <button class="ctrl ctrl-text" data-action="open-track-menu"><span data-icon="captions"></span><span data-i18n="tracks.title">Tracks</span></button>
-                <button class="ctrl ctrl-text" data-action="open-speed-picker" id="btn-speed" title="Playback speed" data-i18n-title="player.speed">1×</button>
-                <button class="ctrl ctrl-text" data-action="open-aspect-picker" id="btn-aspect" title="Aspect ratio / zoom" data-i18n-title="player.aspect">Fit</button>
+                <button class="ctrl ctrl-text" data-action="open-speed-picker" id="btn-speed" title="Playback speed" data-i18n-title="player.speed"><span data-icon="gauge"></span><span class="ctrl-value">1×</span></button>
+                <button class="ctrl ctrl-text" data-action="open-aspect-picker" id="btn-aspect" title="Aspect ratio / zoom" data-i18n-title="player.aspect"><span data-icon="aspect"></span><span class="ctrl-value">Fit</span></button>
                 <button class="ctrl" data-action="open-file-info" title="File info" data-i18n-title="info.title"><span data-icon="info"></span></button>
             </div>
         </div>

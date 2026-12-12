@@ -175,7 +175,7 @@ function pageDocument(className, querySelectorAll) {
 }
 
 test('index.html starts hidden and the stylesheet is what hides it', function () {
-    assert.match(read('index.html'), /<html[^>]*\sclass="i18n-pending"/);
+    assert.match(read('index.html'), /<html[^>]*\sclass="i18n-pending[ "]/);
     assert.match(read('css/style.css'), /html\.i18n-pending body\s*\{\s*visibility:\s*hidden;?\s*\}/);
 });
 
