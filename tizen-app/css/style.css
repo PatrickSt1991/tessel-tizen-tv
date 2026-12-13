@@ -257,7 +257,16 @@ button:focus { outline: none; }
     padding: 0 6px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.continue-name { font-size: var(--fs-body); font-weight: 600; }
+/* The name on up to two lines: episode titles are long, and the end of
+ * one is what tells two episodes apart (issue #226).  Two lines are kept
+ * free on every card so the row stays even. */
+.continue-name {
+    font-size: var(--fs-body); font-weight: 600;
+    white-space: normal;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    line-height: 1.25; height: 2.5em;
+    word-break: break-word;
+}
 .continue-sub  { font-size: var(--fs-min); color: var(--fg-mute); min-height: 30px; }
 .tile:focus .continue-sub, .tile.focused .continue-sub { color: var(--focus-mute); }
 #view-home .hint { margin-top: auto; text-align: center; }
