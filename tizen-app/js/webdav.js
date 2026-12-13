@@ -271,7 +271,8 @@ var WebDAV = (function () {
                     var audio = FileTypes.kind(e.name) === 'audio';
                     return { uri: playableUrl(join(path, e.name), srv), title: e.name, subtitles: sidecars[e.name] || [],
                              // Tags come off the server itself, not the box's HLS.
-                             tagSrc: audio ? streamUrl(join(path, e.name), srv) : null, art: audio ? art : null };
+                             tagSrc: audio ? streamUrl(join(path, e.name), srv) : null,
+                             art: audio ? art : MediaMeta.artUri(meta.of(e.name), locate) };
                 });
             var pictures = entries
                 .filter(function (e) { return !e.isDir && FileTypes.kind(e.name) === 'image'; })

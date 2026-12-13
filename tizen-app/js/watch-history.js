@@ -139,6 +139,23 @@ var WatchHistory = (function () {
             }
             return n;
         }
+        /* The same file under another URI from now on (issue #226): its
+         * watched mark and position go along, unless the new URI has newer
+         * ones of its own.  Return whether anything moved. */
+        function move(from, to) {
+            from = keyOf(from); to = keyOf(to);
+            if (!from || !to || from === to) return false;
+            var moved = false;
+            [[WATCHED_KEY, watchedTs], [RESUME_KEY, resumeTs]].forEach(function (kt) {
+                var m = read(kt[0]);
+                if (!m[from]) return;
+                if (!m[to] || (kt[1](m[from]) || 0) > (kt[1](m[to]) || 0)) m[to] = m[from];
+                delete m[from];
+                write(kt[0], m);
+                moved = true;
+            });
+            return moved;
+        }
         /* Return the stored keys starting with prefix (a folder's uri plus
          * "/"): files with history in that folder or its subfolders.  What
          * comes back is for forget(); a USB file's key is not its URI. */
@@ -241,7 +258,7 @@ var WatchHistory = (function () {
             RESUME_MIN_MS: RESUME_MIN_MS, WATCHED_FRACTION: WATCHED_FRACTION,
             isWatched: isWatched, markWatched: markWatched,
             resumePosFor: resumePosFor, saveResumePos: saveResumePos, clearResumePos: clearResumePos,
-            forget: forget, urisUnder: urisUnder, forgetUnder: forgetUnder, snapshot: snapshot,
+            forget: forget, move: move, urisUnder: urisUnder, forgetUnder: forgetUnder, snapshot: snapshot,
             entries: entries, applyEntries: applyEntries
         };
     }

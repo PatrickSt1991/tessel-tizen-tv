@@ -57,6 +57,76 @@
     function setRecent(list) {
         try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) {}
     }
+    /* Take one file off Recently Played, and so off Continue watching. */
+    function removeRecent(uri) {
+        var key = UsbPaths.key(uri);
+        setRecent(getRecent().filter(function (x) { return UsbPaths.key(x.uri) !== key; }));
+    }
+
+    /* A share file stays in Recently Played under the URL it played from
+     * then: straight off the share, or through the transcode server with
+     * the server's address and token in it.  Opened from there later, that
+     * may be the wrong way by now: an MKV with DTS sound that went straight
+     * to the TV before a transcode server was paired cannot play that way,
+     * while the same file from its folder goes through the server (issue
+     * #226).  Each entry is brought to the URL the file gets today, its
+     * watched mark and position along with it, and a file kept under two
+     * URLs becomes one entry. */
+    function shareRefOfOld(uri) {
+        if (typeof SMB === 'undefined' || !SMB.historyRef) return null;
+        var ref = SMB.historyRef(uri);
+        if (ref) return ref;
+        // A /play URL of a transcode server at another address than today's.
+        var u = String(uri || '');
+        if (!/^https?:\/\/[^\/?#]+\/play\?/.test(u) || /[?&](dav|src)=/.test(u)) return null;
+        function q(n) {
+            var m = new RegExp('[?&]' + n + '=([^&]*)').exec(u);
+            try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; }
+        }
+        var path = q('path');
+        if (!path) return null;
+        var host = q('host'), share = q('share');
+        var srv = host ? (SMB.findServer ? SMB.findServer(host, share) : null) : '';
+        return srv === null ? null : { srv: srv, path: path };
+    }
+    function refreshRecent() {
+        if (typeof SMB === 'undefined' || !SMB.historyKey) return;
+        var list = getRecent(), out = [], seen = {}, changed = false;
+        list.forEach(function (e) {
+            var ref = shareRefOfOld(e.uri);
+            var now = ref ? SMB.historyKey(ref.srv, ref.path) : null;
+            if (now && now !== e.uri) {
+                WatchHistory.move(e.uri, now);
+                if (typeof Debug !== 'undefined') Debug.browse('recent: ' + e.title + ' now plays from ' + now.split('?')[0]);
+                e.uri = now;
+                changed = true;
+            }
+            var k = UsbPaths.key(e.uri);
+            if (seen[k]) { changed = true; return; }   // the newer one is kept
+            seen[k] = true;
+            out.push(e);
+        });
+        if (changed) setRecent(out);
+    }
+
+    /* Where a Recently Played entry is, for the line beside its name: the
+     * share and folder, the drive and folder, or a stream's address, never
+     * the URL with its token (issue #226). */
+    function recentWhere(uri) {
+        var u = String(uri || '');
+        var ref = shareRefOfOld(u);
+        if (ref) {
+            var srv = SMB.serverById ? SMB.serverById(ref.srv) : null;
+            var dir = ref.path.replace(/\/[^\/]*$/, '');
+            return (srv && srv.host ? '\\\\' + srv.host + '\\' + srv.share : '') + dir.replace(/\//g, '\\');
+        }
+        var usb = UsbPaths.split(u);
+        if (usb) return 'USB' + usb.rest.replace(/\/[^\/]*$/, '');
+        var m = /^([a-z]+):\/\/([^\/?#]*)([^?#]*)/i.exec(u);
+        if (m && /^file$/i.test(m[1])) return m[3].replace(/\/[^\/]*$/, '');
+        if (m) return m[2] + m[3].replace(/\/[^\/]*$/, '');
+        return u.replace(/\/[^\/]*$/, '');
+    }
 
     function clearRecent() {
         try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
@@ -154,6 +224,7 @@
 
     function continueItems() {
         if (!Settings.get('recentHistory')) return [];
+        refreshRecent();
         var hist = WatchHistory.snapshot(), list = getRecent(), out = [];
         for (var i = 0; i < list.length && out.length < CONTINUE_MAX; i++) {
             var seen = hist.state(list[i].uri);
@@ -165,11 +236,23 @@
     /* The icon for a card without a picture: by what the file is, and a
      * globe for a stream, which has no extension to go by. */
     function continueIcon(item) {
-        var kind = FileTypes.kind(String(item.uri || '').split(/[?#]/)[0]);
+        // By the name first: a share file's URL ends in /play or /smb/stream,
+        // with the file in its query, and read as a stream (issue #226).
+        var kind = FileTypes.kind(item.title || '');
+        if (kind === 'other') kind = FileTypes.kind(String(item.uri || '').split(/[?#]/)[0]);
         if (kind === 'audio') return 'music';
         if (kind === 'image') return 'image';
         if (kind === 'other' && /^(https?|rtsp|rtmp|rtp|udp|mms):/i.test(item.uri || '')) return 'globe';
         return 'film';
+    }
+
+    /* A card's name without a media file's ending, as the DLNA list shows
+     * one: "S28E01 - Pilot", not "S28E01 - Pilot.mkv". */
+    function cardTitle(t) {
+        t = String(t || '');
+        if (!/[^.]\.[A-Za-z0-9]{2,5}$/.test(t)) return t;
+        var k = FileTypes.kind(t);
+        return k === 'video' || k === 'audio' ? t.replace(/\.[A-Za-z0-9]{2,5}$/, '') : t;
     }
 
     /* The second line of the source tiles is one line.  Where it does not
@@ -217,6 +300,66 @@
         });
     }
 
+    /* OK held down on a Continue watching card (issue #226): Play, or take
+     * it off the list.  A short press plays as before, on the key's release;
+     * should the release never come, the menu opens all the same, with Play
+     * on top. */
+    var HOLD_MS = 700;
+    var cardHold = null;            // { card, timer, menu }
+    function focusedCard() {
+        var el = state.view === 'home' ? document.querySelector('#home-continue .focused') : null;
+        return el && el.classList.contains('continue-card') ? el : null;
+    }
+    function holdCard(card) {
+        // A menu closed with Back leaves its hold behind.
+        if (cardHold && cardHold.menu && document.getElementById('picker').classList.contains('hidden')) {
+            Remote.pop(swallowHeldOk);
+            cardHold = null;
+        }
+        if (cardHold) return;       // the TV repeats a held key
+        cardHold = { card: card, menu: false };
+        cardHold.timer = setTimeout(function () {
+            if (!cardHold) return;
+            cardHold.menu = true;
+            cardMenu(card);
+        }, HOLD_MS);
+    }
+    function releaseCard() {
+        var h = cardHold;
+        if (!h) return;
+        clearTimeout(h.timer);
+        if (h.menu) { h.released = true; Remote.pop(swallowHeldOk); return; }
+        cardHold = null;
+        h.card.click();
+    }
+    /* While the key that opened the menu is still down, the TV keeps
+     * repeating it: those repeats must not pick Play in the menu. */
+    function swallowHeldOk(code) {
+        return code === Remote.KEY.ENTER && !!cardHold && cardHold.menu && !cardHold.released;
+    }
+    function cardMenu(card) {
+        var uri = card.dataset.uri, title = card.dataset.title;
+        openPicker(title, [
+            { code: 'play',   name: I18n.t('continue.play') },
+            { code: 'remove', name: I18n.t('continue.remove') }
+        ], 'play', function (val) {
+            Remote.pop(swallowHeldOk);
+            cardHold = null;
+            if (val === 'play') { card.click(); return; }
+            if (val !== 'remove') return;
+            removeRecent(uri);
+            UI.toast(I18n.t('recent.removed', title));
+            renderContinue();
+            UI.refreshFocusables();
+            var first = document.querySelector('#home-continue .continue-card') || document.querySelector('.home-tiles .tile');
+            if (first) UI.focusOn(first);
+        });
+        Remote.push(swallowHeldOk);
+    }
+    window.addEventListener('keyup', function (ev) {
+        if (ev.keyCode === Remote.KEY.ENTER && cardHold) releaseCard();
+    });
+
     /* PLAY on a Continue watching card: true when the cursor was on one. */
     function resumeFocusedCard() {
         var card = document.querySelector('#home-continue .focused');
@@ -241,6 +384,8 @@
         wrap.classList.toggle('hidden', !items.length);
         var hint = document.getElementById('hint-resume');
         if (hint) hint.classList.toggle('hidden', !items.length);
+        var hold = document.getElementById('hint-hold');
+        if (hold) hold.classList.toggle('hidden', !items.length);
         items.forEach(function (c, i) {
             var card = document.createElement('div');
             card.className = 'tile continue-card';
@@ -251,16 +396,32 @@
             card.innerHTML =
                 '<div class="continue-art"><span data-icon="' + continueIcon(c.item) + '"></span>' +
                     (c.seen.progress !== null ? progressBar(c.seen) : '') + '</div>' +
-                '<div class="continue-name">' + escapeHtml(c.item.title || '') + '</div>' +
+                '<div class="continue-name">' + escapeHtml(cardTitle(c.item.title)) + '</div>' +
                 '<div class="continue-sub">' + escapeHtml(left) + '</div>';
             if (typeof c.item.art === 'string' && c.item.art) {
                 var img = document.createElement('img');
                 img.alt = '';
-                // No picture after all: the icon underneath stays.
-                img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
+                var tried = false;
+                // No picture after all: the icon underneath stays.  One off a
+                // share may only want the service started and the share
+                // connected, which on the home screen nothing has done yet.
+                img.onerror = function () {
+                    var srv = !tried && typeof SMB !== 'undefined' && SMB.streamServerOf ? SMB.streamServerOf(img.src) : null;
+                    if (srv !== null && SMB.ensureConnected) {
+                        tried = true;
+                        SMB.ensureConnected(srv, function (e) {
+                            if (e) { if (img.parentNode) img.parentNode.removeChild(img); return; }
+                            img.src = c.item.art + (c.item.art.indexOf('?') >= 0 ? '&' : '?') + 'again=1';
+                        });
+                        return;
+                    }
+                    if (img.parentNode) img.parentNode.removeChild(img);
+                };
                 img.src = c.item.art;
                 card.firstChild.appendChild(img);
             }
+            card.dataset.uri = c.item.uri;
+            card.dataset.title = c.item.title || '';
             card.addEventListener('click', function () { playContinue(c.item.uri); });
             // PLAY: carry on where it stopped, without the question.
             card.resumeNow = function () {
@@ -1077,7 +1238,7 @@
                 .filter(function (e) { return e.playable; })
                 .map(function (e) {
                     return { uri: e.uri, title: e.name, subtitles: e.subtitles, file: e.file,
-                             art: e.kind === 'audio' ? art : null };
+                             art: e.kind === 'audio' ? art : MediaMeta.artUri(meta.of(e.name), locate) };
                 });
             // …and the pictures, which the viewer steps through the same way.
             var pictures = entries
@@ -1402,6 +1563,19 @@
         });
         return true;
     }
+    /* → on a row of Recently Played takes it off the list (issue #226). */
+    function removeRecentRow() {
+        var li = document.querySelector('#browse-list li.focused');
+        if (!li || !li.dataset.recent) return false;
+        var rows = Array.prototype.slice.call(li.parentNode.children);
+        var at = rows.indexOf(li);
+        var name = li.querySelector('.name') ? li.querySelector('.name').firstChild.textContent : '';
+        removeRecent(li.dataset.uri);
+        UI.toast(I18n.t('recent.removed', name));
+        if (!getRecent().length) { backToHome(); return true; }
+        openRecent(at);
+        return true;
+    }
     /* → on a folder row pins it to Favorites, or takes it off again; on the
      * Favorites list itself → takes the row away. */
     function toggleFavoriteRow() {
@@ -1483,7 +1657,8 @@
         })(0);
     }
 
-    function openRecent() {
+    function openRecent(focusAt) {
+        refreshRecent();
         var list = getRecent();
         if (!list.length) { UI.toast(I18n.t('recent.none')); return; }
         Session.at({ kind: 'recent' });
@@ -1507,19 +1682,20 @@
             var li = document.createElement('li');
             li.dataset.uri = entry.uri;
             li.dataset.dir = '0';
+            li.dataset.recent = '1';       // → takes it off the list
             // The same marks as in a folder: a check when watched, a bar
             // when there is a position to continue from (issue #196).
             var seen = hist.state(entry.uri);
             if (seen.watched) li.classList.add('watched-item');
             li.innerHTML = watchedIcon(seen.watched, 'recent') +
                            '<span class="name">' + escapeHtml(entry.title) + progressBar(seen) + '</span>' +
-                           '<span class="meta">' + escapeHtml(entry.uri) + '</span>';
+                           '<span class="meta">' + escapeHtml(recentWhere(entry.uri)) + '</span>';
             li.addEventListener('click', function () { play(entry); });
             ul.appendChild(li);
             rows.push({ li: li, entry: entry });
         });
         markNowPlaying();
-        UI.focusInList(ul);
+        UI.focusInList(ul, focusAt > 0 ? ul.children[Math.min(focusAt, ul.children.length - 1)] : null);
 
         /* A USB drive doesn't get the same mount every time it is plugged
          * in (USBDriveA1, then USBDriveB1), and an entry keeps the path
@@ -1554,7 +1730,7 @@
                     }
                     seen[row.entry.uri] = row.entry;
                     row.li.dataset.uri = row.entry.uri;
-                    row.li.lastElementChild.textContent = row.entry.uri;
+                    row.li.lastElementChild.textContent = recentWhere(row.entry.uri);
                 });
                 markNowPlaying();
                 if (focusLost) UI.focusInList(ul); else UI.refreshFocusables();
@@ -1743,6 +1919,7 @@
         var hint = document.getElementById('hint-save');
         var hintFav = document.getElementById('hint-fav');
         var hintForget = document.getElementById('hint-forget');
+        var hintRemove = document.getElementById('hint-remove');
         var hintPlay = document.getElementById('hint-play');
         var filter = document.getElementById('playlist-filter-wrap');
         var input = document.getElementById('playlist-filter');
@@ -1758,6 +1935,7 @@
             if (hintPlay) hintPlay.classList.toggle('hidden', !ul.querySelector(PLAY_ROWS));
             if (hint) hint.classList.toggle('hidden', !ul.querySelector('li[data-channel]'));
             if (hintFav) hintFav.classList.toggle('hidden', !ul.querySelector('li[data-fav]'));
+            if (hintRemove) hintRemove.classList.toggle('hidden', !ul.querySelector('li[data-recent]'));
             // Also show it for folders, since files below them may have history.
             if (hintForget) hintForget.classList.toggle('hidden', !ul.querySelector('li[data-seen], li[data-history][data-dir="1"]'));
             if (filter) filter.classList.toggle('hidden', !ul.querySelector('li[data-playlist]'));
@@ -4113,7 +4291,7 @@
                 }
                 if (caretCanMove(+1)) return false;
                 if (state.view === 'settings' && !pickerOpen && settingsSideways(+1)) return true;
-                if (browseShowing() && !pickerOpen && (toggleSavedChannel() || toggleFavoriteRow())) return true;
+                if (browseShowing() && !pickerOpen && (removeRecentRow() || toggleSavedChannel() || toggleFavoriteRow())) return true;
                 UI.moveFocus('right'); return true;
             case K.ENTER:
                 // In player view: OK activates the focused OSD button if the OSD
@@ -4129,6 +4307,7 @@
                     if (!UI.activateFocused()) flashOSD();
                     return true;
                 }
+                if (!pickerOpen && focusedCard()) { holdCard(focusedCard()); return true; }
                 // A text field: let OK through untouched.  That key press is
                 // the user action that opens the on-screen keyboard — merely
                 // landing on the field no longer does (config.xml, issue #111).

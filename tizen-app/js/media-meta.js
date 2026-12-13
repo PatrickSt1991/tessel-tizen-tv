@@ -246,6 +246,13 @@ var MediaMeta = (function () {
         };
     }
 
+    /* The picture found for a video, as a URL an <img> takes, or null: what
+     * a Continue watching card and Recently Played show for it (issue #226). */
+    function artUri(found, locate) {
+        var a = found && found.art && locate(found.art);
+        return a && a.uri ? a.uri : null;
+    }
+
     function $(id) { return document.getElementById(id); }
 
     /* Pictures of the rows near the screen, and only those: a season is
@@ -415,6 +422,7 @@ var MediaMeta = (function () {
         parse:     parse,
         forFolder: forFolder,
         tag:       tag,
+        artUri:    artUri,
         init:      init
     };
 })();

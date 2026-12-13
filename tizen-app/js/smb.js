@@ -847,7 +847,9 @@ var SMB = (function () {
                     return { uri: playableUrl(join(path, e.name), current), title: e.name, subtitles: sidecars[e.name] || [],
                              // Tags come off the share itself, not the transcode server's HLS.
                              tagSrc: FileTypes.kind(e.name) === 'audio' ? streamUrl(join(path, e.name), current) : null,
-                             art:    FileTypes.kind(e.name) === 'audio' ? art : null };
+                             // Music: the folder's cover.  A film: its own picture (Film.jpg,
+                             // poster.jpg), so Recently Played can show it (issue #226).
+                             art:    FileTypes.kind(e.name) === 'audio' ? art : MediaMeta.artUri(meta.of(e.name), locate) };
                 });
             // Pictures and text come straight off the smbproxy: the transcode
             // server only knows how to turn things into video.

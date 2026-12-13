@@ -89,7 +89,8 @@ test('a Continue watching card plays from the home screen, not by way of Recentl
     assert.ok(/UsbPaths\.relocate\(/.test(play), 'a USB file is found on the drive as it is mounted now');
     assert.ok(/state\.view !== 'home'/.test(play), 'not when the screen was left meanwhile');
     assert.ok(/card\.addEventListener\('click', function \(\) \{ playContinue\(c\.item\.uri\); \}\);/.test(APPJS));
-    assert.ok(/function openRecent\(\) \{/.test(APPJS), 'the list no longer starts a file by itself');
+    // Its one argument is the row to put the cursor on (after → took one away).
+    assert.ok(/function openRecent\(focusAt\) \{/.test(APPJS), 'the list no longer starts a file by itself');
 });
 
 test('the player has a badge for the audio track and one for the subtitle', function () {
