@@ -262,6 +262,8 @@
   "srv.pairFailed": "Pairing failed: {0}",
   "srv.removed": "Transcode server removed",
   "player.resumedFrom": "Resumed from {0}",
+  "player.reconnected": "The connection dropped, picked up again at {0}",
+  "player.connectionLost": "The connection to the share broke off before the end of the file.",
   "player.buffering": "Buffering…",
   "player.finished": "Playback finished",
   "url.enterFirst": "Enter a URL first",
