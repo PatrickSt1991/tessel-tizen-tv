@@ -6,8 +6,11 @@ var fs     = require('fs');
 var vm     = require('vm');
 var path   = require('path');
 
+/* Read as LF: a Windows checkout (core.autocrlf) hands back CRLF, and the
+ * slicing below looks for LF-only boundaries. */
 var SRC = fs.readFileSync(
-    path.join(__dirname, '../../tizen-app/service/service.js'), 'utf8');
+    path.join(__dirname, '../../tizen-app/service/service.js'), 'utf8')
+    .replace(/\r\n/g, '\n');
 
 /* service.js opens sockets and starts listening the moment it is required, so
  * lift just the NT-status table and its helpers out of the source and run

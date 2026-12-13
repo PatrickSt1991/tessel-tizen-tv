@@ -1388,6 +1388,23 @@ button:focus { outline: none; }
     color: var(--fg-mute);
     line-height: 1.5;
 }
+/* The web remote's links (js/webui-bridge.js): the addresses a phone opens. */
+.webui-links {
+    margin: 10px 0 0 0;
+    padding: 0 4px;
+}
+.webui-link {
+    font-size: var(--fs-min);
+    color: var(--fg-mute);
+    line-height: 1.6;
+    word-break: break-all;
+    padding: 6px 0;
+}
+/* The four digits, big enough to read from the sofa. */
+.webui-code {
+    letter-spacing: 0.22em;
+    font-variant-numeric: tabular-nums;
+}
 
 /* ── Picker overlay (settings options, modal) ────────────────────── */
 .picker {

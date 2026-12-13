@@ -26,6 +26,7 @@ A media player for Samsung Tizen TVs. It plays what is on your USB drive, your N
 - **Film and episode info:** posters and details from JRiver, Kodi, Jellyfin or Emby files next to a video. No library to scan
 - **Favorites and Recently Played:** the next episode is one step from the home screen
 - **Cast a link from your phone:** scan a QR code once, paste a link, it plays
+- **Web remote:** *Settings → Web remote* hands you a private link. Open it on a phone or a PC on the same network to play, pause, seek, send a link and browse your SMB and WebDAV shares from there
 - **INFO:** codec, resolution, HDR type, audio and subtitle tracks of what is playing
 - **Network access is yours to limit:** everything, only your own servers (the default), or none
 - **[Transcode server](transcode-server/)** for what the TV can't decode (DivX, DTS, TrueHD) and for real 5.1 to a soundbar
@@ -57,6 +58,7 @@ Install `tessel-lite.wgt` from [Releases](https://github.com/PatrickSt1991/tesse
 - [Playback notes](docs/PLAYBACK-NOTES.md): files the TV can't decode, 5.1 that comes out as stereo
 - [Transcode server](transcode-server/README.md): Docker or native binaries, pairing, surround
 - [Cast from another device](docs/SEND-URL-FROM-DEVICE.md)
+- [The web remote](docs/WEB-REMOTE.md): the TV in a browser tab
 - [Files onto the USB stick from your PC](docs/REMOTE.md)
 - [Reading the app's log](docs/DEBUG-LOG.md)
 - [Why a web app and not native](docs/WHY-WEB-APP.md)

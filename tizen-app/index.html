@@ -606,6 +606,17 @@
                     </div>
                 </div>
             </div>
+            <!-- The remote page (js/webui-bridge.js).  The TV mints the key and
+                 the addresses below are the ones the page is opened with. -->
+            <button class="settings-row" data-action="webui-toggle" data-help="webui.hint">
+                <span class="settings-label" data-i18n="webui.enable">Web remote</span>
+                <span class="settings-value" id="webui-status-value" data-i18n="webui.off">Off</span>
+            </button>
+            <button class="settings-row" data-action="webui-new-key">
+                <span class="settings-label" data-i18n="webui.newKey">New code for the remote</span>
+                <span class="settings-value webui-code" id="webui-code-value">—</span>
+            </button>
+            <div class="webui-links" id="webui-links"></div>
         </div>
 
         <button class="settings-section-toggle" data-toggle="grp-backup" aria-expanded="false">
@@ -688,6 +699,7 @@
 <script src="js/player.js"></script>
 <script src="js/qrcode.js"></script>
 <script src="js/url-drop.js"></script>
+<script src="js/webui-bridge.js"></script>
 <script src="js/server.js"></script>
 <script src="js/smb.js"></script>
 <script src="js/dlna.js"></script>

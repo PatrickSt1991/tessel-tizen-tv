@@ -599,6 +599,10 @@
             });
         });
 
+        // The web remote picks up where it was left: on if the user turned it
+        // on, answering the service's command queue.
+        if (typeof WebUI !== 'undefined') WebUI.init();
+
         // Global remote handler — dispatched per current view
         Remote.push(globalKeyHandler);
 
@@ -911,6 +915,14 @@
             case 'setting-subtitle-weight':   openSubtitlePicker('subtitleWeight',   I18n.t('settings.subWeight'),   SubtitleStyle.forWeight());   break;
             case 'setting-subtitle-position': openSubtitlePicker('subtitlePosition', I18n.t('settings.subPosition'), SubtitleStyle.forPosition()); break;
             case 'setting-subtitle-bg':       openSubtitlePicker('subtitleBg',       I18n.t('settings.subBg'),       SubtitleStyle.forBg());       break;
+            case 'webui-toggle':
+                if (WebUI.enabled()) { WebUI.disable(); }
+                else { WebUI.arm(function (err) { if (err) UI.toast(err.message); renderWebuiBlock(); }); }
+                renderWebuiBlock();
+                break;
+            case 'webui-new-key':
+                WebUI.arm(function (err) { if (err) UI.toast(err.message); renderWebuiBlock(); });
+                break;
             case 'close-picker':       closePicker(); break;
         }
     }
@@ -1137,6 +1149,25 @@
             if (typeof Debug !== 'undefined') Debug.error('pair-qr: ' + e);
             qrEl.textContent = '';
         }
+    }
+    /* The web remote's state and, once it is on, the addresses a phone opens
+     * it with.  The key is the password: anyone with the link is on the LAN
+     * and can start playback, so it is minted here and never shown as text. */
+    function renderWebuiBlock() {
+        var el = document.getElementById('webui-status-value');
+        if (el) el.textContent = I18n.t(WebUI.enabled() ? 'common.on' : 'common.off');
+        var code = document.getElementById('webui-code-value');
+        if (code) code.textContent = WebUI.key() || '—';
+        var box = document.getElementById('webui-links');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!WebUI.enabled()) return;
+        WebUI.links().forEach(function (u) {
+            var row = document.createElement('div');
+            row.className = 'webui-link';
+            row.textContent = u;
+            box.appendChild(row);
+        });
     }
     function urlBaseName(url) {
         try {
@@ -3312,6 +3343,7 @@
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
         document.getElementById('setting-show-support-value').textContent  = I18n.t(Settings.get('showSupport') ? 'common.on' : 'common.off');
         document.getElementById('support-block').classList.toggle('hidden', !Settings.get('showSupport'));
+        renderWebuiBlock();
         document.getElementById('setting-slideshow-interval-value').textContent = slideshowName(Settings.get('slideshowSeconds'));
         document.getElementById('setting-subtitle-size-value').textContent     = SubtitleStyle.nameForSize(Settings.get('subtitleSize'));
         document.getElementById('setting-subtitle-font-value').textContent     = SubtitleStyle.nameForFont(Settings.get('subtitleFont'));

@@ -16,7 +16,10 @@
  *                       → { ok, path, size }: the text as a file on the
  *                         share, overwritten if it exists (the backup and
  *                         the debug log, issue #132)
- *   GET  /smb/ping                    → { ok:true, connected } liveness check
+ *   GET  /smb/ping                    → { ok:true, connected, features } liveness
+ *                                       check; features names what this build of
+ *                                       the service can do, so a page updated on
+ *                                       top of an older service can tell
  *   GET  /dlna/discover, POST /dlna/browse
  *                       → DLNA media servers on the LAN and their folders
  *                         (see the DLNA block near the bottom)
@@ -67,6 +70,13 @@ if (typeof Buffer.from !== 'function') {
 }
 
 var PORT        = 8127;
+
+/* What this build of the service can do, listed by /smb/ping.  A TV that was
+ * updated while its old service kept running answers on the port, but only with
+ * the routes of the build before: the app asks for this list and says so
+ * instead of showing whatever the missing route returns. */
+var SERVICE_FEATURES = ['webui'];
+
 /* Every interface, not loopback: on Tizen 10 the page may not reach its own
  * service over 127.0.0.1 and talks to the TV's LAN address instead. The
  * handler still answers only this TV (fromThisTv): the SMB endpoints carry
@@ -1803,20 +1813,31 @@ function handleShares(req, res) {
     });
 }
 
-function handleList(req, res, query) {
+/* One share's folder as [{ name, isDir, size }]: cb(err, entries).
+ * The web remote (service/webui.js) lists through this too, so the phone and
+ * the TV see the same listing. */
+function listEntries(query, cb) {
     var creds = credsFor(query);
-    if (!creds) return sendJson(res, 409, { ok: false, error: 'not connected' });
+    if (!creds) return cb(new Error('not connected'));
     var path = query.path || '';
     getConn(creds, function (err, c) {
-        if (err) return sendJson(res, 502, { ok: false, error: err.message });
+        if (err) return cb(err);
         c.list(path, function (e2, entries) {
-            if (e2) return sendJson(res, 502, { ok: false, error: e2.message });
+            if (e2) return cb(e2);
             entries.sort(function (a, b) {
                 if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
                 return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
             });
-            sendJson(res, 200, { ok: true, path: path, entries: entries });
+            cb(null, entries);
         });
+    });
+}
+
+function handleList(req, res, query) {
+    var path = query.path || '';
+    listEntries(query, function (err, entries) {
+        if (err) return sendJson(res, err.message === 'not connected' ? 409 : 502, { ok: false, error: err.message });
+        sendJson(res, 200, { ok: true, path: path, entries: entries });
     });
 }
 
@@ -3030,14 +3051,20 @@ function handleDavConnect(req, res) {
     });
 }
 
-function handleDavList(req, res, query) {
+/* One WebDAV collection as [{ name, isDir, size }]: cb(err, entries). */
+function davEntries(query, cb) {
     var server = davServerOf(query);
-    if (!server) return sendJson(res, 409, { ok: false, code: 'other', error: 'not connected' });
+    if (!server) return cb(new Error('not connected'));
+    davPropfind(server, query.path || '', 1, cb);
+}
+
+function handleDavList(req, res, query) {
     var path = query.path || '';
-    davPropfind(server, path, 1, function (err, entries) {
+    davEntries(query, function (err, entries) {
         if (err) {
             log('DAV_LIST_FAIL', { path: path, code: err.code, error: err.message });
-            return sendJson(res, 502, { ok: false, code: err.code, error: err.message });
+            return sendJson(res, err.message === 'not connected' ? 409 : 502,
+                            { ok: false, code: err.code || 'other', error: err.message });
         }
         log('DAV_LIST_OK', { path: path, entries: entries.length });
         sendJson(res, 200, { ok: true, path: path, entries: entries });
@@ -3082,12 +3109,49 @@ function handleDavStream(req, res, query) {
     });
 }
 
-var server = http.createServer(function (req, res) {
-    if (!fromThisTv(req)) { cors(res, 403, 'text/plain'); return res.end('Forbidden'); }
-    var u = require('url').parse(req.url, true);
-    if (req.method === 'OPTIONS') { cors(res, 204, 'text/plain', null, req); return res.end(); }
+/* The web remote, which a phone opens over the LAN: it is the one thing here
+ * that a peer other than the TV may reach, and only with the key the TV minted
+ * (POST /webui/api/arm).  A request without that key falls through to the
+ * guard below and gets the same 403 as every other route.
+ *
+ * Loaded on first use, not at the top: the tests that run this file in a
+ * sandbox hand it a require() that only knows Node's own modules, and keeping
+ * the load inside the route leaves them working as they were. */
+var WebUI = null;
+function webui() {
+    if (!WebUI) WebUI = require('./webui.js');
+    return WebUI;
+}
 
-    if (u.pathname === '/smb/ping')        return sendJson(res, 200, { ok: true, connected: !!credsById[''], servers: Object.keys(credsById), dav: Object.keys(davById) });
+function webuiContext() {
+    return {
+        port: PORT,
+        cors: cors,
+        sendJson: sendJson,
+        log: log,
+        lanAddress: lanAddress,
+        credsById: function () { return credsById; },
+        davById: function () { return davById; },
+        listEntries: listEntries,
+        davEntries: davEntries
+    };
+}
+
+var server = http.createServer(function (req, res) {
+    var u = require('url').parse(req.url, true);
+    var remote = u.pathname.indexOf('/webui') === 0;
+    var web = remote ? webui() : null;
+    /* The page itself is worth nothing without the key: it is the form that
+     * asks for the four digits, so it has to open before anyone can type them.
+     * Everything under /webui/api/ stays behind the key. */
+    var pageOnly = u.pathname === '/webui' || u.pathname === '/webui/';
+    if (!fromThisTv(req) && !pageOnly) {
+        if (!web || !web.authorized(u.query)) { cors(res, 403, 'text/plain'); return res.end('Forbidden'); }
+    }
+    if (req.method === 'OPTIONS') { cors(res, 204, 'text/plain', null, req); return res.end(); }
+    if (web) return web.handle(req, res, u, webuiContext());
+
+    if (u.pathname === '/smb/ping')        return sendJson(res, 200, { ok: true, connected: !!credsById[''], servers: Object.keys(credsById), dav: Object.keys(davById), features: SERVICE_FEATURES });
     if (u.pathname === '/smb/debug/logs')  return sendJson(res, 200, { logs: LOGS });
     if (u.pathname === '/smb/connect' && req.method === 'POST') return handleConnect(req, res);
     if (u.pathname === '/smb/shares' && req.method === 'POST')  return handleShares(req, res);
@@ -3130,12 +3194,16 @@ function startServer() {
     try {
         if (typeof server.listen === 'function') {
             server.listen(PORT, LISTEN_HOST, function () {
-                log('SMB_PROXY_LISTENING', LISTEN_HOST + ':' + PORT);
+                log('SMB_PROXY_LISTENING', LISTEN_HOST + ':' + PORT + ' features=' + SERVICE_FEATURES.join(','));
             });
         }
         if (typeof server.on === 'function') {
             server.on('error', function (err) {
                 log('SMB_PROXY_ERROR', err && err.message);
+                // 8127 taken means the service of the build before this one is
+                // still running: it holds the shares, so it is the one to keep.
+                if (err && err.code === 'EADDRINUSE')
+                    log('SMB_PROXY_PORT_BUSY', PORT + ' held by another service; this build answers nothing');
             });
         }
     } catch (e) {

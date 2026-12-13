@@ -10,11 +10,16 @@ var fs     = require('fs');
 var path   = require('path');
 
 var APP   = path.join(__dirname, '../../tizen-app');
-var HTML  = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
-var APPJS = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
-var UIJS  = fs.readFileSync(path.join(APP, 'js/ui.js'), 'utf8');
-var FPJS  = fs.readFileSync(path.join(APP, 'js/folder-play.js'), 'utf8');
-var CSS   = fs.readFileSync(path.join(APP, 'css/style.css'), 'utf8');
+/* LF only: the slices below look for LF boundaries, and a Windows checkout
+ * (core.autocrlf) hands the sources back with CRLF. */
+function src(rel) {
+    return fs.readFileSync(path.join(APP, rel), 'utf8').replace(/\r\n/g, '\n');
+}
+var HTML  = src('index.html');
+var APPJS = src('js/app.js');
+var UIJS  = src('js/ui.js');
+var FPJS  = src('js/folder-play.js');
+var CSS   = src('css/style.css');
 
 function json(name) { return JSON.parse(fs.readFileSync(path.join(APP, 'i18n', name), 'utf8')); }
 function fn(src, name) {

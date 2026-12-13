@@ -100,7 +100,12 @@ var Settings = (function () {
         // object, so a key that isn't here is silently dropped on the next
         // launch — which regenerated the code on every app start and quietly
         // unpaired every phone that had scanned the QR.
-        urlDropCode:      ''
+        urlDropCode:      '',
+        // The web remote (js/webui-bridge.js): whether the TV page answers the
+        // service's command queue, and the key a phone opens /webui with.
+        // Both are listed here so a restart keeps them.
+        webuiEnabled:     false,
+        webuiKey:         ''
     };
     var cache = null;
 
