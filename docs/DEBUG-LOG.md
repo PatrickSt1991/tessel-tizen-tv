@@ -13,8 +13,9 @@ and needs nothing switched on first. To see it live:
 The SMB code logs under the `[SMB]` tag: what was saved (server, port, share,
 user, password length), why the share browser sent you back to Settings, the
 service launch, and the connection itself. Lines starting `svc` come from the
-background service that speaks SMB2 (its `NEGOTIATE` / `SESSION_SETUP` /
-`TREE_CONNECT` trail and socket errors); the service runs as a separate process
+background service that speaks SMB2, or SMB1 to a server that has nothing
+newer (its `NEGOTIATE` / `SESSION_SETUP` / `TREE_CONNECT` trail and socket
+errors; `SMB1_TRY` marks the switch, and SMB1 lines start `SMB1_`); the service runs as a separate process
 and does not show up in `chrome://inspect`, so the app pulls its log and
 forwards it after each connection step.
 
