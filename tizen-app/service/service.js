@@ -538,6 +538,7 @@ SmbConnection.prototype.connect = function (done) {
     }, 8000);
 
     this.socket = net.connect(this.port, this.host, function () {
+        self.tcpOpen = true;
         log('SMB_TCP_OPEN', self.host + ':' + self.port);
         self._negotiate(function (err) {
             if (err) return finish(err);
@@ -1219,6 +1220,461 @@ SmbConnection.prototype.listShares = function (done) {
 };
 
 /* ============================================================================
+ * SMB1 ("NT LM 0.12", CIFS), for a server that speaks nothing newer (issue
+ * #232): a router with a USB disk, an old NAS.  Such a server closes the
+ * connection on an SMB2 NEGOTIATE.  Same surface as SmbConnection (connect,
+ * list, open, read, write, putFile, close, listShares) so nothing above the
+ * connection knows which one it has.  Framing, NTLMSSP, the srvsvc share list
+ * and the socket handling are SmbConnection's own.  No signing: a server that
+ * requires it on SMB1 is refused with a message that says so.
+ * ==========================================================================*/
+var SMB1 = {
+    CLOSE: 0x04, TRANS: 0x25, READ_ANDX: 0x2E, WRITE_ANDX: 0x2F, TRANS2: 0x32, FIND_CLOSE2: 0x34,
+    NEGOTIATE: 0x72, SESSION_SETUP_ANDX: 0x73, TREE_CONNECT_ANDX: 0x75, NT_CREATE_ANDX: 0xA2
+};
+var SMB1_NAME = {};
+(function () { for (var k in SMB1) SMB1_NAME[SMB1[k]] = k; })();
+var SMB1_FLAGS2 = 0xC001;          // UNICODE | NT_STATUS | LONG_NAMES
+var SMB1_FLAGS2_EXT_SEC = 0x0800;  // EXTENDED_SECURITY
+var CAP1 = { UNICODE: 0x4, LARGE_FILES: 0x8, NT_SMBS: 0x10, STATUS32: 0x40, LARGE_READX: 0x4000,
+             LARGE_WRITEX: 0x8000, EXTENDED_SECURITY: 0x80000000 };
+var SMB1_CHUNK = 61440;            // per READ_ANDX / WRITE_ANDX: what every SMB1 server takes
+var SMB1_DIALECT = 0x0100;         // logged as "NT1"
+var ST_NO_SUCH_FILE = 0xC000000F;
+
+/* An old server that never took up NT status codes answers with a DOS error
+ * class and code instead.  The ones that matter, as the NT status they mean. */
+function smb1Status(raw, nt) {
+    if (nt || raw === 0) return raw >>> 0;
+    var cls = raw & 0xFF, code = (raw >>> 16) & 0xFFFF;
+    if (cls === 1) {                                   // ERRDOS
+        if (code === 2)  return 0xC0000034;            // file not found
+        if (code === 3)  return 0xC000003A;            // path not found
+        if (code === 5)  return 0xC0000022;            // access denied
+        if (code === 18) return ST.NO_MORE_FILES;
+        if (code === 32) return 0xC0000043;            // sharing violation
+        if (code === 234) return ST.BUFFER_OVERFLOW;   // more data
+    }
+    if (cls === 2) {                                   // ERRSRV
+        if (code === 2)  return 0xC000006D;            // bad password
+        if (code === 4)  return 0xC0000022;            // access
+        if (code === 6)  return 0xC00000CC;            // no such share
+    }
+    return (0xC0000000 | (cls << 16) | code) >>> 0;    // unknown, but not success
+}
+
+function Smb1Connection(opts) {
+    SmbConnection.call(this, opts);
+    this.mid = 0;
+    this.uid = 0;
+    this.tid = 0;
+    this.ntStatus = true;
+    this.extSec = true;
+    this.maxBuffer = 4356;
+    this.serverCaps = 0;
+    this.serverKey = 0;
+    this.dialectName = 'NT1';
+}
+Smb1Connection.prototype._take = SmbConnection.prototype._take;
+Smb1Connection.prototype._frame = SmbConnection.prototype._frame;
+Smb1Connection.prototype.connect = SmbConnection.prototype.connect;
+Smb1Connection.prototype._buildNtlmType3 = SmbConnection.prototype._buildNtlmType3;
+Smb1Connection.prototype._buildAnonymousType3 = SmbConnection.prototype._buildAnonymousType3;
+Smb1Connection.prototype.putFile = SmbConnection.prototype.putFile;
+Smb1Connection.prototype.rpcCall = SmbConnection.prototype.rpcCall;
+Smb1Connection.prototype.listShares = SmbConnection.prototype.listShares;
+
+Smb1Connection.prototype._die = function (why) {
+    if (this.dead) return;
+    this.dead = true;
+    log('SMB_DEAD', { why: why, smb1: true, lastSent: SMB1_NAME[this.lastSentCmd] || ('0x' + (this.lastSentCmd || 0).toString(16)),
+                      pendingCount: Object.keys(this.pending).length });
+    var p = this.pending; this.pending = {};
+    for (var k in p) try { p[k](-1, null, null, 0); } catch (e) {}
+    try { if (this.socket) this.socket.destroy(); } catch (e) {}
+};
+
+/* A reply: cb(status, msg, words, bytesOffset), words a slice of msg. */
+Smb1Connection.prototype._dispatch = function (msg) {
+    if (msg.length < 35 || msg[0] !== 0xFF || msg[1] !== 0x53 || msg[2] !== 0x4D || msg[3] !== 0x42) {
+        log('SMB1_RECV_ODD', { len: msg.length, first: msg.length ? msg[0] : -1 });
+        return;
+    }
+    var cmd = msg[4];
+    var status = smb1Status(msg.readUInt32LE(5), this.ntStatus);
+    var mid = msg.readUInt16LE(30);
+    var wc = msg[32];
+    var words = msg.slice(33, 33 + wc * 2);
+    var bytesOff = 33 + wc * 2 + 2;
+    log('SMB1_RECV', { cmd: SMB1_NAME[cmd] || ('0x' + cmd.toString(16)), mid: mid, status: ntHex(status) +
+                       (ntName(status) ? ' ' + ntName(status) : ''), len: msg.length });
+    var cb = this.pending[mid];
+    if (!cb) return;
+    delete this.pending[mid];
+    cb(status, msg, words, bytesOff);
+};
+
+/* Header, words and bytes in one message; returns the MID it went out with. */
+Smb1Connection.prototype._send = function (cmd, words, data, cb) {
+    if (this.dead) { cb(-1, null, null, 0); return -1; }
+    this.mid = (this.mid % 0xFFFE) + 1;
+    var mid = this.mid;
+    var h = Buffer.alloc(32);
+    h.writeUInt32BE(0xFF534D42, 0);
+    h[4] = cmd;
+    h[9] = 0x18;                                             // CASE_INSENSITIVE | CANONICALIZED_PATHS
+    h.writeUInt16LE(SMB1_FLAGS2 | (this.extSec ? SMB1_FLAGS2_EXT_SEC : 0), 10);
+    h.writeUInt16LE(this.tid, 24);
+    h.writeUInt16LE(0x5445, 26);                             // PID
+    h.writeUInt16LE(this.uid, 28);
+    h.writeUInt16LE(mid, 30);
+    var wc = Buffer.alloc(1); wc[0] = words.length / 2;
+    var bc = Buffer.alloc(2); bc.writeUInt16LE(data.length, 0);
+    var packet = Buffer.concat([h, wc, words, bc, data]);
+    var pfx = Buffer.alloc(4);
+    pfx[1] = (packet.length >> 16) & 0xFF; pfx[2] = (packet.length >> 8) & 0xFF; pfx[3] = packet.length & 0xFF;
+    this.pending[mid] = cb;
+    this.lastSentCmd = cmd;
+    log('SMB1_SEND', { cmd: SMB1_NAME[cmd] || ('0x' + cmd.toString(16)), mid: mid, len: packet.length });
+    try { this.socket.write(Buffer.concat([pfx, packet])); }
+    catch (e) { this._die('write:' + e.message); }
+    return mid;
+};
+
+/* Offset of a field within the bytes, counted from the header start, padded up. */
+function smb1Pad(at, to) { return (to - (at % to)) % to; }
+function andX(words) { words[0] = 0xFF; words[1] = 0; words.writeUInt16LE(0, 2); return words; }
+function u64Split(n) { return { lo: n % 4294967296 >>> 0, hi: Math.floor(n / 4294967296) >>> 0 }; }
+
+Smb1Connection.prototype._negotiate = function (cb) {
+    var self = this;
+    var dialect = Buffer.concat([bytes([0x02]), asciiBytes('NT LM 0.12'), bytes([0])]);
+    this._send(SMB1.NEGOTIATE, Buffer.alloc(0), dialect, function (status, msg, w, bo) {
+        if (status !== ST.SUCCESS) return cb(new Error('SMB1 NEGOTIATE failed: ' + ntText(status)));
+        if (w.length < 34 || w.readUInt16LE(0) === 0xFFFF)
+            return cb(new Error('SMB1 NEGOTIATE: the server offers no dialect Tessel speaks (NT LM 0.12)'));
+        var secMode = w[2];
+        self.maxBuffer = w.readUInt32LE(7) || 4356;
+        self.serverKey = w.readUInt32LE(15);
+        self.serverCaps = w.readUInt32LE(19) >>> 0;
+        var chLen = w[33];
+        self.ntStatus = !!(self.serverCaps & CAP1.STATUS32);
+        self.extSec = !!(self.serverCaps & CAP1.EXTENDED_SECURITY);
+        var data = msg.slice(bo, bo + msg.readUInt16LE(bo - 2));
+        self.challenge = self.extSec ? null : data.slice(0, chLen);
+        self.dialect = SMB1_DIALECT;
+        self.maxRead  = (self.serverCaps & CAP1.LARGE_READX)  ? SMB1_CHUNK : Math.min(SMB1_CHUNK, self.maxBuffer - 64);
+        self.maxWrite = (self.serverCaps & CAP1.LARGE_WRITEX) ? SMB1_CHUNK : Math.min(SMB1_CHUNK, self.maxBuffer - 72);
+        log('SMB1_NEGOTIATE', { maxBuffer: self.maxBuffer, caps: '0x' + self.serverCaps.toString(16), extendedSecurity: self.extSec,
+                                userLevel: !!(secMode & 0x01), signingRequired: !!(secMode & 0x08),
+                                maxRead: self.maxRead, maxWrite: self.maxWrite });
+        if (secMode & 0x08)
+            return cb(new Error('the server requires SMB1 signing, which Tessel does not do: allow SMB2 or SMB3 on the server, or turn signing off for SMB1'));
+        if (self.maxRead < 512) return cb(new Error('SMB1: the server buffer is too small (' + self.maxBuffer + ' bytes)'));
+        cb(null);
+    });
+};
+
+/* Our capabilities in SESSION_SETUP. */
+Smb1Connection.prototype._caps = function () {
+    return (CAP1.UNICODE | CAP1.LARGE_FILES | CAP1.NT_SMBS | CAP1.STATUS32 | CAP1.LARGE_READX | CAP1.LARGE_WRITEX |
+            (this.extSec ? CAP1.EXTENDED_SECURITY : 0)) >>> 0;
+};
+
+/* SESSION_SETUP_ANDX with an NTLMSSP blob (extended security). */
+Smb1Connection.prototype._setupExt = function (blob, cb) {
+    var w = andX(Buffer.alloc(24));
+    w.writeUInt16LE(SMB1_CHUNK + 1024, 4);       // MaxBufferSize, ours
+    w.writeUInt16LE(2, 6);                       // MaxMpxCount
+    w.writeUInt16LE(0, 8);                       // VcNumber
+    w.writeUInt32LE(this.serverKey >>> 0, 10);   // SessionKey
+    w.writeUInt16LE(blob.length, 14);            // SecurityBlobLength
+    w.writeUInt32LE(this._caps(), 20);
+    var at = 32 + 1 + 24 + 2 + blob.length;
+    var data = Buffer.concat([blob, Buffer.alloc(smb1Pad(at, 2)), utf16le('Tizen\0'), utf16le('Tessel\0')]);
+    this._send(SMB1.SESSION_SETUP_ANDX, w, data, cb);
+};
+
+Smb1Connection.prototype._sessionSetup = function (done) {
+    var self = this;
+    if (!this.extSec) return this._sessionSetupPlain(done);
+    this._setupExt(ntlmType1(), function (status, msg, w, bo) {
+        if (status !== ST.MORE_PROCESSING)
+            return done(new Error('SESSION_SETUP r1 unexpected: ' + ntText(status)));
+        self.uid = msg.readUInt16LE(28);
+        var blob = msg.slice(bo, bo + w.readUInt16LE(6));
+        // A raw NTLMSSP reply, or one wrapped in SPNEGO: the challenge from its signature on.
+        var at = -1;
+        for (var i = 0; i + 8 <= blob.length; i++) {
+            if (blob[i] === 0x4E && blob[i + 1] === 0x54 && blob[i + 2] === 0x4C && blob[i + 3] === 0x4D &&
+                blob[i + 4] === 0x53 && blob[i + 5] === 0x53 && blob[i + 6] === 0x50 && blob[i + 7] === 0) { at = i; break; }
+        }
+        if (at < 0) return done(new Error('SESSION_SETUP: no NTLM challenge in the reply'));
+        var t3 = self.anonymous ? self._buildAnonymousType3() : self._buildNtlmType3(blob.slice(at));
+        self._setupExt(t3.token, function (status2, msg2, w2) {
+            if (status2 !== ST.SUCCESS) return done(new Error('Sign-in failed: ' + ntText(status2)));
+            self.uid = msg2.readUInt16LE(28);
+            log('SMB_AUTH_OK', { smb1: true, anonymous: self.anonymous, guest: !!(w2.length >= 6 && (w2.readUInt16LE(4) & 1)) });
+            done(null);
+        });
+    });
+};
+
+/* SESSION_SETUP_ANDX without extended security: the challenge came with
+ * NEGOTIATE; NTLMv2 and LMv2 answers, or empty ones for a guest. */
+Smb1Connection.prototype._sessionSetupPlain = function (done) {
+    var self = this;
+    var oem = Buffer.alloc(0), uni = Buffer.alloc(0);
+    var user = this.anonymous ? '' : this.user, domain = this.anonymous ? '' : this.domain;
+    if (!this.anonymous) {
+        var key = hmacMd5(md4(utf16le(this.pass)), utf16le((this.user || '').toUpperCase() + (this.domain || '')));
+        var ts = Buffer.alloc(8), t = u64Split((Date.now() + 11644473600000) * 10000);
+        ts.writeUInt32LE(t.lo, 0); ts.writeUInt32LE(t.hi, 4);
+        var cc = crypto.randomBytes(8);
+        var blob = Buffer.concat([bytes([1, 1, 0, 0, 0, 0, 0, 0]), ts, cc, Buffer.alloc(4), Buffer.alloc(4), Buffer.alloc(4)]);
+        uni = Buffer.concat([hmacMd5(key, Buffer.concat([this.challenge, blob])), blob]);
+        var lc = crypto.randomBytes(8);
+        oem = Buffer.concat([hmacMd5(key, Buffer.concat([this.challenge, lc])), lc]);
+    }
+    var w = andX(Buffer.alloc(26));
+    w.writeUInt16LE(SMB1_CHUNK + 1024, 4);
+    w.writeUInt16LE(2, 6);
+    w.writeUInt16LE(0, 8);
+    w.writeUInt32LE(this.serverKey >>> 0, 10);
+    w.writeUInt16LE(oem.length, 14);
+    w.writeUInt16LE(uni.length, 16);
+    w.writeUInt32LE(this._caps(), 22);
+    var at = 32 + 1 + 26 + 2 + oem.length + uni.length;
+    var data = Buffer.concat([oem, uni, Buffer.alloc(smb1Pad(at, 2)),
+                              utf16le(user + '\0'), utf16le(domain + '\0'), utf16le('Tizen\0'), utf16le('Tessel\0')]);
+    this._send(SMB1.SESSION_SETUP_ANDX, w, data, function (status, msg, w2) {
+        if (status !== ST.SUCCESS) return done(new Error('Sign-in failed: ' + ntText(status)));
+        self.uid = msg.readUInt16LE(28);
+        log('SMB_AUTH_OK', { smb1: true, extendedSecurity: false, anonymous: self.anonymous,
+                             guest: !!(w2.length >= 6 && (w2.readUInt16LE(4) & 1)) });
+        done(null);
+    });
+};
+
+Smb1Connection.prototype._treeConnect = function (done) {
+    var self = this;
+    var w = andX(Buffer.alloc(8));
+    w.writeUInt16LE(0, 4);                       // Flags
+    w.writeUInt16LE(1, 6);                       // PasswordLength: one zero byte
+    var data = Buffer.concat([bytes([0]), utf16le('\\\\' + this.host + '\\' + this.share + '\0'), asciiBytes('?????\0')]);
+    this._send(SMB1.TREE_CONNECT_ANDX, w, data, function (status, msg) {
+        if (status !== ST.SUCCESS) return done(new Error('Share "' + self.share + '" refused: ' + ntText(status)));
+        self.tid = msg.readUInt16LE(24);
+        log('SMB_TREE_OK', { share: self.share, treeId: self.tid, smb1: true });
+        done(null);
+    });
+};
+
+/* NT_CREATE_ANDX → { fileId (the FID), size }.  Same arguments as SmbConnection.open. */
+Smb1Connection.prototype.open = function (path, isDir, cb, access, disposition) {
+    var name = utf16le('\\' + smbName(path));
+    var w = andX(Buffer.alloc(48));
+    w.writeUInt16LE(name.length, 5);                          // NameLength
+    w.writeUInt32LE(0, 7);                                    // Flags
+    w.writeUInt32LE(0, 11);                                   // RootDirectoryFID
+    w.writeUInt32LE((access || 0x00100081) >>> 0, 15);       // DesiredAccess
+    w.writeUInt32LE(0x80, 27);                                // ExtFileAttributes: NORMAL
+    w.writeUInt32LE(0x07, 31);                                // ShareAccess: READ|WRITE|DELETE
+    w.writeUInt32LE(disposition || 1, 35);                    // CreateDisposition
+    w.writeUInt32LE(isDir ? 0x01 : 0x40, 39);                 // CreateOptions
+    w.writeUInt32LE(2, 43);                                   // ImpersonationLevel
+    var at = 32 + 1 + 48 + 2;
+    var data = Buffer.concat([Buffer.alloc(smb1Pad(at, 2)), name, bytes([0, 0])]);
+    this._send(SMB1.NT_CREATE_ANDX, w, data, function (status, msg, w2) {
+        if (status !== ST.SUCCESS) return cb(new Error('open "' + path + '": ' + ntText(status)));
+        cb(null, { fileId: w2.readUInt16LE(5), size: readU64LE(w2, 55) });
+    });
+};
+
+Smb1Connection.prototype.close = function (fid, cb) {
+    var w = Buffer.alloc(6);
+    w.writeUInt16LE(fid, 0);
+    w.writeUInt32LE(0xFFFFFFFF, 2);              // leave the modification time alone
+    this._send(SMB1.CLOSE, w, Buffer.alloc(0), function () { cb && cb(); });
+};
+
+Smb1Connection.prototype.read = function (fid, offset, length, cb) {
+    var o = u64Split(offset);
+    var w = andX(Buffer.alloc(24));
+    w.writeUInt16LE(fid, 4);
+    w.writeUInt32LE(o.lo, 6);
+    w.writeUInt16LE(length & 0xFFFF, 10);        // MaxCountOfBytesToReturn
+    w.writeUInt16LE(0, 12);                      // MinCount
+    w.writeUInt32LE((length >>> 16) & 0xFFFF, 14); // MaxCountHigh (CAP_LARGE_READX)
+    w.writeUInt16LE(0, 18);                      // Remaining
+    w.writeUInt32LE(o.hi, 20);                   // OffsetHigh
+    this._send(SMB1.READ_ANDX, w, Buffer.alloc(0), function (status, msg, w2) {
+        if (status === ST.END_OF_FILE) return cb(null, Buffer.alloc(0));
+        if (status !== ST.SUCCESS && status !== ST.BUFFER_OVERFLOW) return cb(new Error('read: ' + ntText(status)));
+        var len = w2.readUInt16LE(10) + (w2.length >= 16 ? w2.readUInt16LE(14) * 65536 : 0);
+        var off = w2.readUInt16LE(12);
+        cb(null, msg.slice(off, off + len));
+    });
+};
+
+Smb1Connection.prototype.write = function (fid, offset, data, cb) {
+    var o = u64Split(offset);
+    var w = andX(Buffer.alloc(28));
+    w.writeUInt16LE(fid, 4);
+    w.writeUInt32LE(o.lo, 6);
+    w.writeUInt32LE(0, 10);                      // Timeout
+    w.writeUInt16LE(0, 14);                      // WriteMode
+    w.writeUInt16LE(0, 16);                      // Remaining
+    w.writeUInt16LE((data.length >>> 16) & 0xFFFF, 18);
+    w.writeUInt16LE(data.length & 0xFFFF, 20);
+    w.writeUInt16LE(32 + 1 + 28 + 2 + 1, 22);    // DataOffset, after one pad byte
+    w.writeUInt32LE(o.hi, 24);
+    this._send(SMB1.WRITE_ANDX, w, Buffer.concat([bytes([0]), data]), function (status, msg, w2) {
+        if (status !== ST.SUCCESS) return cb(new Error('write: ' + ntText(status)));
+        cb(null, w2.readUInt16LE(4) + (w2.length >= 10 ? w2.readUInt16LE(8) * 65536 : 0));
+    });
+};
+
+/* A TRANS or TRANS2 request (setup words, a name for TRANS, parameters,
+ * data) and its reply, which may come in more than one message:
+ * cb(status, params, data). */
+Smb1Connection.prototype._trans = function (cmd, setup, name, params, data, maxParam, maxData, cb) {
+    var self = this;
+    var w = Buffer.alloc(28 + setup.length * 2);
+    var at = 32 + 1 + w.length + 2;
+    var namePad = name.length ? smb1Pad(at, 2) : 0;
+    var paramAt = at + namePad + name.length; paramAt += smb1Pad(paramAt, 4);
+    var dataAt = paramAt + params.length;     dataAt += smb1Pad(dataAt, 4);
+    w.writeUInt16LE(params.length, 0);           // TotalParameterCount
+    w.writeUInt16LE(data.length, 2);             // TotalDataCount
+    w.writeUInt16LE(maxParam, 4);
+    w.writeUInt16LE(Math.min(maxData, 0xFFFF), 6);
+    w.writeUInt16LE(params.length, 18);          // ParameterCount
+    w.writeUInt16LE(params.length ? paramAt : 0, 20);
+    w.writeUInt16LE(data.length, 22);            // DataCount
+    w.writeUInt16LE(data.length ? dataAt : 0, 24);
+    w[26] = setup.length;                        // SetupCount
+    for (var i = 0; i < setup.length; i++) w.writeUInt16LE(setup[i], 28 + i * 2);
+    var body = Buffer.alloc(dataAt + data.length - at);
+    name.copy(body, namePad);
+    params.copy(body, paramAt - at);
+    data.copy(body, dataAt - at);
+
+    var gotP = null, gotD = null, seenP = 0, seenD = 0, mid;
+    function onReply(status, msg, rw) {
+        if (status !== ST.SUCCESS && status !== ST.BUFFER_OVERFLOW) return cb(status, null, null);
+        if (rw.length < 20) return cb(0xC000000D, null, null);
+        var tp = rw.readUInt16LE(0), td = rw.readUInt16LE(2);
+        var pc = rw.readUInt16LE(6), po = rw.readUInt16LE(8), pd = rw.readUInt16LE(10);
+        var dc = rw.readUInt16LE(12), dof = rw.readUInt16LE(14), dd = rw.readUInt16LE(16);
+        if (!gotP) { gotP = Buffer.alloc(tp); gotD = Buffer.alloc(td); }
+        msg.copy(gotP, pd, po, po + pc); msg.copy(gotD, dd, dof, dof + dc);
+        seenP += pc; seenD += dc;
+        if (seenP >= gotP.length && seenD >= gotD.length) return cb(status, gotP, gotD);
+        self.pending[mid] = onReply;             // the rest comes under the same MID
+    }
+    mid = this._send(cmd, w, body, onReply);
+};
+
+/* The pipe call srvsvc's share list goes over: TRANS / TransactNmPipe. */
+Smb1Connection.prototype.transceive = function (fid, input, maxOut, cb) {
+    this._trans(SMB1.TRANS, [0x0026, fid], utf16le('\\PIPE\\\0'), Buffer.alloc(0), input, 0, maxOut,
+                function (status, p, d) {
+        if (status !== ST.SUCCESS && status !== ST.BUFFER_OVERFLOW) return cb(new Error('srvsvc: ' + ntText(status)));
+        cb(null, d, status === ST.BUFFER_OVERFLOW);
+    });
+};
+
+/* The name of the last entry of a FileDirectoryInformation run, to go on from. */
+function lastDirInfoName(buf) {
+    var p = 0, name = '';
+    while (p + 64 <= buf.length) {
+        var next = buf.readUInt32LE(p), len = buf.readUInt32LE(p + 60);
+        name = fromUtf16le(buf, p + 64, p + 64 + len);
+        if (!next) break;
+        p += next;
+    }
+    return name;
+}
+
+/* TRANS2 FIND_FIRST2 / FIND_NEXT2 → [{ name, isDir, size }], like SmbConnection.list. */
+Smb1Connection.prototype.list = function (path, done) {
+    var self = this;
+    var dir = smbName(path);
+    var pattern = utf16le((dir ? '\\' + dir : '') + '\\*\0');
+    var out = [];
+    var LEVEL = 0x0101;                          // SMB_FIND_FILE_DIRECTORY_INFO: SMB2's layout
+    var first = Buffer.alloc(12);
+    first.writeUInt16LE(0x0016, 0);              // SearchAttributes: hidden, system, directory
+    first.writeUInt16LE(512, 2);                 // SearchCount
+    first.writeUInt16LE(0x0002, 4);              // Flags: CLOSE_AT_EOS
+    first.writeUInt16LE(LEVEL, 6);
+    var rounds = 0;
+    this._trans(SMB1.TRANS2, [0x0001], Buffer.alloc(0), Buffer.concat([first, pattern]), Buffer.alloc(0), 10, 0xFFFF,
+                function step(status, p, d) {
+        if (status === ST_NO_SUCH_FILE || status === ST.NO_MORE_FILES) return done(null, out);
+        if (status !== ST.SUCCESS) return done(new Error('list: ' + ntText(status)));
+        var isFirst = rounds++ === 0;
+        var sid = isFirst ? p.readUInt16LE(0) : self.sid;
+        if (isFirst) self.sid = sid;
+        var count = p.readUInt16LE(isFirst ? 2 : 0), end = p.readUInt16LE(isFirst ? 4 : 2);
+        parseDirInfo(d, out);
+        if (end || !count || rounds > 1000) return done(null, out);
+        var last = lastDirInfoName(d);
+        var next = Buffer.alloc(12);
+        next.writeUInt16LE(sid, 0);
+        next.writeUInt16LE(512, 2);
+        next.writeUInt16LE(LEVEL, 4);
+        next.writeUInt32LE(0, 6);                // ResumeKey
+        next.writeUInt16LE(0x000A, 10);          // CLOSE_AT_EOS | CONTINUE_FROM_LAST
+        self._trans(SMB1.TRANS2, [0x0002], Buffer.alloc(0), Buffer.concat([next, utf16le(last + '\0')]), Buffer.alloc(0),
+                    8, 0xFFFF, step);
+    });
+};
+
+/* ── which one to use ───────────────────────────────────────────────────── */
+/* Servers that answered only to SMB1, by host and port, so the next connect
+ * goes there first instead of waiting for SMB2 to be turned away again. */
+var smb1Hosts = {};
+function hostKey(o) { return (o.host || '') + ':' + (o.port || 445); }
+
+/* A connection, SMB2 where the server has it, SMB1 where it closes on (or
+ * cannot answer) the SMB2 NEGOTIATE.  cb(err, c); onCreate(c) sees each
+ * connection made, so the registry can hold it while it connects. */
+function openConnection(opts, cb, onCreate) {
+    function attempt(Kind, done) {
+        var c = new Kind(opts);
+        if (onCreate) onCreate(c);
+        c.connect(function (err) {
+            if (err) try { c._die('connect failed'); } catch (e) {}
+            done(err, c);
+        });
+    }
+    function smb1(why, firstErr) {
+        log('SMB1_TRY', { host: opts.host, why: why });
+        attempt(Smb1Connection, function (e1, c1) {
+            if (!e1) { smb1Hosts[hostKey(opts)] = true; return cb(null, c1); }
+            // Neither: the SMB2 failure says more, unless SMB1 got as far as a sign-in.
+            if (firstErr && !c1.dialect) return cb(firstErr, c1);
+            cb(e1, c1);
+        });
+    }
+    if (smb1Hosts[hostKey(opts)]) {
+        return attempt(Smb1Connection, function (e1, c1) {
+            if (!e1 || c1.dialect) return cb(e1 || null, c1);
+            delete smb1Hosts[hostKey(opts)];
+            attempt(SmbConnection, cb);
+        });
+    }
+    attempt(SmbConnection, function (err, c) {
+        if (!err) return cb(null, c);
+        // The TCP connection was there, but no SMB2 dialect came of it.
+        if (c.tcpOpen && !c.dialect) return smb1(err.message, err);
+        cb(err, c);
+    });
+}
+
+/* ============================================================================
  * Connection registry — one live connection keyed by host|share. Re-used
  * across list/stream so we pay the negotiate/auth cost once.
  * ==========================================================================*/
@@ -1229,12 +1685,11 @@ function getConn(creds, cb) {
     var key = connKey(creds);
     var c = conns[key];
     if (c && !c.dead) return cb(null, c);
-    c = new SmbConnection(creds);
-    conns[key] = c;
-    c.connect(function (err) {
-        if (err) { delete conns[key]; return cb(err); }
-        cb(null, c);
-    });
+    openConnection(creds, function (err, c2) {
+        if (err) { if (conns[key] === c2) delete conns[key]; return cb(err); }
+        conns[key] = c2;
+        cb(null, c2);
+    }, function (made) { conns[key] = made; });
 }
 
 /* The credentials each server last connected with, keyed by the app's server
@@ -1304,8 +1759,9 @@ function handleConnect(req, res) {
             getConn(creds, function (err, c) {
                 if (err) { log('CONNECT_FAIL', err.message); return sendJson(res, 502, { ok: false, error: err.message }); }
                 credsById[creds.id || ''] = creds;
-                log('CONNECT_OK', { dialect: '0x' + c.dialect.toString(16), signing: c.signing });
-                sendJson(res, 200, { ok: true, dialect: '0x' + c.dialect.toString(16), signing: c.signing });
+                var dialect = c.dialectName || ('0x' + c.dialect.toString(16));
+                log('CONNECT_OK', { dialect: dialect, signing: c.signing });
+                sendJson(res, 200, { ok: true, dialect: dialect, signing: c.signing });
             });
         } catch (e) {
             log('CONNECT_THREW', e && e.message);
@@ -1330,10 +1786,9 @@ function handleShares(req, res) {
         var opts = {};
         for (var k in creds) opts[k] = creds[k];
         opts.share = 'IPC$';
-        var c = new SmbConnection(opts);
         try {
-            c.connect(function (err) {
-                if (err) { log('SHARES_FAIL', err.message); c._die('done'); return sendJson(res, 502, { ok: false, error: err.message }); }
+            openConnection(opts, function (err, c) {
+                if (err) { log('SHARES_FAIL', err.message); return sendJson(res, 502, { ok: false, error: err.message }); }
                 c.listShares(function (e2, shares) {
                     c._die('done');
                     if (e2) { log('SHARES_FAIL', e2.message); return sendJson(res, 502, { ok: false, error: e2.message }); }
