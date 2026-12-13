@@ -109,6 +109,74 @@ function log(msg, data) {
 }
 function safeJson(d) { try { return typeof d === 'object' ? JSON.stringify(d) : String(d); } catch (e) { return ''; } }
 
+/* ── a trail that outlives the process (issue #233) ──────────────────────────
+ * On a 2018 set the service went away in the middle of a film: the next
+ * request found nothing on 8127 and a fresh start, and with the process went
+ * the ring buffer that could have said why.  While a file streams, the last
+ * lines and the memory in use are written to a small file every quarter
+ * minute; a start that finds the file puts it at the top of its own log as
+ * PREVIOUS_RUN lines and removes it.  A run that ended in the normal way
+ * leaves no file, because the file goes once nothing is streaming. */
+var TRAIL_FILE = 'tessel-smbproxy-trail.txt';
+var TRAIL_EVERY_MS = 15000;
+var activeStreams = 0;
+var trailTimer = null;
+var trailPath = null;
+function trailDir() {
+    var dirs = [];
+    try { if (os && os.tmpdir) dirs.push(os.tmpdir()); } catch (e) {}
+    dirs.push('/tmp');
+    for (var i = 0; i < dirs.length; i++) {
+        try { if (fs.accessSync) fs.accessSync(dirs[i], fs.W_OK); return dirs[i]; } catch (e) {}
+    }
+    return null;
+}
+function memLine() {
+    try {
+        var m = process.memoryUsage();
+        var mb = function (n) { return Math.round((n || 0) / 1048576); };
+        return { rssMB: mb(m.rss), heapMB: mb(m.heapUsed) + '/' + mb(m.heapTotal), externalMB: mb(m.external),
+                 streams: activeStreams };
+    } catch (e) { return { streams: activeStreams }; }
+}
+function writeTrail() {
+    if (!trailPath) return;
+    log('MEM', memLine());
+    try { fs.writeFileSync(trailPath, LOGS.slice(-60).join('\n')); } catch (e) {}
+}
+function dropTrail() {
+    if (!trailPath) return;
+    try { fs.unlinkSync(trailPath); } catch (e) {}
+}
+/* Called once at start: the previous run's trail, if it ended without saying. */
+function readOldTrail() {
+    var dir = trailDir();
+    if (!dir) return;
+    trailPath = dir.replace(/\/+$/, '') + '/' + TRAIL_FILE;
+    var old = '';
+    try { old = String(fs.readFileSync(trailPath)); } catch (e) { return; }
+    dropTrail();
+    if (!old) return;
+    var lines = old.split('\n');
+    log('PREVIOUS_RUN ended while streaming; its last ' + lines.length + ' line(s) follow');
+    for (var i = 0; i < lines.length; i++) log('PREVIOUS_RUN ' + lines[i]);
+}
+function streamStarted() {
+    activeStreams++;
+    if (!trailTimer && trailPath) {
+        writeTrail();
+        trailTimer = setInterval(writeTrail, TRAIL_EVERY_MS);
+    }
+}
+function streamEnded() {
+    if (activeStreams > 0) activeStreams--;
+    if (activeStreams === 0 && trailTimer) {
+        clearInterval(trailTimer); trailTimer = null;
+        log('MEM', memLine());
+        dropTrail();
+    }
+}
+
 /* ============================================================================
  * MD4  (RFC 1320) — needed for the NT hash; Node's crypto may lack md4 on the
  * TV's OpenSSL build, so we carry our own and never gamble on the provider.
@@ -321,7 +389,8 @@ function SmbConnection(opts) {
     this.domain  = opts.domain || '';
     this.anonymous = !!opts.anonymous;   // guest / no-login session
     this.socket  = null;
-    this.rxbuf   = Buffer.alloc(0);
+    this.rx      = [];            // received chunks not yet framed
+    this.rxLen   = 0;             // their total length
     this.msgId   = 0;
     this.sessionId = Buffer.alloc(8);
     this.treeId  = 0;
@@ -334,13 +403,26 @@ function SmbConnection(opts) {
     this.maxWrite = 65536;        // server's MaxWriteSize, likewise
 }
 
+/* Received bytes are kept as the chunks the socket gave and joined once a
+ * whole message is in.  Joining on every chunk copied a 256 KiB READ reply
+ * up to twenty times over while it came in, gigabytes of garbage in an
+ * evening of playback on a TV with little memory to spare (issue #233). */
+SmbConnection.prototype._take = function (chunk) {
+    this.rx.push(chunk);
+    this.rxLen += chunk.length;
+    this._frame();
+};
 SmbConnection.prototype._frame = function () {
     /* Direct-TCP transport: 4-byte length prefix (00 + 24-bit BE) per message. */
-    while (this.rxbuf.length >= 4) {
-        var msgLen = (this.rxbuf[1] << 16) | (this.rxbuf[2] << 8) | this.rxbuf[3];
-        if (this.rxbuf.length < 4 + msgLen) break;
-        var msg = this.rxbuf.slice(4, 4 + msgLen);
-        this.rxbuf = this.rxbuf.slice(4 + msgLen);
+    while (this.rxLen >= 4) {
+        if (this.rx[0].length < 4) this.rx = [Buffer.concat(this.rx, this.rxLen)];
+        var head = this.rx[0];
+        var msgLen = (head[1] << 16) | (head[2] << 8) | head[3];
+        if (this.rxLen < 4 + msgLen) break;
+        var all = this.rx.length === 1 ? head : Buffer.concat(this.rx, this.rxLen);
+        var msg = all.slice(4, 4 + msgLen);
+        this.rxLen -= 4 + msgLen;
+        this.rx = this.rxLen ? [all.slice(4 + msgLen)] : [];
         this._dispatch(msg);
     }
 };
@@ -467,8 +549,7 @@ SmbConnection.prototype.connect = function (done) {
     });
     this.socket.setNoDelay(true);
     this.socket.on('data', function (chunk) {
-        self.rxbuf = Buffer.concat([self.rxbuf, chunk]);
-        self._frame();
+        self._take(chunk);
     });
     this.socket.on('error', function (e) { log('SMB_SOCK_ERR', e.message); self._die('sock:' + e.message); finish(e); });
     this.socket.on('close', function () { self._die('closed'); finish(new Error('connection closed before ready')); });
@@ -1360,18 +1441,31 @@ function handleStream(req, res, query) {
             if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
             cors(res, partial ? 206 : 200, headers['Content-Type'], headers);
 
-            var pos = start, remaining = length, aborted = false;
-            req.on('close', function () { aborted = true; });
+            var pos = start, remaining = length, aborted = false, done = false;
+            /* One line when a stream starts and one when it ends, with how far it
+             * got and why it stopped, so a film that breaks off shows whether the
+             * player left, the share failed a read, or neither (issue #233). */
+            var name = smbName(path).split('\\').pop();
+            log('STREAM_START', { file: name, from: start, bytes: length });
+            streamStarted();
+            function finish(why) {
+                if (done) return; done = true;
+                c.close(file.fileId);
+                log('STREAM_END', { file: name, why: why, sent: pos - start, of: length });
+                streamEnded();
+            }
+            req.on('close', function () { aborted = true; finish('player closed'); });
 
             function pump() {
-                if (aborted || remaining <= 0) { c.close(file.fileId); if (!aborted) res.end(); return; }
+                if (aborted) return finish('player closed');
+                if (remaining <= 0) { finish('done'); return res.end(); }
                 // Never exceed the server's MaxReadSize, or a 2.0.2 server (64 KiB,
                 // single-credit) rejects the over-large multi-credit READ.
                 var want = Math.min(READ_CHUNK, c.maxRead, remaining);
                 c.read(file.fileId, pos, want, function (re, data) {
-                    if (aborted) { c.close(file.fileId); return; }
-                    if (re)            { c.close(file.fileId); try { res.end(); } catch (e) {} return; }
-                    if (!data.length)  { c.close(file.fileId); res.end(); return; } // hit EOF early
+                    if (aborted) return finish('player closed');
+                    if (re)            { finish('read failed: ' + (re.message || re)); try { res.end(); } catch (e) {} return; }
+                    if (!data.length)  { finish('end of file early'); res.end(); return; }
                     pos += data.length; remaining -= data.length;
                     var ok = res.write(data);
                     if (ok) pump();
@@ -2572,6 +2666,12 @@ var serverStarted = false;
 function startServer() {
     if (serverStarted) return server;
     serverStarted = true;
+    var realProcess = typeof process !== 'undefined' && process && typeof process.pid === 'number';
+    if (realProcess) readOldTrail();
+    /* No idle limit on a request.  Node before 13 drops a socket after two
+     * quiet minutes, and the player goes quiet on its stream for as long as
+     * a film stays paused (the 2018 sets run such a Node). */
+    try { if (typeof server.setTimeout === 'function') server.setTimeout(0); } catch (e) {}
     try {
         if (typeof server.listen === 'function') {
             server.listen(PORT, LISTEN_HOST, function () {
@@ -2588,7 +2688,7 @@ function startServer() {
     }
     /* Not under the unit-test loader: there `process` is a stub and a real socket
      * would be bound for the lifetime of the test run. */
-    if (typeof process !== 'undefined' && process && typeof process.pid === 'number') startDlnaPassive();
+    if (realProcess) startDlnaPassive();
     return server;
 }
 
@@ -2599,6 +2699,7 @@ startServer();
 process.on('uncaughtException', function (e) {
     var where = (e && e.stack) ? String(e.stack).split('\n').slice(0, 4).join(' <- ') : '';
     log('UNCAUGHT', (e && e.message) + (where ? ' | ' + where : ''));
+    if (activeStreams > 0) writeTrail();
 });
 
 var onStart = function () { startServer(); log('service onStart'); };

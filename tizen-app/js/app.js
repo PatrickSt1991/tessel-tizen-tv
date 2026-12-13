@@ -313,6 +313,15 @@
         // through the transcode server: { uri, title, opts } to replay if the
         // direct open never starts.  See retryThroughServer().
         directFallback: null,
+        // The URL AVPlay was given for the file that plays: the share proxy's
+        // own address when smart routing plays a share file directly.
+        openedUrl:  null,
+        // Reopens after the share stream broke off mid-file: { uri, n }.
+        // See recoverDroppedStream().
+        dropRetries: null,
+        // The file an error was shown for, so the end of what was buffered
+        // does not count as the end of the film (issue #233).
+        failedUri:  null,
         // Set while the browse view lists a playlist's entries: what BACK does
         // there instead of going up a folder.  See openPlaylist().
         listBack:   null,
@@ -478,11 +487,13 @@
             if (retryThroughServer('player error: ' + text)) return;
             // If the failing URL is an SMB or WebDAV proxy stream, drain the
             // service's ring-buffer log to the PC listener so we can diagnose
-            // what the proxy was doing when AVPlay gave up.
-            if (typeof SMB !== 'undefined' && SMB.isStreamUrl && (SMB.isStreamUrl(state.playingUri) ||
-                (typeof WebDAV !== 'undefined' && WebDAV.isStreamUrl(state.playingUri)))) {
-                try { SMB.dumpServiceLogs(); } catch (e) {}
+            // what the proxy was doing when AVPlay gave up.  The URL AVPlay
+            // had, not the file's own: smart routing plays a share file the
+            // server sent straight from the proxy (issue #233).
+            if (isProxyStream(state.openedUrl) || isProxyStream(state.playingUri)) {
+                try { SMB.dumpServiceLogs('player error'); } catch (e) {}
             }
+            if (/connection|network|timeout/i.test(text) && recoverDroppedStream('player error: ' + text)) return;
             // A USB file that isn't there (the drive was unplugged, or the
             // file deleted) fails as PLAYER_ERROR_INVALID_URI, which on an
             // MKV read as a codec problem (issue #181).  Ask the drives
@@ -534,6 +545,21 @@
             }
         });
         Player.setListener('oncomplete', function () {
+            // The player plays out what it had buffered after the stream
+            // broke off, then calls that the end.  Not the end of the film:
+            // nothing is marked watched and nothing plays next (issue #233).
+            if (state.failedUri && state.failedUri === state.playingUri) {
+                if (typeof Debug !== 'undefined') Debug.player('oncomplete after an error: not the end of the file, ignored');
+                return;
+            }
+            if (lastProgress.duration && lastProgress.time < lastProgress.duration - EARLY_END_MS &&
+                isProxyStream(state.openedUrl)) {
+                if (typeof Debug !== 'undefined')
+                    Debug.player('oncomplete at ' + lastProgress.time + ' of ' + lastProgress.duration + ' ms: the stream ended early');
+                if (recoverDroppedStream('stream ended early')) return;
+                showError(I18n.t('player.connectionLost'));
+                return;
+            }
             if (Settings.get('repeatMode') === 'one' && state.playingUri) {
                 if (typeof Debug !== 'undefined') Debug.player('oncomplete: repeating');
                 Player.seekTo(0);
@@ -1956,6 +1982,10 @@
         state.playingUri = uri;
         state.playingTitle = title || uri;
         state.directFallback = null;
+        state.openedUrl = null;
+        state.failedUri = null;
+        // Another file, or the same one opened afresh, starts the reopen count over.
+        if (!opts.resume) state.dropRetries = null;
         updateNextPrevButtons();
         // In the background (next track while browsing) the screen stays
         // where the user is; only the mini-player follows along.
@@ -2015,6 +2045,7 @@
                 if (state.playingUri !== uri) return;
                 state.directFallback = (route && route.fallback)
                     ? { uri: uri, title: title, opts: opts } : null;
+                state.openedUrl = openUrl;
                 if (openUrl !== uri && typeof Debug !== 'undefined')
                     Debug.player((state.directFallback ? 'smart routing: playing directly → '
                                                        : 'routing through transcode server → ') + openUrl);
@@ -2171,6 +2202,52 @@
      * where it would have gone without smart routing (issue #87).  Only
      * before anything has played; past that an error is about the file or
      * the network, not the route. */
+    /* An address of the share proxy on this TV (SMB or WebDAV). */
+    function isProxyStream(u) {
+        if (!u) return false;
+        if (typeof SMB !== 'undefined' && SMB.isStreamUrl && SMB.isStreamUrl(u)) return true;
+        return typeof WebDAV !== 'undefined' && !!WebDAV.isStreamUrl && WebDAV.isStreamUrl(u);
+    }
+
+    /* A share file that broke off part way (issue #233): on a 2018 set the
+     * background service went away in the middle of a film, the player
+     * reported PLAYER_ERROR_CONNECTION_FAILED, and the error screen came up
+     * while the buffer played out.  Open the same file again where it was,
+     * which starts the service again on the way.  Three times for one file,
+     * so a share that is really gone still ends on the error screen. */
+    var DROP_RETRIES = 3, EARLY_END_MS = 60000;
+    function recoverDroppedStream(why) {
+        var uri = state.playingUri;
+        if (!uri || !isProxyStream(state.openedUrl)) return false;
+        var pos = lastProgress.time || Player.currentTime() || 0;
+        if (pos <= 0) return false;
+        var r = state.dropRetries && state.dropRetries.uri === uri ? state.dropRetries : { uri: uri, n: 0, at: 0 };
+        // Ten minutes of play since the last reopen: a new drop, not the same one.
+        if (r.at && Date.now() - r.at > 600000) r.n = 0;
+        r.at = Date.now();
+        if (r.n >= DROP_RETRIES) {
+            if (typeof Debug !== 'undefined') Debug.player('stream dropped again (' + why + '), ' + r.n + ' reopens already: giving up');
+            return false;
+        }
+        r.n++;
+        state.dropRetries = r;
+        if (typeof Debug !== 'undefined')
+            Debug.player('stream dropped at ' + pos + ' ms (' + why + '): reopening, try ' + r.n + ' of ' + DROP_RETRIES);
+        clearInterval(openWatchdog);
+        try { Player.stop(); } catch (e) {}
+        var cur = state.playlist[state.playlistIndex];
+        var mine = cur && cur.uri === uri;
+        UI.toast(I18n.t('player.reconnected', fmtTime(pos)));
+        playUri(uri, state.playingTitle, {
+            subtitles:  mine && cur.subtitles ? cur.subtitles : [],
+            file:       mine && cur.file ? cur.file : null,
+            tagSrc:     mine && cur.tagSrc ? cur.tagSrc : null,
+            background: state.background,
+            resume:     { pos: pos, paused: false }
+        });
+        return true;
+    }
+
     function retryThroughServer(why) {
         var fb = state.directFallback;
         if (!fb || fb.uri !== state.playingUri || lastProgress.time > 0) return false;
@@ -2757,6 +2834,7 @@
      * codec hint below can't be matched out of its text.
      * kind 'gone': the file isn't there; no hint about what is in it. */
     function showError(msg, kind) {
+        state.failedUri = state.playingUri;
         if (state.background) { backgroundError(msg); return; }
         // Hide all sibling overlays so the error stays the only focusable thing
         document.getElementById('osd-top').classList.add('hidden');

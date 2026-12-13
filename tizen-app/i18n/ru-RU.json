@@ -243,6 +243,8 @@
   "srv.pairFailed": "Ошибка сопряжения: {0}",
   "srv.removed": "Сервер перекодирования удален",
   "player.resumedFrom": "Продолжено с {0}",
+  "player.reconnected": "Соединение прервалось, продолжено с {0}",
+  "player.connectionLost": "Соединение с общей папкой прервалось до конца файла.",
   "player.buffering": "Буферизация…",
   "player.finished": "Воспроизведение завершено",
   "url.enterFirst": "Сначала введите URL",

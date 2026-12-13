@@ -252,6 +252,8 @@
   "srv.pairFailed": "Koppeln fehlgeschlagen: {0}",
   "srv.removed": "Transcode-Server entfernt",
   "player.resumedFrom": "Fortgesetzt ab {0}",
+  "player.reconnected": "Verbindung unterbrochen, weiter ab {0}",
+  "player.connectionLost": "Die Verbindung zur Freigabe brach vor dem Ende der Datei ab.",
   "player.buffering": "Puffern…",
   "player.finished": "Wiedergabe beendet",
   "url.enterFirst": "Geben Sie zuerst eine URL ein",

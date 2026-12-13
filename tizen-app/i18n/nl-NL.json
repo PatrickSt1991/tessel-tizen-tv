@@ -252,6 +252,8 @@
   "srv.pairFailed": "Koppelen mislukt: {0}",
   "srv.removed": "Transcodeserver verwijderd",
   "player.resumedFrom": "Hervat vanaf {0}",
+  "player.reconnected": "Verbinding viel weg, verder vanaf {0}",
+  "player.connectionLost": "De verbinding met de share viel weg voor het einde van het bestand.",
   "player.buffering": "Bufferen…",
   "player.finished": "Afspelen voltooid",
   "url.enterFirst": "Voer eerst een URL in",
