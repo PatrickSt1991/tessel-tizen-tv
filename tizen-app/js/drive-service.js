@@ -93,6 +93,14 @@ var DriveService = (function () {
     function isFileUrl(u) {
         return /^http:\/\/(?:127\.0\.0\.1|localhost|\d+\.\d+\.\d+\.\d+):8127\/local\/file\?/.test(String(u || ''));
     }
+    /* The drive path a fileUrl() names, '' for any other URL. */
+    function pathOf(u) {
+        if (!isFileUrl(u)) return '';
+        var m = /[?&]path=([^&#]*)/.exec(String(u));
+        var p = '';
+        try { p = m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; }
+        return handles(p) ? bare(p) : '';
+    }
     function ready(cb) {
         if (typeof SMB === 'undefined' || !SMB.ensureService) { cb(new Error('no background service')); return; }
         SMB.ensureService(function (err) { cb(err || null); });
@@ -100,6 +108,7 @@ var DriveService = (function () {
 
     return {
         isFileUrl: isFileUrl,
+        pathOf:   pathOf,
         ready:    ready,
         handles:  handles,
         known:    known,

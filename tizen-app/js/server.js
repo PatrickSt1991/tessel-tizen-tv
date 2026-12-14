@@ -349,7 +349,10 @@ var TranscodeServer = (function () {
         if (dav !== null) return 'dav:' + dav.id + ':' + dav.path;
         var ref = shareRefOf(uri);
         if (ref !== null) return ref.host ? '//' + ref.host + '/' + ref.share + ':' + ref.path : ref.path;
-        return isLocalFileUri(uri) ? uri : null;
+        if (isLocalFileUri(uri)) return uri;
+        // A file the service serves off an ext4 drive (issue #237).
+        if (typeof DriveService !== 'undefined' && DriveService.pathOf && DriveService.pathOf(uri)) return uri;
+        return null;
     }
 
     function directFailedList() {
@@ -505,23 +508,34 @@ var TranscodeServer = (function () {
         }
         // A file on a drive the TV's file API can't read, served by the
         // service (issue #237): after a restart it may not be running yet.
-        if (typeof DriveService !== 'undefined' && DriveService.isFileUrl(uri)) {
+        // The relay reads with the same Node fs, so with a paired box it is
+        // routed like any USB file, by its real path; direct is the service URL.
+        var drivePath = typeof DriveService !== 'undefined' && DriveService.pathOf ? DriveService.pathOf(uri) : '';
+        if (drivePath) {
             return DriveService.ready(function (e) {
                 if (e) log('service for a USB file failed to start: ' + e.message);
-                cb(uri);
+                if (!relayEnabled() || !isPaired()) return cb(uri);
+                routeLocal(uri, 'file://' + encodeURI(drivePath), cb);
             });
         }
         if (!isLocalFileUri(uri) || !relayEnabled() || !isPaired()) return cb(uri);
+        routeLocal(uri, uri, cb);
+    }
+
+    /* A TV-local file through the paired box.  uri is what plays it directly
+     * (and the key smart routing remembers it by); fileUri names it on the
+     * drive, for the relay. */
+    function routeLocal(uri, fileUri, cb) {
         armRelay(function (r) {
             if (!r) return cb(uri);
-            var serverUrl = localPlayUrl(uri);
+            var serverUrl = localPlayUrl(fileUri);
             if (!serverUrl) return cb(uri);
             if (!smartEnabled()) return cb(serverUrl);
             // The box probes through the relay, so it has to be armed first.
             // Direct is the file:// URI itself — how USB plays with the relay off.
             resolveSmart({
                 key: uri,
-                query: 'src=' + encodeURIComponent(localSrcUrl(uri)),
+                query: 'src=' + encodeURIComponent(localSrcUrl(fileUri)),
                 serverUrl: serverUrl,
                 directUrl: uri,
                 ready: function (done) { done(null); }
