@@ -2051,7 +2051,11 @@ function handleLocalStream(req, res, query) {
         cors(res, 404, 'text/plain'); return res.end('not found (' + why + ')');
     }
     if (!st.isFile()) { cors(res, 404, 'text/plain'); return res.end('not a file'); }
-    var size = st.size;
+    sendFileRange(req, res, path, st.size);
+}
+
+/* The file at path, whole or the Range asked for. */
+function sendFileRange(req, res, path, size) {
 
     var start = 0, end = size - 1, partial = false;
     var range = req.headers.range;
@@ -2085,6 +2089,77 @@ function handleLocalStream(req, res, query) {
     stream.on('error', function (e) { log('LOCAL_READ_ERR', e && e.message); try { res.end(); } catch (e2) {} });
     req.on('close', function () { try { stream.destroy(); } catch (e) {} });
     stream.pipe(res);
+}
+
+/* ── USB drives the web layer can't read (issue #237) ─────────────
+ * An ext4 disk on an S95B is listed by tizen.filesystem, but listFiles on it
+ * never answers.  Node's fs reads the same mount, so the page asks here
+ * instead: GET /local/list?path=… and GET /local/file?path=… on the
+ * loopback listener only (the LAN one routes /local/stream alone).  Only a
+ * path on a drive under MOUNTS_DIR is read; a link that leads off that
+ * drive is not followed. */
+var MOUNTS_DIR = '/opt/media';
+var DRIVE_LIST_MAX = 5000;
+function driveOf(p) {
+    var s = String(p || '').replace(/^file:\/\//, '').replace(/\/+$/, '');
+    if (!s || s.indexOf('\0') >= 0 || s.length > 4096) return null;
+    if (s.indexOf(MOUNTS_DIR + '/') !== 0) return null;
+    var parts = s.split('/');
+    for (var i = 0; i < parts.length; i++) if (parts[i] === '..' || parts[i] === '.') return null;
+    var rest = s.slice(MOUNTS_DIR.length + 1);
+    var name = rest.split('/')[0];
+    if (!name) return null;
+    return { path: s, root: MOUNTS_DIR + '/' + name };
+}
+/* The real place of p, when it is still on its own drive; else ''. */
+function onDrive(d) {
+    var realRoot = localRealpath(d.root), real = localRealpath(d.path);
+    if (!realRoot || !real) return '';
+    return (real === realRoot || real.indexOf(realRoot + '/') === 0) ? real : '';
+}
+function driveError(res, e, what) {
+    var code = e && e.code;
+    log('DRIVE_' + what + '_ERR', { error: code || (e && e.message) });
+    var status = code === 'ENOENT' ? 404 : (code === 'EACCES' || code === 'EPERM') ? 403 : 500;
+    sendJson(res, status, { ok: false, error: code || (e && e.message) || 'error' });
+}
+function handleDriveList(req, res, query) {
+    var d = driveOf(query.path);
+    if (!d) return sendJson(res, 403, { ok: false, error: 'not a USB drive path' });
+    var real = onDrive(d);
+    if (!real) return sendJson(res, 404, { ok: false, error: 'not found' });
+    fs.readdir(real, function (err, names) {
+        if (err) return driveError(res, err, 'LIST');
+        names = names.slice(0, DRIVE_LIST_MAX);
+        var out = [], left = names.length;
+        if (!left) return sendJson(res, 200, { ok: true, path: d.path, entries: out });
+        names.forEach(function (n) {
+            var at = real + '/' + n;
+            fs.lstat(at, function (le, lst) {
+                // A link is listed only when it leads somewhere on the same drive.
+                var off = !le && lst.isSymbolicLink() && !onDrive({ root: d.root, path: at });
+                fs.stat(at, function (e, st) {
+                    // A broken link, or one this process may not follow, is left out.
+                    if (!e && !le && !off && (st.isDirectory() || st.isFile()))
+                        out.push({ name: n, dir: st.isDirectory(), size: st.isFile() ? st.size : 0,
+                                   mtime: st.mtime ? st.mtime.getTime() : 0 });
+                    if (--left === 0) sendJson(res, 200, { ok: true, path: d.path, entries: out });
+                });
+            });
+        });
+    });
+}
+
+function handleDriveFile(req, res, query) {
+    var d = driveOf(query.path);
+    if (!d) { cors(res, 403, 'text/plain'); return res.end('not a USB drive path'); }
+    var real = onDrive(d);
+    if (!real) { cors(res, 404, 'text/plain'); return res.end('not found'); }
+    fs.stat(real, function (err, st) {
+        if (err) { cors(res, 404, 'text/plain'); return res.end('not found (' + (err.code || err.message) + ')'); }
+        if (!st.isFile()) { cors(res, 404, 'text/plain'); return res.end('not a file'); }
+        sendFileRange(req, res, real, st.size);
+    });
 }
 
 /* POST /local/enable { key, roots:[…] } — loopback only, by construction. */
@@ -3135,6 +3210,9 @@ var server = http.createServer(function (req, res) {
     // listener above doesn't route these paths.
     if (u.pathname === '/local/enable' && req.method === 'POST')  return handleLocalEnable(req, res);
     if (u.pathname === '/local/disable' && req.method === 'POST') return handleLocalDisable(req, res);
+    if (u.pathname === '/local/list')  return handleDriveList(req, res, u.query);
+    if (u.pathname === '/local/file' && (req.method === 'GET' || req.method === 'HEAD'))
+        return handleDriveFile(req, res, u.query);
     if (u.pathname === '/local/status')
         return sendJson(res, 200, { ok: true, enabled: !!localServer, url: localServer ? localURL() : '' });
 

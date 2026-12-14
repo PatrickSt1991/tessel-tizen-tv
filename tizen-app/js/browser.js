@@ -117,6 +117,11 @@ var Browser = (function () {
         }
     }
 
+    /* How long the TV may stay quiet on a USB folder before the background
+     * service is asked for it as well (issue #237).  Whichever answers
+     * first is shown; a drive where the service had to answer goes to it
+     * straight away from then on. */
+    var SERVICE_AFTER_MS = 4000;
     /* List entries of a given Tizen File (must be a directory).
      *
      * opts.waitMs / opts.onSilent: when the TV hasn't answered by then,
@@ -127,44 +132,83 @@ var Browser = (function () {
      * come: a sleeping hard disk can take a while to spin up. */
     function listDir(file, cb, opts) {
         if (typeof Debug !== 'undefined') Debug.browse('listDir ' + (file && file.fullPath));
-        var answered = false, silence = null;
+        var path = file && file.fullPath;
+        var drives = typeof DriveService !== 'undefined' ? DriveService : null;
+        var canAsk = !!(drives && file && !file.viaService && drives.handles(path));
+        if (canAsk && drives.known(path)) { file = drives.dir(path); canAsk = false; }
+
+        var done = false, silence = null, ask = null, asked = false, tvError = null, svcFailed = false;
         if (opts && opts.waitMs && typeof opts.onSilent === 'function') {
             silence = setTimeout(function () {
-                if (answered) return;
+                silence = null;
+                if (done) return;
                 if (typeof Debug !== 'undefined') Debug.browse('  no answer after ' + opts.waitMs + ' ms');
                 opts.onSilent();
             }, opts.waitMs);
         }
-        function heard() { answered = true; if (silence) { clearTimeout(silence); silence = null; } }
+        if (canAsk) ask = setTimeout(askService, (opts && opts.serviceAfterMs) || SERVICE_AFTER_MS);
+        function settle() {
+            done = true;
+            if (silence) { clearTimeout(silence); silence = null; }
+            if (ask) { clearTimeout(ask); ask = null; }
+        }
+        function askService() {
+            ask = null;
+            if (done || asked) return;
+            asked = true;
+            if (typeof Debug !== 'undefined') Debug.browse('  asking the service for ' + path);
+            drives.list(path, function (entries) {
+                if (done) return;
+                if (typeof Debug !== 'undefined') Debug.browse('  service: ' + entries.length + ' entries');
+                drives.remember(path);
+                settle();
+                listed(entries);
+            }, function (e) {
+                if (typeof Debug !== 'undefined') Debug.browse('  service listing failed: ' + (e && e.message || e));
+                svcFailed = true;
+                if (!done && tvError) { settle(); cb(tvError); }
+            });
+        }
+        function failed(err) {
+            if (done) return;
+            if (typeof Debug !== 'undefined') Debug.browse('  listFiles err: ' + (err && err.message || err));
+            if (canAsk && !svcFailed) {
+                tvError = err;
+                if (!asked) { if (ask) { clearTimeout(ask); ask = null; } askService(); }
+                return;
+            }
+            settle();
+            cb(err);
+        }
         try {
             file.listFiles(
                 function (entries) {
-                    heard();
+                    if (done) return;
+                    settle();
                     if (typeof Debug !== 'undefined') Debug.browse('  ' + entries.length + ' entries');
-                    // A Subs / Subtitles folder next to a video counts as part
-                    // of this folder: its files are read along (SubMatch).
-                    var subsDir = null, hasVideo = false;
-                    entries.forEach(function (f) {
-                        if (f.isDirectory) { if (!subsDir && SubMatch.isSubsDir(f.name)) subsDir = f; }
-                        else if (FileTypes.kind(f.name) === 'video') hasVideo = true;
-                    });
-                    if (!subsDir || !hasVideo) { finish(entries, []); return; }
-                    try {
-                        subsDir.listFiles(
-                            function (kids) { episodeFolders(entries, kids, subsDir.name); },
-                            function ()     { finish(entries, []); });
-                    } catch (e) { finish(entries, []); }
+                    listed(entries);
                 },
-                function (err) {
-                    heard();
-                    if (typeof Debug !== 'undefined') Debug.browse('  listFiles err: ' + (err && err.message || err));
-                    cb(err);
-                }
+                failed
             );
         } catch (e) {
-            heard();
             if (typeof Debug !== 'undefined') Debug.browse('  listDir threw: ' + e.message);
-            cb(e);
+            failed(e);
+        }
+
+        function listed(entries) {
+            // A Subs / Subtitles folder next to a video counts as part
+            // of this folder: its files are read along (SubMatch).
+            var subsDir = null, hasVideo = false;
+            entries.forEach(function (f) {
+                if (f.isDirectory) { if (!subsDir && SubMatch.isSubsDir(f.name)) subsDir = f; }
+                else if (FileTypes.kind(f.name) === 'video') hasVideo = true;
+            });
+            if (!subsDir || !hasVideo) { finish(entries, []); return; }
+            try {
+                subsDir.listFiles(
+                    function (kids) { episodeFolders(entries, kids, subsDir.name); },
+                    function ()     { finish(entries, []); });
+            } catch (e) { finish(entries, []); }
         }
 
         function subEntry(f, dir) {
@@ -411,6 +455,7 @@ var Browser = (function () {
      * the reply doesn't say. */
     function readHead(src, maxBytes, cb) {
         if (typeof src === 'string' && /^https?:/i.test(src)) { readHeadHttp(src, maxBytes, cb); return; }
+        if (src && src.viaService) { readHeadHttp(src.toURI(), maxBytes, cb); return; }
         if (typeof Mp4Subs === 'undefined' || !Mp4Subs.openReader) { cb(new Error('no file reader')); return; }
         Mp4Subs.openReader(src, function (err, reader) {
             if (err) { cb(err); return; }

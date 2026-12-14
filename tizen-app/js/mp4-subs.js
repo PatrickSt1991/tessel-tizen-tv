@@ -838,6 +838,12 @@ var Mp4Subs = (function () {
             return;
         }
 
+        // A file on a drive read through the background service (issue #237).
+        if (file && file.viaService) {
+            openUrlRangeReader(file.toURI(), options, cb);
+            return;
+        }
+
         if (typeof tizen === 'undefined' || !tizen.filesystem) {
             later(function () { cb(Error('Tizen filesystem unavailable')); });
             return;

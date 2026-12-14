@@ -1529,6 +1529,8 @@ var SMB = (function () {
         // Exposed for server.js: the local-file relay lives in the same
         // background service, so it needs the same launch-and-wait dance.
         ensureService:   ensureService,
+        // drive-service.js reads USB drives through the same service (issue #237).
+        serviceBase:     function () { return BASE; },
         isStale:         isStale,           // exposed for the Node tests
         getCreds:        getCreds,
         setCreds:        setCreds,

@@ -503,6 +503,14 @@ var TranscodeServer = (function () {
                 cb(uri);
             });
         }
+        // A file on a drive the TV's file API can't read, served by the
+        // service (issue #237): after a restart it may not be running yet.
+        if (typeof DriveService !== 'undefined' && DriveService.isFileUrl(uri)) {
+            return DriveService.ready(function (e) {
+                if (e) log('service for a USB file failed to start: ' + e.message);
+                cb(uri);
+            });
+        }
         if (!isLocalFileUri(uri) || !relayEnabled() || !isPaired()) return cb(uri);
         armRelay(function (r) {
             if (!r) return cb(uri);
