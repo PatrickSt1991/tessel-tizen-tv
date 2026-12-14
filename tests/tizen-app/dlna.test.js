@@ -405,3 +405,55 @@ test('a search someone waits for shows its result and keeps Back', function () {
     assert.strictEqual(s.views.length, shown + 1);
     assert.strictEqual(s.handlers.length, 1);
 });
+
+/* ── which resource of a video is played (issue #226) ───────────────────── */
+
+function res(url, ci) {
+    return '<res protocolInfo="http-get:*:video/mp4:' + (ci === undefined ? '*' : 'DLNA.ORG_CI=' + ci) + '">' + url + '</res>';
+}
+
+test('a transcode listed first gives way to the file itself, marked by DLNA.ORG_CI=0', function () {
+    var got = plain(svc.parseDidl(didlOf(video('1', res('http://s/1/t.mp4', 1) + res('http://s/1/f.mkv', 0)))));
+    assert.strictEqual(got[0].url, 'http://s/1/f.mkv');
+});
+
+test('or by ORIGINAL in its address, as Serviio names it', function () {
+    var got = plain(svc.parseDidl(didlOf(video('1', res('http://s/1/MP4_HD', 1) + res('http://s/1/ORIGINAL')))));
+    assert.strictEqual(got[0].url, 'http://s/1/ORIGINAL');
+});
+
+test('a server that marks nothing, or a first one not marked converted, keeps the first', function () {
+    assert.strictEqual(plain(svc.parseDidl(didlOf(video('1', res('http://s/a') + res('http://s/ORIGINAL')))))[0].url, 'http://s/a');
+    assert.strictEqual(plain(svc.parseDidl(didlOf(video('1', res('http://s/a', 0) + res('http://s/b', 0)))))[0].url, 'http://s/a');
+    assert.strictEqual(plain(svc.parseDidl(didlOf(video('1', res('http://s/a', 1) + res('http://s/b', 1)))))[0].url, 'http://s/a',
+        'two transcodes: the first, as before');
+});
+
+/* ── hiding a server from the lists (issue #226) ───────────────────────── */
+
+test('a hidden server is marked on its row and stays hidden by id, wherever it answers', function () {
+    var store = {};
+    var sandbox = {
+        module: { exports: {} },
+        FileTypes: require('../../tizen-app/js/filetypes.js'),
+        localStorage: { getItem: function (k) { return k in store ? store[k] : null; },
+                        setItem: function (k, v) { store[k] = String(v); } }
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../tizen-app/js/dlna.js'), 'utf8'), sandbox);
+    var D = sandbox.module.exports;
+    function li() { return { dataset: {} }; }
+    var plex = { id: 'uuid:plex', name: 'Plex', control: 'http://10.0.0.2:32469/ctl' };
+
+    var a = li(); D.markServerRow(a, plex);
+    assert.strictEqual(a.dataset.dlnaServer, 'uuid:plex');
+    assert.strictEqual(a.dataset.dlnaHidden, undefined);
+
+    D.setHidden('uuid:plex', true);
+    var b = li(); D.markServerRow(b, { id: 'uuid:plex', name: 'Plex', control: 'http://10.0.0.9:32469/ctl' });
+    assert.strictEqual(b.dataset.dlnaHidden, '1', 'same id on another address: still hidden');
+
+    D.setHidden('uuid:plex', false);
+    var c = li(); D.markServerRow(c, plex);
+    assert.strictEqual(c.dataset.dlnaHidden, undefined);
+    assert.deepStrictEqual(JSON.parse(store.tessel_dlna_hidden_v1), []);
+});

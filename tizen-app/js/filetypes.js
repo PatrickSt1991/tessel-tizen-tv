@@ -40,11 +40,16 @@ var FileTypes = (function () {
      * file managers hide dot entries too.  Going by the extension alone,
      * "._movie.mp4" looks like a video and fails to play.  Settings → Show
      * hidden files (showHidden) lists them anyway. */
+    /* What Windows (and a Linux-formatted drive) puts on every disk without
+     * asking, shown as folders like any other while Show hidden files was
+     * off (issue #226).  Matched without regard to case. */
+    var SYSTEM_NAMES = ['$recycle.bin', 'recycler', 'system volume information',
+                        'lost+found', 'thumbs.db', 'desktop.ini'];
     function isHidden(name) {
-        var s = String(name || '');
+        var s = String(name || '').replace(/\/+$/, '');
         var slash = s.lastIndexOf('/');
         if (slash >= 0) s = s.slice(slash + 1);
-        return s.charAt(0) === '.';
+        return s.charAt(0) === '.' || SYSTEM_NAMES.indexOf(s.toLowerCase()) >= 0;
     }
 
     /* Goes to the player, and so into the folder's next / prev list. */

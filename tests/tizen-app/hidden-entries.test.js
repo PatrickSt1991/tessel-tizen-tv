@@ -29,3 +29,13 @@ test('isHidden: looks at the last path segment only', function () {
     assert.equal(FileTypes.isHidden(''), false);
     assert.equal(FileTypes.isHidden(null), false);
 });
+
+test('isHidden: the folders Windows puts on every drive are hidden too (issue #226)', function () {
+    ['$RECYCLE.BIN', 'System Volume Information', 'RECYCLER', 'lost+found', 'Thumbs.db', 'desktop.ini',
+     '$Recycle.Bin', '/opt/media/USBDriveA1/System Volume Information/'].forEach(function (n) {
+        assert.equal(FileTypes.isHidden(n), true, n);
+    });
+    ['Films', 'System', 'Recycle', 'Volume Information'].forEach(function (n) {
+        assert.equal(FileTypes.isHidden(n), false, n);
+    });
+});

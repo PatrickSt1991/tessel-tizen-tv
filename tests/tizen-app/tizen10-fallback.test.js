@@ -36,6 +36,12 @@ function setupTestEnv(opts) {
             return;
         }
         if (/\/smb\/ping$/.test(u)) {
+            // Nothing answers before the service is started (since 1.52 the
+            // page asks first and launches only when nothing answers).
+            if (!launched.length && !appControls.length && !wrtStarted.length) {
+                setTimeout(function () { if (self.onerror) self.onerror(new Error('refused')); }, 5);
+                return;
+            }
             setTimeout(function () {
                 self.status = 200;
                 self.responseText = JSON.stringify({ ok: true, connected: false, servers: [], dav: [] });

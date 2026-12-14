@@ -714,7 +714,7 @@
                 return;
             }
             if (lastProgress.duration && lastProgress.time < lastProgress.duration - EARLY_END_MS &&
-                isProxyStream(state.openedUrl)) {
+                (isProxyStream(state.openedUrl) || isDlnaStream(state.playingUri))) {
                 if (typeof Debug !== 'undefined')
                     Debug.player('oncomplete at ' + lastProgress.time + ' of ' + lastProgress.duration + ' ms: the stream ended early');
                 if (recoverDroppedStream('stream ended early')) return;
@@ -1545,6 +1545,35 @@
      * unless the focused row comes from listInto, smb.js or dlna.js
      * (data-history).  What is forgotten on a share is forgotten on the
      * other TVs too when watched status is shared (js/watch-sync.js). */
+    /* ← on a DLNA server row: hide it from the server lists, or, on a
+     * hidden one shown with "Show hidden servers", show it again (issue #226:
+     * four servers on the network, one wanted).  The row goes, or loses its
+     * mark, in place. */
+    function hideServerRow() {
+        var li = document.querySelector('#browse-list li.focused');
+        if (!li || !li.dataset.dlnaServer || typeof DLNA === 'undefined') return false;
+        var key = li.dataset.dlnaServer, name = li.dataset.dlnaName || '', hidden = li.dataset.dlnaHidden === '1';
+        openPicker(I18n.t(hidden ? 'dlna.unhideConfirm' : 'dlna.hideConfirm', name), [
+            { code: 'yes',  name: I18n.t(hidden ? 'dlna.unhide' : 'dlna.hide') },
+            { code: 'keep', name: I18n.t('watched.keep') }
+        ], 'keep', function (val) {
+            if (val !== 'yes') return;
+            DLNA.setHidden(key, !hidden);
+            if (hidden) {
+                delete li.dataset.dlnaHidden;
+                var meta = li.querySelector('.meta');
+                if (meta && meta.textContent === I18n.t('dlna.hiddenMeta')) meta.parentNode.removeChild(meta);
+                UI.focusInList(li.parentNode, li);
+            } else {
+                var ul = li.parentNode, next = li.nextElementSibling || li.previousElementSibling;
+                ul.removeChild(li);
+                UI.toast(I18n.t('dlna.hidden', name));
+                UI.focusInList(ul, next);
+            }
+        });
+        return true;
+    }
+
     function forgetWatchedRow() {
         var li = document.querySelector('#browse-list li.focused');
         if (!li || !li.dataset.history) return false;
@@ -1935,6 +1964,7 @@
         var hint = document.getElementById('hint-save');
         var hintFav = document.getElementById('hint-fav');
         var hintForget = document.getElementById('hint-forget');
+        var hintHide = document.getElementById('hint-hide');
         var hintRemove = document.getElementById('hint-remove');
         var hintPlay = document.getElementById('hint-play');
         var filter = document.getElementById('playlist-filter-wrap');
@@ -1954,6 +1984,7 @@
             if (hintRemove) hintRemove.classList.toggle('hidden', !ul.querySelector('li[data-recent]'));
             // Also show it for folders, since files below them may have history.
             if (hintForget) hintForget.classList.toggle('hidden', !ul.querySelector('li[data-seen], li[data-history][data-dir="1"]'));
+            if (hintHide) hintHide.classList.toggle('hidden', !ul.querySelector('li[data-dlna-server]'));
             if (filter) filter.classList.toggle('hidden', !ul.querySelector('li[data-playlist]'));
         }).observe(ul, { childList: true });
     }
@@ -2410,9 +2441,18 @@
      * which starts the service again on the way.  Three times for one file,
      * so a share that is really gone still ends on the error screen. */
     var DROP_RETRIES = 3, EARLY_END_MS = 60000;
+    /* A file from a DLNA server: played from its list, or from Continue
+     * watching or Favorites, where the address says whose it is. */
+    function isDlnaStream(u) {
+        if (!u) return false;
+        if (state.origin === 'dlna') return true;
+        return typeof DLNA !== 'undefined' && !!DLNA.isServerUrl && DLNA.isServerUrl(u);
+    }
+    /* A DLNA film that lost its connection (a Wi-Fi blip, the server
+     * restarting) is opened again the same way (issue #226). */
     function recoverDroppedStream(why) {
         var uri = state.playingUri;
-        if (!uri || !isProxyStream(state.openedUrl)) return false;
+        if (!uri || !(isProxyStream(state.openedUrl) || isDlnaStream(uri))) return false;
         var pos = lastProgress.time || Player.currentTime() || 0;
         if (pos <= 0) return false;
         var r = state.dropRetries && state.dropRetries.uri === uri ? state.dropRetries : { uri: uri, n: 0, at: 0 };
@@ -2866,9 +2906,15 @@
             }
         }
     }
+    /* While paused the bars stay up, with the badges and the position on
+     * them (issue #226); playing again shows them and starts the five
+     * seconds over (onstatechange 'playing'). */
     function scheduleOSDHide() {
         clearTimeout(osdHideTimer);
-        osdHideTimer = setTimeout(function () { showOSD(false); }, 5000);
+        osdHideTimer = setTimeout(function () {
+            if (Player.state() === 'PAUSED') return;
+            showOSD(false);
+        }, 5000);
     }
     function flashOSD() { showOSD(true); scheduleOSDHide(); }
 
@@ -4298,7 +4344,7 @@
                 }
                 if (caretCanMove(-1)) return false;
                 if (state.view === 'settings' && !pickerOpen && settingsSideways(-1)) return true;
-                if (browseShowing() && !pickerOpen && forgetWatchedRow()) return true;
+                if (browseShowing() && !pickerOpen && (hideServerRow() || forgetWatchedRow())) return true;
                 UI.moveFocus('left');  return true;
             case K.RIGHT:
                 if (state.view === 'player' && !errorUp && !trackMenuOpen) {

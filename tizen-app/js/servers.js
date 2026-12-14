@@ -94,6 +94,7 @@ var Servers = (function () {
         all().forEach(function (s) {
             var li = row('📁', s.name, KIND_LABEL[s.kind], typeof Favorites !== 'undefined' ? s.fav : null);
             li.dataset.dir = '1';
+            if (s.kind === 'dlna' && DLNA.markServerRow) DLNA.markServerRow(li, s.server);
             li.addEventListener('click', function () { open(s); });
             list.appendChild(li);
             if (s.key === last) focus = li;

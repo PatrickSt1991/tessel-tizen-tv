@@ -16,7 +16,10 @@
  *                       → { ok, path, size }: the text as a file on the
  *                         share, overwritten if it exists (the backup and
  *                         the debug log, issue #132)
- *   GET  /smb/ping                    → { ok:true, connected } liveness check
+ *   GET  /smb/ping                    → { ok:true, connected, version } liveness
+ *                                       check; version is this build's (issue #226)
+ *   POST /smb/quit                    → { ok:true }, then the service ends, so the
+ *                                       page can start the build it came with
  *   GET  /dlna/discover, POST /dlna/browse
  *                       → DLNA media servers on the LAN and their folders
  *                         (see the DLNA block near the bottom)
@@ -67,6 +70,13 @@ if (typeof Buffer.from !== 'function') {
 }
 
 var PORT        = 8127;
+
+/* This build's version, written in by scripts/bundle-service.js from config.xml.
+ * After an update the TV can keep the old service running (it only goes to
+ * standby), and the new page then talked to old code with no sign of it: the
+ * DLNA list lost its 4K / 1080p badges on a set that had not been restarted
+ * (issue #226).  /smb/ping says which build answers; the page compares. */
+var SERVICE_VERSION = '__TESSEL_VERSION__';
 /* Every interface, not loopback: on Tizen 10 the page may not reach its own
  * service over 127.0.0.1 and talks to the TV's LAN address instead. The
  * handler still answers only this TV (fromThisTv): the SMB endpoints carry
@@ -2483,6 +2493,24 @@ function didlSubtitles(body, res) {
 function didlIsSubMime(mime) {
     return /^text\//.test(mime) || /subrip|sami|smi\/caption|x-ssa|x-ass/.test(mime);
 }
+/* Which of an item's media resources to play.  The first, as servers list
+ * the one they mean first, except where the first says it is converted
+ * (DLNA.ORG_CI=1, a transcode) and another says it is the file itself
+ * (DLNA.ORG_CI=0, or ORIGINAL in its address, as Serviio names it): then
+ * that one, so the TV's own decoder gets the untouched file (issue #226).
+ * A server that marks neither keeps today's choice. */
+function didlConverted(r) {
+    var m = /DLNA\.ORG_CI=([01])/i.exec(String(xmlAttr(r.attrs, 'protocolInfo') || ''));
+    return m ? m[1] === '1' : null;
+}
+function didlPickMedia(media) {
+    if (!media.length) return null;
+    if (didlConverted(media[0]) !== true) return media[0];
+    for (var i = 1; i < media.length; i++) {
+        if (didlConverted(media[i]) === false || /original/i.test(media[i].url)) return media[i];
+    }
+    return media[0];
+}
 /* A Browse Result (DIDL-Lite, already unescaped once) → the app's entries.
  * An item keeps its first http resource that is not a subtitle; one
  * without any is left out.  A video's subtitle files ride along as `subs`. */
@@ -2493,15 +2521,16 @@ function parseDidl(didl) {
                    count: parseInt(xmlAttr(c.attrs, 'childCount'), 10) || 0 });
     });
     xmlElements(didl, 'item').forEach(function (it) {
-        var res = xmlElements(it.body, 'res'), pick = null, text = null;
-        for (var i = 0; i < res.length && !pick; i++) {
+        var res = xmlElements(it.body, 'res'), pick = null, text = null, media = [];
+        for (var i = 0; i < res.length; i++) {
             var url = xmlUnescape(res[i].body).trim();
             if (!/^https?:\/\//i.test(url) || !/^http-get:/i.test(xmlAttr(res[i].attrs, 'protocolInfo') || 'http-get:')) continue;
             // A text resource is the item's subtitle file, not the item,
             // unless it is all the item has (a .txt the server lists).
             if (didlIsSubMime(didlMime(res[i].attrs))) { if (!text) text = { url: url, attrs: res[i].attrs }; continue; }
-            pick = { url: url, attrs: res[i].attrs };
+            media.push({ url: url, attrs: res[i].attrs });
         }
+        pick = didlPickMedia(media);
         var kind = didlKind(xmlText(it.body, 'class'));
         var subs = (pick && kind !== 'audio' && kind !== 'image') ? didlSubtitles(it.body, res) : [];
         pick = pick || text;
@@ -2562,14 +2591,20 @@ function parseBrowseReply(status, xml) {
              returned: parseInt(xmlText(xml, 'NumberReturned'), 10) || 0,
              total: parseInt(xmlText(xml, 'TotalMatches'), 10) || 0 };
 }
-/* Every child of `objectId`, page by page: cb(err, entries). */
+/* Every child of `objectId`, page by page: cb(err, entries).  A page that
+ * times out is asked for once more: a server whose disk has to spin up can
+ * take longer than DLNA_HTTP_MS for the first answer (issue #226). */
 function dlnaBrowse(control, objectId, cb) {
     var all = [];
-    (function page(start) {
+    (function page(start, again) {
         httpText(control, 'POST', {
             'Content-Type': 'text/xml; charset="utf-8"',
             'SOAPACTION': '"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"'
         }, browseRequest(objectId, start, DLNA_PAGE), function (err, status, text) {
+            if (err && err.message === 'timeout' && !again) {
+                log('DLNA_BROWSE_RETRY', { id: objectId, start: start });
+                return page(start, true);
+            }
             if (err) return cb(err);
             var r = parseBrowseReply(status, text);
             if (r.error) return cb(new Error(r.error));
@@ -3087,7 +3122,8 @@ var server = http.createServer(function (req, res) {
     var u = require('url').parse(req.url, true);
     if (req.method === 'OPTIONS') { cors(res, 204, 'text/plain', null, req); return res.end(); }
 
-    if (u.pathname === '/smb/ping')        return sendJson(res, 200, { ok: true, connected: !!credsById[''], servers: Object.keys(credsById), dav: Object.keys(davById) });
+    if (u.pathname === '/smb/ping')        return sendJson(res, 200, { ok: true, connected: !!credsById[''], servers: Object.keys(credsById), dav: Object.keys(davById), version: SERVICE_VERSION });
+    if (u.pathname === '/smb/quit' && req.method === 'POST')   return handleQuit(req, res);
     if (u.pathname === '/smb/debug/logs')  return sendJson(res, 200, { logs: LOGS });
     if (u.pathname === '/smb/connect' && req.method === 'POST') return handleConnect(req, res);
     if (u.pathname === '/smb/shares' && req.method === 'POST')  return handleShares(req, res);
@@ -3130,7 +3166,7 @@ function startServer() {
     try {
         if (typeof server.listen === 'function') {
             server.listen(PORT, LISTEN_HOST, function () {
-                log('SMB_PROXY_LISTENING', LISTEN_HOST + ':' + PORT);
+                log('SMB_PROXY_LISTENING', LISTEN_HOST + ':' + PORT + ' version ' + SERVICE_VERSION);
             });
         }
         if (typeof server.on === 'function') {
@@ -3145,6 +3181,31 @@ function startServer() {
      * would be bound for the lifetime of the test run. */
     if (realProcess) startDlnaPassive();
     return server;
+}
+
+/* POST /smb/quit: the page found this service to be another build than its own.
+ * Stop listening, so the port is free for the new one, and end the process.
+ * Where the platform offers no way to end it, the next launch request finds
+ * serverStarted false and listens again: the old service answers as before,
+ * which is no worse than not having asked. */
+function handleQuit(req, res) {
+    log('SERVICE_QUIT', { version: SERVICE_VERSION });
+    sendJson(res, 200, { ok: true });
+    setTimeout(function () {
+        try { server.close(); } catch (e) {}
+        serverStarted = false;
+        try {
+            if (typeof tizen !== 'undefined' && tizen.application && tizen.application.getCurrentApplication) {
+                tizen.application.getCurrentApplication().exit();
+                return;
+            }
+        } catch (e) { log('SERVICE_QUIT_EXIT_FAILED', e && e.message); }
+        // Tizen 10 runs the service inside the web runtime (Electron): ending
+        // the process there could take more than the service with it.  The
+        // page stops it through wrt:service instead.
+        var realProcess = typeof process !== 'undefined' && process && typeof process.pid === 'number';
+        if (realProcess && !(process.versions && process.versions.electron)) process.exit(0);
+    }, 100);
 }
 
 // Start now (plain node, or the Tizen 10 vm.runInThisContext loader); the lifecycle hooks

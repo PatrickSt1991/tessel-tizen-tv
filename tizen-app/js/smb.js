@@ -408,25 +408,61 @@ var SMB = (function () {
                 });
             }
 
-            launch();
-
-            /* The service may already be running from a previous open; poll either way.
-             * Half a minute, by the clock: the first start after an install or a restart
-             * of the TV is slow, and 7.5 s was too short for it on a 2019 set (TV-Store,
-             * which starts its service the same way).  After 4 s the other way of
-             * starting is tried, after 12 s the first one again, in case the TV dropped
-             * the request. */
             var tries = 0;
             var found = false;
             var began = Date.now();
             var otherTried = false, againTried = false;
-            (function poll() {
+            var replacing = false;
+            var pageVersion = ownVersion();
+
+            /* Ask first, launch only when nothing answers.  Launching a service that
+             * already runs did nothing useful, and on a set whose start screen is a
+             * DLNA favourite it happened on every open (issue #226).  A service of
+             * another build than this page is asked to go first, once a session. */
+            pingFirst(getCandidates(), function (res, base) {
+                if (res && !(staleCheckDue && isStale(res.version, pageVersion))) {
+                    found = true;
+                    if (BASE !== base) BASE = base;
+                    dbg('service already running on ' + base + ', version ' + (res.version || 'before 1.52'));
+                    return cb(null);
+                }
+                if (res) {
+                    staleCheckDue = false;
+                    replacing = true;
+                    dbg('service on ' + base + ' is ' + (res.version || 'a build before 1.52') +
+                        ', this page is ' + pageVersion + ': restarting it');
+                    return stopService(svcId, base, function (asked) {
+                        if (!asked) {
+                            // An older service has no way to be told: it keeps answering.
+                            replacing = false;
+                            dbg('the old service can\'t be stopped from here; restarting the TV finishes the update');
+                        }
+                        launch();
+                        poll();
+                    });
+                }
+                staleCheckDue = false;     // a service started now is this build's
+                launch();
+                poll();
+            });
+
+            /* Half a minute, by the clock: the first start after an install or a restart
+             * of the TV is slow, and 7.5 s was too short for it on a 2019 set (TV-Store,
+             * which starts its service the same way).  After 4 s the other way of
+             * starting is tried, after 12 s the first one again, in case the TV dropped
+             * the request. */
+            function poll() {
                 var list = getCandidates();
                 var left = list.length;
                 var lastErr = null;
                 list.forEach(function (base) {
                     getJson(base + '/smb/ping', function (err, res) {
                         if (found) return;
+                        // The old build, still going down: wait for the new one a while.
+                        if (!err && res && res.ok && replacing && isStale(res.version, pageVersion)) {
+                            if (Date.now() - began < STALE_WAIT_MS) { res = null; err = new Error('old service still answers'); }
+                            else { replacing = false; dbg('the old service still answers; restarting the TV finishes the update'); }
+                        }
                         if (!err && res && res.ok) {
                             found = true;
                             if (BASE !== base) {
@@ -455,8 +491,76 @@ var SMB = (function () {
                         setTimeout(poll, 300);
                     }, 2000);
                 });
-            })();
+            }
         });
+    }
+
+    /* The service's build against the page's (issue #226).  A service without a
+     * version is from before 1.52.  An unbundled service (the Node tests, a dev
+     * run) still carries the placeholder and is left alone, as is a page that
+     * can't read its own version. */
+    var STALE_WAIT_MS = 10000;
+    var staleCheckDue = true;          // once a session: never a loop of restarts
+    function isStale(serviceVersion, pageVersion) {
+        if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(String(pageVersion || ''))) return false;
+        if (serviceVersion === '__TESSEL_VERSION__') return false;
+        return String(serviceVersion || '') !== String(pageVersion);
+    }
+    function ownVersion() {
+        try { return tizen.application.getAppInfo().version || ''; } catch (e) { return ''; }
+    }
+
+    /* One ping to every address the service may answer on; cb(res, base) with the
+     * first answer, cb(null) when none answers. */
+    function pingFirst(list, cb) {
+        var left = list.length, done = false;
+        if (!left) return cb(null);
+        list.forEach(function (base) {
+            getJson(base + '/smb/ping', function (err, res) {
+                if (done) return;
+                if (!err && res && res.ok) { done = true; return cb(res, base); }
+                if (--left === 0) { done = true; cb(null); }
+            }, 1500);
+        });
+    }
+
+    /* Ask the running service to end: through wrt:service on Tizen 9 and later,
+     * where the service lives inside the web runtime, otherwise through its own
+     * /smb/quit (1.52 and later).  cb(true) once the port has gone quiet or after
+     * three seconds, cb(false) when there was no way to ask. */
+    function stopService(svcId, base, cb) {
+        var Svc = (typeof window !== 'undefined') ? window.tesselService : null;
+        if (typeof Svc === 'function') {
+            try {
+                var svc = new Svc(svcId);
+                if (typeof svc.stop === 'function') {
+                    var r = svc.stop();
+                    dbg('asked wrt:service to stop ' + svcId);
+                    if (r && typeof r.then === 'function') r.then(function () { gone(); }, function (e) {
+                        dbg('wrt:service stop error: ' + (e && e.message || e)); quit();
+                    });
+                    else gone();
+                    return;
+                }
+            } catch (e) { dbg('wrt:service stop threw: ' + (e && e.message || e)); }
+        }
+        quit();
+        function quit() {
+            postJson(base + '/smb/quit', {}, function (err, res) {
+                if (err || !res || !res.ok) { dbg('service quit refused: ' + (err ? err.message : 'not ok')); return cb(false); }
+                dbg('asked the service to quit');
+                gone();
+            });
+        }
+        function gone() {
+            var until = Date.now() + 3000;
+            (function check() {
+                getJson(base + '/smb/ping', function (err) {
+                    if (err || Date.now() >= until) return cb(true);
+                    setTimeout(check, 300);
+                }, 1000);
+            })();
+        }
     }
 
     /* The service never answered.  Put what the page can find out about it in the debug
@@ -1425,6 +1529,7 @@ var SMB = (function () {
         // Exposed for server.js: the local-file relay lives in the same
         // background service, so it needs the same launch-and-wait dance.
         ensureService:   ensureService,
+        isStale:         isStale,           // exposed for the Node tests
         getCreds:        getCreds,
         setCreds:        setCreds,
         // Used by server.js when the share settings are copied off the

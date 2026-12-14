@@ -237,7 +237,46 @@ var DLNA = (function () {
         ul.appendChild(again);
         UI.focusInList(ul, again);
     }
-    function foundServers() { return found.slice(); }
+    /* Servers the user hid from the lists (issue #226: four servers on the
+     * network, one wanted).  Kept by the server's id, so a server that comes
+     * back on another address stays hidden.  A pinned server stays pinned. */
+    var HIDDEN_KEY = 'tessel_dlna_hidden_v1';
+    var showingHidden = false;     // "Show hidden servers" pressed on this list
+    function serverKey(s) { return String((s && (s.id || s.control)) || ''); }
+    function hiddenKeys() {
+        try { var l = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]'); return Array.isArray(l) ? l : []; }
+        catch (e) { return []; }
+    }
+    function isHidden(s) { return hiddenKeys().indexOf(serverKey(s)) >= 0; }
+    function setHidden(key, hide) {
+        var l = hiddenKeys().filter(function (k) { return k !== key; });
+        if (hide) l.push(key);
+        try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(l)); } catch (e) {}
+        dbg((hide ? 'hid' : 'showing again') + ' server ' + key);
+    }
+    /* A server row ← can hide (or show again). */
+    function markServerRow(li, s) {
+        li.dataset.dlnaServer = serverKey(s);
+        li.dataset.dlnaName = s.name;
+        if (isHidden(s)) li.dataset.dlnaHidden = '1';
+    }
+    function foundServers() { return found.filter(function (s) { return !isHidden(s); }); }
+
+    /* Whether `url` is served by a DLNA server this TV knows: one the last
+     * search found or one that is pinned.  A dropped stream from one is
+     * opened again where it was, as a share file is (issue #226). */
+    function hostOf(u) {
+        var m = /^https?:\/\/([^\/?#]+)/i.exec(String(u || ''));
+        return m ? m[1].toLowerCase() : '';
+    }
+    function isServerUrl(url) {
+        var h = hostOf(url);
+        if (!h) return false;
+        var controls = found.map(function (s) { return s.control; });
+        if (typeof Favorites !== 'undefined' && Favorites.list)
+            Favorites.list().forEach(function (f) { if (f.kind === 'dlna') controls.push(f.control); });
+        return controls.some(function (c) { return hostOf(c) === h; });
+    }
     function search() {
         server = null; folder = null; stack = [];
         head(I18n.t('dlna.title'), I18n.t('dlna.searching'));
@@ -271,7 +310,9 @@ var DLNA = (function () {
                 if (SMB.dumpServiceLogs) SMB.dumpServiceLogs('dlna search');
                 // Left meanwhile: the Servers list still gets what was found.
                 if (run !== searchRun) return;
-                if (found.length === 1) openServer(found[0]);
+                showingHidden = false;
+                var shown = foundServers();
+                if (shown.length === 1 && found.length === 1) openServer(shown[0]);
                 else showServers();
             });
         });
@@ -284,9 +325,13 @@ var DLNA = (function () {
         var ul = list();
         ul.innerHTML = '';
         var focus = null;
+        var hiddenN = found.length - foundServers().length;
         found.forEach(function (s) {
-            var li = row('📁', s.name, '', favOf(s));
+            var hidden = isHidden(s);
+            if (hidden && !showingHidden) return;
+            var li = row('📁', s.name, hidden ? I18n.t('dlna.hiddenMeta') : '', favOf(s));
             li.dataset.dir = '1';
+            markServerRow(li, s);
             li.addEventListener('click', function () { openServer(s); });
             ul.appendChild(li);
         });
@@ -294,10 +339,15 @@ var DLNA = (function () {
             var none = row('i', error ? I18n.t('dlna.searchFailed', error) : I18n.t('dlna.none'));
             ul.appendChild(none);
         }
+        if (hiddenN && !showingHidden) {
+            var reveal = row('👁', I18n.t('dlna.showHidden', hiddenN));
+            reveal.addEventListener('click', function () { showingHidden = true; showServers(error); });
+            ul.appendChild(reveal);
+        }
         var again = row('↻', I18n.t('dlna.searchAgain'));
         again.addEventListener('click', search);
         ul.appendChild(again);
-        if (!found.length) focus = again;
+        if (!found.length || hiddenN === found.length && !showingHidden) focus = again;
         UI.focusInList(ul, focus);
     }
 
@@ -350,7 +400,11 @@ var DLNA = (function () {
             var filter = Settings.get('browseFilter');
             var entries = (res.entries || []).filter(function (e) { return FileTypes.shown(filter, kindOf(e)); });
             entries.forEach(function (e) { e.title = titleOf(e); });
-            dbg('browse ' + JSON.stringify(here.id) + ': ' + entries.length + ' shown of ' + (res.entries || []).length);
+            // How many came with a picture size says at a glance whether the
+            // badges can show (issue #226: an old service sent none).
+            var sized = entries.filter(function (e) { return e.height; }).length;
+            dbg('browse ' + JSON.stringify(here.id) + ': ' + entries.length + ' shown of ' + (res.entries || []).length +
+                ', ' + sized + ' with resolution');
             draw(entries, focusTitle, function backHere(title) {
                 return function (last) {
                     server = srv; stack = above.slice();
@@ -448,7 +502,10 @@ var DLNA = (function () {
         openFound:   openFound,
         openFolder:  openFolder,    // a pinned server or folder, from Favorites
         favOf:       favOf,         // the Servers list pins servers too
-        found:       foundServers,  // the Servers list shows them too
+        found:       foundServers,  // the Servers list shows them too, the hidden ones left out
+        markServerRow: markServerRow,
+        isServerUrl: isServerUrl,
+        setHidden:   setHidden,
         detach:      teardownBack,
         redraw:      function (focusTitle) { if (server && folder) render(folder, focusTitle); },
         kindOf:      kindOf,        // exposed for the Node tests
