@@ -291,6 +291,7 @@
   "cast.qrAlt": "Pairing QR code",
   "browse.storage": "Storage",
   "browse.noStorage": "No accessible storage found.",
+  "browse.unreadable": "The TV won’t let Tessel read this folder. Drives formatted as ext4 can’t be read by apps like Tessel; exFAT, FAT32 and NTFS can.",
   "browse.folder": "Folder",
   "browse.watched": "Watched",
   "recent.none": "No recent items",

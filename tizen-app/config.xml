@@ -2,7 +2,7 @@
 <widget xmlns:tizen="http://tizen.org/ns/widgets"
         xmlns="http://www.w3.org/ns/widgets"
         id="http://madebypatrick.com/vlctv"
-        version="1.51.0"
+        version="1.51.1"
         viewmodes="maximized">
     <tizen:application id="madebypatk.vlcweb"
                        package="madebypatk"
@@ -61,6 +61,9 @@
     <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
     <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
     <tizen:privilege name="http://tizen.org/privilege/download"/>
+    <!-- Read-only access to the TV's media index (tizen.content), for issue
+         #237: an ext4 drive the TV indexes but won't let the app list. -->
+    <tizen:privilege name="http://tizen.org/privilege/content.read"/>
     <!-- No http://tizen.org/privilege/power here on purpose: Samsung's TV
          privilege list doesn't have it, and Tizen 5.0 (2019) sets refuse the
          whole package with "Security error : Invalid function parameter"

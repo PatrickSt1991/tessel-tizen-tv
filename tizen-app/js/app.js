@@ -1208,14 +1208,27 @@
         document.getElementById('browse-title').textContent = dir.name || I18n.t('browse.folder');
         document.getElementById('browse-path').textContent = dir.fullPath;
 
+        // The rows of the folder (or the drives) this came from go at once:
+        // a listing that took long, or never came (issue #237), left them
+        // standing as if OK hadn't been pressed.
+        var waiting = document.getElementById('browse-list');
+        waiting.innerHTML = '<li><span class="icon">…</span><span class="name">'
+                          + escapeHtml(I18n.t('common.loading')) + '</span></li>';
+        UI.focusInList(waiting, waiting.firstElementChild);
+        function unreadable(detail) {
+            var ul = document.getElementById('browse-list');
+            ul.innerHTML = '<li><span class="icon">!</span><span class="name">'
+                         + escapeHtml(I18n.t('browse.unreadable')) + '</span>'
+                         + (detail ? '<span class="meta">' + escapeHtml(detail) + '</span>' : '')
+                         + '</li>';
+            UI.focusInList(ul, ul.firstElementChild);
+        }
+
         Browser.listDir(dir, function (err, entries) {
+            if (state.browseDir !== dir) return;     // left this folder meanwhile
             var ul = document.getElementById('browse-list');
             ul.innerHTML = '';
-            if (err) {
-                ul.innerHTML = '<li><span class="icon">!</span><span class="name">'
-                             + err.message + '</span></li>';
-                return;
-            }
+            if (err) { unreadable(err.message || String(err)); return; }
             // The folder's cover picture, for music without art of its own —
             // looked up before the filter, which may hide pictures.
             var artName = FileTypes.folderArt(entries.map(function (e) { return e.isDir ? '' : e.name; }));
@@ -1335,6 +1348,9 @@
             markNowPlaying();
             UI.focusInList(ul, focus);
             fillLengths(rows);
+        }, {
+            waitMs: 20000,
+            onSilent: function () { if (state.browseDir === dir) unreadable(''); }
         });
     }
 
