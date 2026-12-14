@@ -70,7 +70,8 @@ function loadServer(opts) {
         },
         document: { readyState: 'complete', addEventListener: function () {}, getElementById: function () { return null; } },
         window: {},
-        XMLHttpRequest: FakeXHR
+        XMLHttpRequest: FakeXHR,
+        DriveService: require('../../tizen-app/js/drive-service.js')
     };
     vm.createContext(sandbox);
     vm.runInContext(SRC, sandbox);
@@ -243,6 +244,42 @@ test('USB probe failure keeps the relay route; a relay that is off leaves USB di
     var t3 = loadServer({ relay: false, probe: direct(true) });
     assert.strictEqual(t3.resolve(USB).url, USB);
     assert.strictEqual(t3.requests.length, 0);
+});
+
+/* A file on an ext4 drive the TV's file API can't read (issue #237): the
+ * service serves it, and the relay (the same Node fs) sends it to the box. */
+var EXT4_PATH = '/opt/media/USBDriveA1/Films/My Film #1.mkv';
+var EXT4 = 'http://127.0.0.1:8127/local/file?path=' + encodeURIComponent(EXT4_PATH);
+function relaySrc(t) {
+    var q = /\/api\/probe\?src=([^&]*)&token=tok$/.exec(t.requests[0]);
+    return q ? decodeURIComponent(q[1]) : '';
+}
+
+test('ext4 drive: a file the box would only remux plays from the service', function () {
+    var t = loadServer({ relay: true, probe: direct(true), roots: [{ fullPath: '/opt/media/USBDriveA1' }] });
+    var r = t.resolve(EXT4);
+    assert.strictEqual(r.url, EXT4, 'direct is the service URL');
+    assert.ok(r.route && r.route.fallback.indexOf(SERVER + '/play?src=') === 0, 'server route kept as fallback');
+    assert.ok(relaySrc(t).indexOf(RELAY + '/local/stream?path=' + encodeURIComponent(EXT4_PATH) + '&') === 0, relaySrc(t));
+});
+
+test('ext4 drive: a file that needs transcoding goes through the relay by its real path', function () {
+    var t = loadServer({ relay: true, probe: direct(false), roots: [{ fullPath: '/opt/media/USBDriveA1' }] });
+    var r = t.resolve(EXT4);
+    assert.ok(r.url.indexOf(SERVER + '/play?src=') === 0, r.url);
+    var src = decodeURIComponent(/src=([^&]*)/.exec(r.url)[1]);
+    assert.ok(src.indexOf(RELAY + '/local/stream?path=' + encodeURIComponent(EXT4_PATH) + '&') === 0, src);
+});
+
+test('ext4 drive: a failed direct play is remembered; with the relay off it just plays', function () {
+    var t = loadServer({ relay: true, probe: direct(true) });
+    t.TS.markDirectFailed(EXT4);
+    assert.ok(t.resolve(EXT4).url.indexOf(SERVER + '/play?src=') === 0);
+    assert.strictEqual(t.requests.length, 0, 'not probed');
+
+    var t2 = loadServer({ relay: false, probe: direct(true) });
+    assert.strictEqual(t2.resolve(EXT4).url, EXT4);
+    assert.strictEqual(t2.requests.length, 0);
 });
 
 test('the relay is armed again for every USB file, so a restarted service is listening again', function () {
