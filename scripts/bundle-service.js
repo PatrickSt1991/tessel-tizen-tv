@@ -50,9 +50,16 @@ out.push('    var m = cache[key] = { exports: {} };');
 out.push('    defs[key].call(m.exports, m, m.exports, load);');
 out.push('    return m.exports;');
 out.push('}');
+/* The service says which build it is (GET /smb/ping → version), so a page
+ * updated on top of a service from the build before can tell (issue #226).
+ * The number is config.xml's, the one the page reads from its own app info. */
+var CONFIG = fs.readFileSync(path.join(__dirname, '..', 'tizen-app', 'config.xml'), 'utf8');
+var VERSION = (/<widget[^>]*\sversion="([0-9.]+)"/.exec(CONFIG) || [])[1];
+if (!VERSION) throw new Error('no version in tizen-app/config.xml');
+
 order.forEach(function (f) {
     out.push('defs[' + JSON.stringify(f.id) + '] = function (module, exports, require) {');
-    out.push(f.src);
+    out.push(f.src.split('__TESSEL_VERSION__').join(VERSION));
     out.push('};');
 });
 out.push('var api = load(' + JSON.stringify(resolveFile(ENTRY)) + ');');

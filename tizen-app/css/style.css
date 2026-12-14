@@ -1457,14 +1457,30 @@ button:focus { outline: none; }
     border: 1px solid var(--border);
 }
 
+/* The network stream screen laid out like Settings (issue #226): from the
+ * left edge, the field the full width, headings in sentence case. */
+#view-url { align-items: stretch; text-align: left; }
+#view-url .url-input-wrap, #view-url .presets, #view-url .saved-edit { max-width: none; text-align: left; }
+#view-url .url-input-wrap label, #view-url .presets-label {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: var(--fs-body);
+    color: var(--fg-mute);
+}
+#view-url .url-input-wrap input { text-align: left; }
+#view-url .actions, #view-url .presets, #view-url .saved-streams-list { justify-content: flex-start; }
+#view-url .saved-edit { align-items: stretch; }
+#view-url .preset, #view-url .saved-item { margin: 7px 14px 7px 0; }
+#view-url .saved-item .preset { margin: 0; }
+
 /* ── URL-drop pairing hint (network view) ───────────────────────────── */
 .url-drop-hint {
-    margin: 14px 2px 0;
+    margin: 14px 0 0;
     color: #8499b3;
     font-size: var(--fs-min);
     line-height: 1.5;
 }
-.url-drop-hint b { color: #ff8800; font-weight: 600; word-break: break-all; }
+.url-drop-hint b { color: var(--accent); font-weight: 600; word-break: break-all; }
 .url-drop-hint:empty { display: none; }
 
 /* ── Pairing block (Settings → Cast from another device) ─────────────── */
