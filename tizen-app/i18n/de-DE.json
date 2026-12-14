@@ -289,6 +289,7 @@
   "cast.qrAlt": "Kopplungs-QR-Code",
   "browse.storage": "Speicher",
   "browse.noStorage": "Kein zugänglicher Speicher gefunden.",
+  "browse.unreadable": "Der Fernseher lässt Tessel diesen Ordner nicht lesen. Als ext4 formatierte Laufwerke können Apps wie Tessel nicht lesen; exFAT, FAT32 und NTFS schon.",
   "browse.folder": "Ordner",
   "browse.watched": "Angesehen",
   "hint.forgetWatched": "Gesehen-Markierungen löschen",
