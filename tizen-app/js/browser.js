@@ -117,12 +117,29 @@ var Browser = (function () {
         }
     }
 
-    /* List entries of a given Tizen File (must be a directory). */
-    function listDir(file, cb) {
+    /* List entries of a given Tizen File (must be a directory).
+     *
+     * opts.waitMs / opts.onSilent: when the TV hasn't answered by then,
+     * onSilent() is called, once.  An ext4 drive on an S95B (issue #237)
+     * is listed as a drive, but listFiles on it never calls back, neither
+     * with files nor with an error, and the screen kept the list of drives
+     * as if nothing had been pressed.  cb still runs if the answer does
+     * come: a sleeping hard disk can take a while to spin up. */
+    function listDir(file, cb, opts) {
         if (typeof Debug !== 'undefined') Debug.browse('listDir ' + (file && file.fullPath));
+        var answered = false, silence = null;
+        if (opts && opts.waitMs && typeof opts.onSilent === 'function') {
+            silence = setTimeout(function () {
+                if (answered) return;
+                if (typeof Debug !== 'undefined') Debug.browse('  no answer after ' + opts.waitMs + ' ms');
+                opts.onSilent();
+            }, opts.waitMs);
+        }
+        function heard() { answered = true; if (silence) { clearTimeout(silence); silence = null; } }
         try {
             file.listFiles(
                 function (entries) {
+                    heard();
                     if (typeof Debug !== 'undefined') Debug.browse('  ' + entries.length + ' entries');
                     // A Subs / Subtitles folder next to a video counts as part
                     // of this folder: its files are read along (SubMatch).
@@ -139,11 +156,13 @@ var Browser = (function () {
                     } catch (e) { finish(entries, []); }
                 },
                 function (err) {
+                    heard();
                     if (typeof Debug !== 'undefined') Debug.browse('  listFiles err: ' + (err && err.message || err));
                     cb(err);
                 }
             );
         } catch (e) {
+            heard();
             if (typeof Debug !== 'undefined') Debug.browse('  listDir threw: ' + e.message);
             cb(e);
         }

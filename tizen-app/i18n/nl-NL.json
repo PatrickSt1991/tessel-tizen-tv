@@ -281,6 +281,7 @@
   "cast.qrAlt": "QR-code voor koppelen",
   "browse.storage": "Opslag",
   "browse.noStorage": "Geen toegankelijke opslag gevonden.",
+  "browse.unreadable": "De tv laat Tessel deze map niet lezen. Schijven die als ext4 zijn geformatteerd kunnen apps zoals Tessel niet lezen; exFAT, FAT32 en NTFS wel.",
   "browse.folder": "Map",
   "browse.watched": "Bekeken",
   "recent.none": "Geen recente items",
