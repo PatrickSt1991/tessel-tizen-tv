@@ -135,64 +135,76 @@ var Browser = (function () {
         var path = file && file.fullPath;
         var drives = typeof DriveService !== 'undefined' ? DriveService : null;
         var canAsk = !!(drives && file && !file.viaService && drives.handles(path));
-        if (canAsk && drives.known(path)) { file = drives.dir(path); canAsk = false; }
-
         var done = false, silence = null, ask = null, asked = false, tvError = null, svcFailed = false;
-        if (opts && opts.waitMs && typeof opts.onSilent === 'function') {
-            silence = setTimeout(function () {
-                silence = null;
-                if (done) return;
-                if (typeof Debug !== 'undefined') Debug.browse('  no answer after ' + opts.waitMs + ' ms');
-                opts.onSilent();
-            }, opts.waitMs);
-        }
-        if (canAsk) ask = setTimeout(askService, (opts && opts.serviceAfterMs) || SERVICE_AFTER_MS);
-        function settle() {
-            done = true;
-            if (silence) { clearTimeout(silence); silence = null; }
-            if (ask) { clearTimeout(ask); ask = null; }
-        }
-        function askService() {
-            ask = null;
-            if (done || asked) return;
-            asked = true;
-            if (typeof Debug !== 'undefined') Debug.browse('  asking the service for ' + path);
-            drives.list(path, function (entries) {
-                if (done) return;
-                if (typeof Debug !== 'undefined') Debug.browse('  service: ' + entries.length + ' entries');
-                drives.remember(path);
-                settle();
-                listed(entries);
-            }, function (e) {
-                if (typeof Debug !== 'undefined') Debug.browse('  service listing failed: ' + (e && e.message || e));
-                svcFailed = true;
-                if (!done && tvError) { settle(); cb(tvError); }
+        // The service says first what the drive is, where it can: a drive the
+        // TV hangs on is never asked of the TV at all.
+        if (canAsk && typeof drives.route === 'function') {
+            drives.route(path, function (via) {
+                if (via === 'service') { file = drives.dir(path); canAsk = false; }
+                begin();
             });
+        } else {
+            if (canAsk && drives.known(path)) { file = drives.dir(path); canAsk = false; }
+            begin();
         }
-        function failed(err) {
-            if (done) return;
-            if (typeof Debug !== 'undefined') Debug.browse('  listFiles err: ' + (err && err.message || err));
-            if (canAsk && !svcFailed) {
-                tvError = err;
-                if (!asked) { if (ask) { clearTimeout(ask); ask = null; } askService(); }
-                return;
-            }
-            settle();
-            cb(err);
-        }
-        try {
-            file.listFiles(
-                function (entries) {
+
+        function begin() {
+            if (opts && opts.waitMs && typeof opts.onSilent === 'function') {
+                silence = setTimeout(function () {
+                    silence = null;
                     if (done) return;
+                    if (typeof Debug !== 'undefined') Debug.browse('  no answer after ' + opts.waitMs + ' ms');
+                    opts.onSilent();
+                }, opts.waitMs);
+            }
+            if (canAsk) ask = setTimeout(askService, (opts && opts.serviceAfterMs) || SERVICE_AFTER_MS);
+            function settle() {
+                done = true;
+                if (silence) { clearTimeout(silence); silence = null; }
+                if (ask) { clearTimeout(ask); ask = null; }
+            }
+            function askService() {
+                ask = null;
+                if (done || asked) return;
+                asked = true;
+                if (typeof Debug !== 'undefined') Debug.browse('  asking the service for ' + path);
+                drives.list(path, function (entries) {
+                    if (done) return;
+                    if (typeof Debug !== 'undefined') Debug.browse('  service: ' + entries.length + ' entries');
+                    drives.remember(path);
                     settle();
-                    if (typeof Debug !== 'undefined') Debug.browse('  ' + entries.length + ' entries');
                     listed(entries);
-                },
-                failed
-            );
-        } catch (e) {
-            if (typeof Debug !== 'undefined') Debug.browse('  listDir threw: ' + e.message);
-            failed(e);
+                }, function (e) {
+                    if (typeof Debug !== 'undefined') Debug.browse('  service listing failed: ' + (e && e.message || e));
+                    svcFailed = true;
+                    if (!done && tvError) { settle(); cb(tvError); }
+                });
+            }
+            function failed(err) {
+                if (done) return;
+                if (typeof Debug !== 'undefined') Debug.browse('  listFiles err: ' + (err && err.message || err));
+                if (canAsk && !svcFailed) {
+                    tvError = err;
+                    if (!asked) { if (ask) { clearTimeout(ask); ask = null; } askService(); }
+                    return;
+                }
+                settle();
+                cb(err);
+            }
+            try {
+                file.listFiles(
+                    function (entries) {
+                        if (done) return;
+                        settle();
+                        if (typeof Debug !== 'undefined') Debug.browse('  ' + entries.length + ' entries');
+                        listed(entries);
+                    },
+                    failed
+                );
+            } catch (e) {
+                if (typeof Debug !== 'undefined') Debug.browse('  listDir threw: ' + e.message);
+                failed(e);
+            }
         }
 
         function listed(entries) {

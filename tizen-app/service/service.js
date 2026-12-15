@@ -2094,7 +2094,7 @@ function sendFileRange(req, res, path, size) {
 /* ── USB drives the web layer can't read (issue #237) ─────────────
  * An ext4 disk on an S95B is listed by tizen.filesystem, but listFiles on it
  * never answers.  Node's fs reads the same mount, so the page asks here
- * instead: GET /local/list?path=… and GET /local/file?path=… on the
+ * instead: GET /local/list?path=…, GET /local/file?path=… and GET /local/fs?path=… on the
  * loopback listener only (the LAN one routes /local/stream alone).  Only a
  * path on a drive under MOUNTS_DIR is read; a link that leads off that
  * drive is not followed. */
@@ -2150,6 +2150,33 @@ function handleDriveList(req, res, query) {
     });
 }
 
+/* What kind of file system the drive is (ext4, vfat, exfat, ntfs…), from the
+ * kernel's list of mounts.  The page asks before it lets the TV list a
+ * drive: on an S95B a listFiles on ext4 never answers, and may take the
+ * TV's other calls down with it.  '' when it can't be told. */
+var MOUNT_TABLE = '/proc/mounts';
+function fsTypeOf(real, table) {
+    var best = -1, type = '';
+    String(table || '').split('\n').forEach(function (line) {
+        var f = line.split(' ');
+        if (f.length < 3) return;
+        // A space in a mount point is written \040 there.
+        var at = f[1].replace(/\\([0-7]{3})/g, function (m, oct) { return String.fromCharCode(parseInt(oct, 8)); })
+                     .replace(/\/+$/, '');
+        if ((real === at || real.indexOf(at + '/') === 0) && at.length >= best) { best = at.length; type = f[2]; }
+    });
+    return type;
+}
+function handleDriveFs(req, res, query) {
+    var d = driveOf(query.path);
+    if (!d) return sendJson(res, 403, { ok: false, error: 'not a USB drive path' });
+    var real = localRealpath(d.root) || d.root;
+    fs.readFile(MOUNT_TABLE, 'utf8', function (err, text) {
+        var type = err ? '' : fsTypeOf(real, text);
+        log('DRIVE_FS', { root: d.root, fs: type || (err && err.code) || '?' });
+        sendJson(res, 200, { ok: true, root: d.root, fs: type });
+    });
+}
 function handleDriveFile(req, res, query) {
     var d = driveOf(query.path);
     if (!d) { cors(res, 403, 'text/plain'); return res.end('not a USB drive path'); }
@@ -3211,6 +3238,7 @@ var server = http.createServer(function (req, res) {
     if (u.pathname === '/local/enable' && req.method === 'POST')  return handleLocalEnable(req, res);
     if (u.pathname === '/local/disable' && req.method === 'POST') return handleLocalDisable(req, res);
     if (u.pathname === '/local/list')  return handleDriveList(req, res, u.query);
+    if (u.pathname === '/local/fs')    return handleDriveFs(req, res, u.query);
     if (u.pathname === '/local/file' && (req.method === 'GET' || req.method === 'HEAD'))
         return handleDriveFile(req, res, u.query);
     if (u.pathname === '/local/status')

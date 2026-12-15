@@ -1175,6 +1175,11 @@
                              + '<span class="name">' + escapeHtml(I18n.t('browse.noStorage')) + '</span></li>';
                 return;
             }
+            // With a USB drive there, the background service is started now:
+            // it may have to read the drive, and can't be started any more
+            // once the TV hangs on it (issue #237).
+            if (typeof DriveService !== 'undefined' &&
+                roots.some(function (r) { return DriveService.handles(r.fullPath); })) DriveService.prepare();
             var focus = null;
             roots.forEach(function (r, i) {
                 var li = document.createElement('li');

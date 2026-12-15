@@ -26,13 +26,28 @@ var SMB = (function () {
     var EXTRA_KEY = 'vlctv_smb_extra_v1';
     var tvIp = '';
 
+    /* What the TV says about itself and this app is asked once and kept.  These
+     * are calls into the TV that wait for their answer, and ensureService has to
+     * be able to find a running service without one: it is what a USB folder
+     * falls back to while a listFiles on it hangs (issue #237), and on that TV a
+     * call made then may never come back. */
+    var platformMajorKept = 0, appIdKept = '', ownVersionKept = '';
     function platformMajor() {
+        if (platformMajorKept) return platformMajorKept;
         try {
             if (typeof tizen !== 'undefined' && tizen.systeminfo && tizen.systeminfo.getCapability) {
-                return parseInt(tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version'), 10) || 0;
+                platformMajorKept = parseInt(tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version'), 10) || 0;
             }
         } catch (e) {}
-        return 0;
+        return platformMajorKept;
+    }
+    function currentAppId() {
+        if (appIdKept) return appIdKept;
+        try {
+            if (typeof tizen !== 'undefined' && tizen.application && tizen.application.getCurrentApplication)
+                appIdKept = tizen.application.getCurrentApplication().appInfo.id || '';
+        } catch (e) {}
+        return appIdKept || 'madebypatk.vlcweb';
     }
 
     /* Tizen 9 and later start a web service through the Service class of the wrt:service module.
@@ -312,8 +327,7 @@ var SMB = (function () {
             var launchStatus = 'pending';
             var firstWay = '', lastWay = '', legacyTried = false;
             var remembered = rememberedWay();
-            var appId = (typeof tizen !== 'undefined' && tizen.application && tizen.application.getCurrentApplication) ?
-                tizen.application.getCurrentApplication().appInfo.id : 'madebypatk.vlcweb';
+            var appId = currentAppId();
             var pkgId = appId.split('.')[0];
             var svcId = pkgId + '.smbproxy';
 
@@ -507,7 +521,9 @@ var SMB = (function () {
         return String(serviceVersion || '') !== String(pageVersion);
     }
     function ownVersion() {
-        try { return tizen.application.getAppInfo().version || ''; } catch (e) { return ''; }
+        if (ownVersionKept) return ownVersionKept;
+        try { ownVersionKept = tizen.application.getAppInfo().version || ''; } catch (e) {}
+        return ownVersionKept;
     }
 
     /* One ping to every address the service may answer on; cb(res, base) with the
