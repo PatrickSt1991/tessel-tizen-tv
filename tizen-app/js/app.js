@@ -911,6 +911,7 @@
             case 'setting-subtitle-weight':   openSubtitlePicker('subtitleWeight',   I18n.t('settings.subWeight'),   SubtitleStyle.forWeight());   break;
             case 'setting-subtitle-position': openSubtitlePicker('subtitlePosition', I18n.t('settings.subPosition'), SubtitleStyle.forPosition()); break;
             case 'setting-subtitle-bg':       openSubtitlePicker('subtitleBg',       I18n.t('settings.subBg'),       SubtitleStyle.forBg());       break;
+            case 'setting-subtitle-ass':      openSubtitlePicker('subtitleAss',      I18n.t('settings.subAss'),      SubtitleStyle.forAss());      break;
             case 'close-picker':       closePicker(); break;
         }
     }
@@ -3381,6 +3382,7 @@
         document.getElementById('setting-subtitle-weight-value').textContent   = SubtitleStyle.nameForWeight(Settings.get('subtitleWeight'));
         document.getElementById('setting-subtitle-position-value').textContent = SubtitleStyle.nameForPosition(Settings.get('subtitlePosition'));
         document.getElementById('setting-subtitle-bg-value').textContent       = SubtitleStyle.nameForBg(Settings.get('subtitleBg'));
+        document.getElementById('setting-subtitle-ass-value').textContent      = SubtitleStyle.nameForAss(Settings.get('subtitleAss'));
         drawSettingsSwitches();
         // Mirror repeat + aspect state to the OSD buttons if visible
         updateRepeatButton();
@@ -3515,6 +3517,8 @@
         openPicker(title, options, cur, function (val) {
             Settings.set(settingKey, val);
             SubtitleStyle.apply();
+            // An ASS track that is showing changes over at once (issue #241).
+            if (settingKey === 'subtitleAss' && Player.refreshSubtitleRenderer) Player.refreshSubtitleRenderer();
             refreshSettingsValues();
             refreshStyleRows();
             UI.toast(I18n.t('toast.updated', title));
@@ -3944,7 +3948,8 @@
         { key: 'subtitleColor',    label: 'settings.subColor',    options: function () { return SubtitleStyle.forColor(); },    name: function (c) { return SubtitleStyle.nameForColor(c); } },
         { key: 'subtitleWeight',   label: 'settings.subWeight',   options: function () { return SubtitleStyle.forWeight(); },   name: function (c) { return SubtitleStyle.nameForWeight(c); } },
         { key: 'subtitlePosition', label: 'settings.subPosition', options: function () { return SubtitleStyle.forPosition(); }, name: function (c) { return SubtitleStyle.nameForPosition(c); } },
-        { key: 'subtitleBg',       label: 'settings.subBg',       options: function () { return SubtitleStyle.forBg(); },       name: function (c) { return SubtitleStyle.nameForBg(c); } }
+        { key: 'subtitleBg',       label: 'settings.subBg',       options: function () { return SubtitleStyle.forBg(); },       name: function (c) { return SubtitleStyle.nameForBg(c); } },
+        { key: 'subtitleAss',      label: 'settings.subAss',      options: function () { return SubtitleStyle.forAss(); },      name: function (c) { return SubtitleStyle.nameForAss(c); } }
     ];
     function renderStyleRows() {
         var ul = document.getElementById('subtitle-style');

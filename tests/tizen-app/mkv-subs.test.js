@@ -681,3 +681,80 @@ test('codec ids are named the way people know them', function () {
     assert.strictEqual(MkvSubs.codecName('A_QUICKTIME/QDMC'), 'QUICKTIME/QDMC');
     assert.strictEqual(MkvSubs.codecName(''), '');
 });
+
+/* ── An ASS track as its script, and the fonts beside it (issue #241) ──── */
+
+test('extractTrack hands an ASS track over as its script too, drawings included', async function () {
+    var priv = '[Script Info]\nPlayResX: 1920\n[V4+ Styles]\n' +
+        'Format: Name, Fontname, Fontsize, PrimaryColour\n' +
+        'Style: Default,Arial,48,&H00FFFFFF\n[Events]\n';
+    var entries = concat(
+        videoTrack(1),
+        el(ID.TRACKENTRY, concat(
+            el(ID.TRACKNUMBER, u8(2)),
+            el(ID.TRACKTYPE, u8(17)),
+            el(ID.CODECID, str('S_TEXT/ASS')),
+            el(CUE_ID.CODECPRIVATE, str(priv))))
+    );
+    var sign = '1,3,Default,,0,0,0,,{\\pos(960,80)\\p1}m 0 0 l 100 0 100 100 0 100{\\p0}';
+    var talk = '0,0,Default,,0,0,0,,{\\fad(200,0)}Hello, you';
+    var clusters = [cluster(0, 1024, [
+        { track: 2, relTs: 500,  text: talk, dur: 3000 },
+        { track: 2, relTs: 1000, text: sign, dur: 2000 }
+    ])];
+    var ass = { header: '', lines: [] };
+
+    await extractTrack(stubReader(cueIndexedFile(entries, clusters, {})), 2, { ass: ass });
+
+    assert.strictEqual(ass.header, priv);
+    assert.deepStrictEqual(ass.lines.map(function (l) { return [l.start, l.end, l.raw]; }).sort(),
+        [[500, 3500, talk], [1000, 3000, sign]].sort());
+});
+
+test('extractTrack leaves the script alone for a track that is not ASS', async function () {
+    var ass = { header: '', lines: [] };
+    await extractTrack(stubReader(bilingualFile()), 3, { ass: ass });
+    assert.deepStrictEqual(ass, { header: '', lines: [] });
+});
+
+var ATT = { FILE: 0x61A7, DESC: 0x467E, NAME: 0x466E, MIME: 0x4660, DATA: 0x465C };
+function attached(name, mime, bytes) {
+    return el(ATT.FILE, concat(el(ATT.DESC, str('x')), el(ATT.NAME, str(name)), el(ATT.MIME, str(mime)), el(ATT.DATA, bytes)));
+}
+function layoutOf(reader) {
+    return new Promise(function (resolve, reject) {
+        MkvSubs.listTracks(reader, function (err, tracks, layout) { if (err) reject(err); else resolve(layout); });
+    });
+}
+function readFonts(reader, layout) {
+    return new Promise(function (resolve, reject) {
+        MkvSubs.readFonts(reader, layout, function (err, fonts) { if (err) reject(err); else resolve(fonts); });
+    });
+}
+
+test('readFonts returns the fonts among the attachments and passes over the cover art', async function () {
+    var cover = filler(3 * 1024 * 1024);
+    var buf = mkvFile(concat(
+        el(ID.ATTACHMENTS, concat(
+            attached('cover.jpg', 'image/jpeg', cover),
+            attached('Sign Font.TTF', 'application/x-truetype-font', [1, 2, 3, 4, 5]),
+            attached('noext', 'font/otf', [9, 8, 7]),
+            attached('notes.txt', 'text/plain', [0]))),
+        el(ID.TRACKS, concat(videoTrack(1), subtitleTrack(2, { codec: 'S_TEXT/ASS' })))));
+    var reader = stubReader(buf);
+    var layout = await layoutOf(reader);
+    var before = reader.bytesRead;
+
+    var fonts = await readFonts(reader, layout);
+
+    assert.deepStrictEqual(fonts.map(function (f) { return f.name; }), ['Sign Font.TTF', 'noext']);
+    assert.deepStrictEqual(Array.from(fonts[0].data), [1, 2, 3, 4, 5]);
+    assert.deepStrictEqual(Array.from(fonts[1].data), [9, 8, 7]);
+    assert.ok(reader.bytesRead - before < 64 * 1024, 'the cover is not read: ' + (reader.bytesRead - before) + ' bytes');
+});
+
+test('readFonts answers with nothing for a file without attachments', async function () {
+    var reader = stubReader(mkvFile(el(ID.TRACKS, concat(videoTrack(1), subtitleTrack(2)))));
+    var fonts = await readFonts(reader, await layoutOf(reader));
+    assert.deepStrictEqual(fonts, []);
+});

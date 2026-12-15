@@ -133,6 +133,13 @@ var MkvSubs = (function () {
      * of the media that knows where the cue index went, and the cue index is
      * what makes extracting one subtitle track out of a 6 GB file cheap. */
     var ID_SEEKHEAD      = 0x114D9B74;
+    /* Files muxed into the MKV.  The fonts among them are what an ASS track
+     * is typeset with (issue #241). */
+    var ID_ATTACHMENTS   = 0x1941A469;
+    var ID_ATTACHEDFILE  = 0x61A7;
+    var ID_FILENAME      = 0x466E;
+    var ID_FILEMIMETYPE  = 0x4660;
+    var ID_FILEDATA      = 0x465C;
     var ID_SEEK          = 0x4DBB;
     var ID_SEEKID        = 0x53AB;
     var ID_SEEKPOSITION  = 0x53AC;
@@ -405,6 +412,19 @@ var MkvSubs = (function () {
         };
     }
 
+    function isAssTrack(track) {
+        var codec = (track && track.codec) || '';
+        return codec.indexOf('ASS') >= 0 || codec.indexOf('SSA') >= 0;
+    }
+    /* An ASS track as its script, for a renderer that draws the real thing
+     * (ass-render.js, issue #241): the header out of CodecPrivate and, as
+     * they are read, the lines as the file stores them, { start, end (ms),
+     * raw }.  All of them, also a sign that is only a drawing and so has no
+     * text to make a cue of.  null for any other kind of track. */
+    function assScriptOf(track) {
+        return isAssTrack(track) && track.priv ? { header: String(track.priv), lines: [] } : null;
+    }
+
     function buildCueLists(view, tcScaleNs, subTracks, clusters) {
         var toMs = tcScaleNs / 1000000;
         var byTrack = {};
@@ -415,7 +435,8 @@ var MkvSubs = (function () {
                 codec: subTracks[tn].codec,
                 /* Style table parsed once per track, not per cue. */
                 fmt:   makeCueFormatter(subTracks[tn]),
-                cues:  []
+                cues:  [],
+                ass:   assScriptOf(subTracks[tn])
             };
         }
         for (var i = 0; i < clusters.length; i++) {
@@ -428,7 +449,9 @@ var MkvSubs = (function () {
                 var durMs   = (b.duration || 0) * toMs;
                 if (durMs <= 0) durMs = CUE_FALLBACK_MS;   // no BlockDuration
 
-                var cue = t.fmt(readUtf8(view, b.dataOff, b.dataLen), startMs, durMs);
+                var raw = readUtf8(view, b.dataOff, b.dataLen);
+                if (t.ass) t.ass.lines.push({ start: startMs, end: startMs + durMs, raw: raw });
+                var cue = t.fmt(raw, startMs, durMs);
                 if (cue) t.cues.push(cue);
             }
         }
@@ -650,6 +673,9 @@ var MkvSubs = (function () {
             cuesPos:          -1,        // Cues body, absolute; -1 when unknown
             cuesSize:         0,
             cuesElementPos:   -1,        // Cues element start, from the SeekHead
+            attachPos:        -1,        // Attachments body, absolute; -1 when not passed
+            attachSize:       0,
+            attachElementPos: -1,        // Attachments element start, from the SeekHead
             firstClusterPos:  -1         // first Cluster element, absolute
         };
 
@@ -698,6 +724,8 @@ var MkvSubs = (function () {
                 /* SeekPosition counts from the Segment's first data byte. */
                 if (seekId === ID_CUES && seekPos >= 0 && layout.segmentDataStart >= 0)
                     layout.cuesElementPos = layout.segmentDataStart + seekPos;
+                if (seekId === ID_ATTACHMENTS && seekPos >= 0 && layout.segmentDataStart >= 0)
+                    layout.attachElementPos = layout.segmentDataStart + seekPos;
             });
         }
 
@@ -761,6 +789,10 @@ var MkvSubs = (function () {
                         layout.cuesPos  = bodyAbs;
                         layout.cuesSize = el.size;
                     }
+                    if (el.id === ID_ATTACHMENTS) {
+                        layout.attachPos  = bodyAbs;
+                        layout.attachSize = endAbs - bodyAbs;
+                    }
                     /* Tracks precedes the media in anything we can play, so
                      * once the clusters start there is nothing left to
                      * find. */
@@ -792,6 +824,85 @@ var MkvSubs = (function () {
             });
             done(null, out);
         });
+    }
+
+    /* ── Fonts muxed into the file ─────────────────────────────────────
+     *
+     * cb(err, fonts): the font files among the MKV's attachments, each
+     * { name, data (Uint8Array) }, for the ASS renderer (issue #241).  A
+     * fansub's typesetting is made for the fonts it ships; without them
+     * every sign comes out in the fallback font, at the wrong size.
+     * layout is what listTracks() returned.  Each file is read on its own,
+     * its header first, so cover art is passed over without being fetched.
+     * No attachments is not an error: fonts is [] then. */
+    var FONT_NAME_RE        = /\.(ttf|otf|ttc|otc|woff2?)$/i;
+    var FONT_MIME_RE        = /font|truetype|opentype|sfnt/i;
+    var MAX_FONT_BYTES      = 24 * 1024 * 1024;     // one file
+    var MAX_FONTS_BYTES     = 96 * 1024 * 1024;     // all of them together
+    var ATTACH_HEAD_BYTES   = 4096;                 // an AttachedFile's name and type come before its data
+
+    function readFonts(source, layout, cb) {
+        var fonts = [], total = 0, reader = null, owns = false, finished = false;
+        function done(err) {
+            if (finished) return;
+            finished = true;
+            if (owns && reader && reader.close) { try { reader.close(); } catch (e) {} }
+            cb(fonts.length ? null : (err || null), fonts);
+        }
+        if (!layout || (layout.attachPos < 0 && layout.attachElementPos < 0)) { cb(null, fonts); return; }
+
+        owns = !(source && source.readRange && source.getSize);
+        openRangeReader(source, function (oerr, r) {
+            if (oerr) { done(oerr); return; }
+            reader = r;
+            if (layout.attachPos >= 0) { files(layout.attachPos, layout.attachPos + layout.attachSize); return; }
+            // Written after the media: the SeekHead said where.
+            reader.readRange(layout.attachElementPos, 16, function (err, buf) {
+                if (err) { done(err); return; }
+                var el;
+                try { el = readElement(new DataView(buf), 0); } catch (e) { done(e); return; }
+                if (el.id !== ID_ATTACHMENTS) { done(Error('no Attachments where the SeekHead points')); return; }
+                var body = layout.attachElementPos + el.bodyOff;
+                files(body, body + el.size);
+            });
+        });
+
+        function files(pos, end) {
+            if (finished) return;
+            if (pos + 4 >= end || !(end <= layout.size)) { done(); return; }
+            reader.readRange(pos, Math.min(ATTACH_HEAD_BYTES, end - pos), function (err, buf) {
+                if (err) { done(err); return; }
+                var view = new DataView(buf), el;
+                try { el = readElement(view, 0); } catch (e) { done(e); return; }
+                var next = pos + el.bodyOff + el.size;
+                if (!(next > pos)) { done(); return; }
+                if (el.id !== ID_ATTACHEDFILE) { files(next, end); return; }
+
+                var name = '', mime = '', dataAbs = -1, dataLen = 0;
+                var at = el.bodyOff, stop = Math.min(buf.byteLength, el.bodyOff + el.size);
+                while (at + 2 <= stop) {
+                    var sub;
+                    try { sub = readElement(view, at); } catch (e) { break; }
+                    if (sub.id === ID_FILEDATA) { dataAbs = pos + sub.bodyOff; dataLen = sub.size; break; }
+                    if (sub.bodyOff + sub.size > buf.byteLength) break;
+                    if (sub.id === ID_FILENAME)          name = readUtf8(view, sub.bodyOff, sub.size);
+                    else if (sub.id === ID_FILEMIMETYPE) mime = readAscii(view, sub.bodyOff, sub.size);
+                    at = sub.bodyOff + sub.size;
+                }
+                var isFont = FONT_NAME_RE.test(name) || FONT_MIME_RE.test(mime);
+                if (!isFont || dataAbs < 0 || !(dataLen > 0) || dataLen > MAX_FONT_BYTES ||
+                    total + dataLen > MAX_FONTS_BYTES || dataAbs + dataLen > layout.size) {
+                    files(next, end);
+                    return;
+                }
+                reader.readRange(dataAbs, dataLen, function (ferr, data) {
+                    if (ferr) { done(ferr); return; }
+                    total += dataLen;
+                    fonts.push({ name: name, data: new Uint8Array(data) });
+                    files(next, end);
+                });
+            });
+        }
     }
 
     /* ── The first video frame ─────────────────────────────────────────
@@ -1021,6 +1132,8 @@ var MkvSubs = (function () {
 
         function fetchBlocks(layout, track, entries) {
             var fmt  = makeCueFormatter(track);
+            var ass  = (opts.ass && isAssTrack(track)) ? opts.ass : null;
+            if (ass) { ass.header = String(track.priv || ass.header || ''); ass.lines.length = 0; }
             var toMs = layout.timecodeScale / 1000000;
             var i;
             for (i = 0; i < entries.length; i++) {
@@ -1088,7 +1201,9 @@ var MkvSubs = (function () {
                               : (entry.endMs > entry.startMs)
                                   ? Math.min(entry.endMs - entry.startMs, CUE_MAX_GAP_MS)
                                   : CUE_FALLBACK_MS;
-                    var cue = fmt(readUtf8(view, b.dataOff, b.dataLen), entry.startMs, durMs);
+                    var raw = readUtf8(view, b.dataOff, b.dataLen);
+                    if (ass) ass.lines.push({ start: entry.startMs, end: entry.startMs + durMs, raw: raw });
+                    var cue = fmt(raw, entry.startMs, durMs);
                     if (cue) insertCue(cue);
                     hdrLen = skip;
                     return true;
@@ -1256,6 +1371,7 @@ var MkvSubs = (function () {
         extract:             extract,
         extractTrack:        extractTrack,
         listTracks:          listTracks,
+        readFonts:           readFonts,
         readFirstVideoFrame: readFirstVideoFrame,
         isSubtitleTrack:     isSubtitleTrack,
         isVideoTrack:        isVideoTrack,
