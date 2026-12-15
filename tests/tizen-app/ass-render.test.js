@@ -85,4 +85,10 @@ test('the third-party files go out with their licences, unchanged', function () 
     assert.ok(/SIL OPEN FONT LICENSE/.test(fs.readFileSync(path.join(dir, 'OFL.txt'), 'utf8')));
     assert.ok(/FreeType Project/.test(readme) && /LGPL/.test(readme) && /tag\s+`1\.8\.8`/.test(readme));
     assert.ok(/vendor\/jassub/.test(fs.readFileSync(path.join(__dirname, '../../README.md'), 'utf8')), 'the main README points at the notices');
+    // The source goes out with every release: the build fetches the archive
+    // the README names, and stops when it can't.
+    var workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/build-wgt.yml'), 'utf8');
+    assert.ok(/jassub-1\.8\.8-source\.tar\.xz/.test(readme) && /sources-jassub-1\.8\.8/.test(readme));
+    assert.ok(/SOURCES_TAG: sources-jassub-1\.8\.8/.test(workflow) && /SOURCES_FILE: jassub-1\.8\.8-source\.tar\.xz/.test(workflow));
+    assert.ok(/SOURCES_SHA256: [0-9a-f]{64}/.test(workflow) && /sha256sum -c/.test(workflow));
 });

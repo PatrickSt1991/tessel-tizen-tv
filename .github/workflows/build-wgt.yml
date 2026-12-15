@@ -135,6 +135,23 @@ jobs:
           ls -lh release/
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+      # The .wgt contains libass built with FriBidi, which is LGPL: whoever
+      # gets the binary must be able to get its source from the same place.
+      # The archive is kept on the sources-jassub-* release and goes on
+      # every app release.  Unlike the two fetches around it, this one stops
+      # the release when it fails.  The tag changes together with the files
+      # in tizen-app/vendor/jassub (its README names the archive).
+      - name: Fetch the source of the bundled libass build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCES_TAG: sources-jassub-1.8.8
+          SOURCES_FILE: jassub-1.8.8-source.tar.xz
+          SOURCES_SHA256: 69525ad968b3759844edf46e4521f6433fcbd60d00d6a276efe27a1133467856
+        run: |
+          set -euo pipefail
+          gh release download "$SOURCES_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$SOURCES_FILE" --dir release
+          echo "$SOURCES_SHA256  release/$SOURCES_FILE" | sha256sum -c -
+
       # Tessel Lite (tizen-lite/, for 2015 to 2017 sets) has its own lite-v*
       # releases.  The app release carries the newest tessel-lite.wgt as well, so
       # there is one page to download from; build-lite-wgt.yml does the same the
@@ -225,7 +242,7 @@ jobs:
             ## Whats in this build
             - All sources at the matching commit
             - Output: `tessel.wgt`
-            - Third-party: the optional full ASS typesetting uses JASSUB / libass, which includes FriBidi (LGPL-2.1-or-later). Notices, licence texts and source locations are inside the `.wgt` under `vendor/jassub/` and in [`tizen-app/vendor/jassub/README.md`](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/tizen-app/vendor/jassub/README.md).
+            - Third-party: the optional full ASS typesetting uses JASSUB / libass, which includes FriBidi (LGPL-2.1-or-later). Notices, licence texts and source locations are inside the `.wgt` under `vendor/jassub/` and in [`tizen-app/vendor/jassub/README.md`](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/tizen-app/vendor/jassub/README.md). Their complete source is attached to this release as `jassub-1.8.8-source.tar.xz`.
             - Transcode server: `${{ steps.server.outputs.tag || 'none' }}` (native `tessel-transcode-*.zip` and Android `tessel-transcode-android-arm64.apk` attached; Docker users pull `ghcr.io/patrickst1991/tessel-transcode`)
           draft:      false
           prerelease: false
