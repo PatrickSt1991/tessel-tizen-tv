@@ -44,11 +44,16 @@ JASSUB from its source and put your `jassub-worker.wasm` and
 
 ## Source
 
+The complete source of these files, build scripts included, is attached to
+every Tessel release that contains them as `jassub-1.8.8-source.tar.xz`
+(https://github.com/PatrickSt1991/tessel-tizen-tv/releases), and kept at
+https://github.com/PatrickSt1991/tessel-tizen-tv/releases/tag/sources-jassub-1.8.8.
+`TESSEL-SOURCE.txt` inside it lists the commits below.
+
 The files are the `dist/` of the npm package `jassub@1.8.8`, without the
-asm.js build for engines that have no WebAssembly. Their complete source,
-build scripts included, is https://github.com/ThaUnknown/jassub at tag
-`1.8.8` (`npm run docker:build` rebuilds the `.wasm` files). That tag pins
-the libraries as git submodules:
+asm.js build for engines that have no WebAssembly. Upstream is
+https://github.com/ThaUnknown/jassub at tag `1.8.8` (`npm run docker:build`
+rebuilds the `.wasm` files). That tag pins the libraries as git submodules:
 
 | Library | Repository | Commit |
 | --- | --- | --- |
