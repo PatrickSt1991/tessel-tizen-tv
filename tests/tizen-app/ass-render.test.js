@@ -53,7 +53,7 @@ test('without a browser it is not wanted, and starting it reports the failure on
 test('the renderer\'s files are in the package, and the page loads none of them at start', function () {
     var dir = path.join(__dirname, '../../tizen-app/vendor/jassub');
     ['jassub.umd.js', 'jassub-worker.js', 'jassub-worker.wasm', 'jassub-worker-modern.wasm',
-     'default.woff2', 'tessel-worker.js', 'COPYRIGHT'].forEach(function (f) {
+     'default.woff2', 'tessel-worker.js', 'COPYRIGHT', 'OFL.txt', 'README.md'].forEach(function (f) {
         assert.ok(fs.statSync(path.join(dir, f)).size > 0, f);
     });
     var html = fs.readFileSync(path.join(__dirname, '../../tizen-app/index.html'), 'utf8');
@@ -65,4 +65,24 @@ test('the setting ships off', function () {
     global.localStorage = { getItem: function () { return null; }, setItem: function () {} };
     var src = fs.readFileSync(path.join(__dirname, '../../tizen-app/js/settings.js'), 'utf8');
     assert.ok(/subtitleAss:\s+'simple'/.test(src));
+});
+
+test('the third-party files go out with their licences, unchanged', function () {
+    var crypto = require('crypto');
+    var dir = path.join(__dirname, '../../tizen-app/vendor/jassub');
+    var readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+    // The README records what came out of the npm package: an edit to any of
+    // them would make "shipped unmodified" untrue.
+    var sums = readme.match(/^[0-9a-f]{64}  \S+$/gm) || [];
+    assert.strictEqual(sums.length, 6);
+    sums.forEach(function (line) {
+        var want = line.slice(0, 64), name = line.slice(66);
+        var got = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, name))).digest('hex');
+        assert.strictEqual(got, want, name);
+    });
+    var copyright = fs.readFileSync(path.join(dir, 'COPYRIGHT'), 'latin1');
+    assert.ok(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/.test(copyright), 'the LGPL text is in the package');
+    assert.ok(/SIL OPEN FONT LICENSE/.test(fs.readFileSync(path.join(dir, 'OFL.txt'), 'utf8')));
+    assert.ok(/FreeType Project/.test(readme) && /LGPL/.test(readme) && /tag\s+`1\.8\.8`/.test(readme));
+    assert.ok(/vendor\/jassub/.test(fs.readFileSync(path.join(__dirname, '../../README.md'), 'utf8')), 'the main README points at the notices');
 });
