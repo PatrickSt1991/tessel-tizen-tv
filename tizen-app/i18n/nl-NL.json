@@ -89,6 +89,7 @@
   "settings.subWeight": "Ondertiteldikte",
   "settings.subPosition": "Positie ondertitels",
   "settings.subBg": "Achtergrond ondertitels",
+  "settings.subAss": "ASS-ondertitels",
   "cast.section": "Casten vanaf een ander apparaat",
   "cast.headline": "Cast een link naar uw tv",
   "cast.scan": "Scan de QR-code om te koppelen.",
@@ -165,6 +166,8 @@
   "sub.pos.top": "Boven",
   "sub.bg.none": "Geen (alleen omlijning)",
   "sub.bg.box": "Doorzichtig vak",
+  "sub.ass.simple": "Eenvoudig",
+  "sub.ass.full": "Volledige opmaak (experimenteel)",
   "aspect.fit": "Passend (zwarte balken behouden)",
   "aspect.fitShort": "Passend",
   "aspect.fill": "Vullend (zijkanten bijsnijden)",
@@ -382,6 +385,7 @@
   "subs.imageBased": "de ondertitels zijn afbeeldingen, geen tekst",
   "subs.reading": "{0} wordt uit het bestand gelezen — ondertitels verschijnen tijdens het laden",
   "subs.cantRead": "Kan {0} niet uit dit bestand lezen — {1}",
+  "subs.assFullFailed": "Volledige opmaak werkt niet op deze tv — de ondertitels worden eenvoudig weergegeven",
   "subs.embedded": "Ingesloten ondertitel {0} ({1})",
   "subs.embeddedScanning": "Ingesloten ondertitel {0} ({1}, wordt gescand)",
   "subs.embeddedPartial": "Ingesloten ondertitel {0} ({1}, gedeeltelijk)",
@@ -461,5 +465,6 @@
   "mini.stopped": "Gestopt",
   "mini.skipped": "Kon {0} niet afspelen — overgeslagen",
   "hint.openPlayer": "speler openen",
-  "hint.stop": "stoppen"
+  "hint.stop": "stoppen",
+  "settings.desc.subAss": "Eenvoudig behoudt de kleuren en de globale plaats van elke regel. Volledige opmaak tekent ook posities, lettertypen, karaoke en bewegende tekst, zoals anime-ondertitels die gebruiken. Dit vraagt een snelle tv; hapert het beeld, ga dan terug naar Eenvoudig."
 }

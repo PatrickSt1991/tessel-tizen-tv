@@ -86,6 +86,8 @@ If Tessel is useful to you, consider a coffee: [ko-fi.com/M4M71JOT9R](https://ko
 
 Built on Samsung's AVPlay API. MIT licensed, see [LICENSE](LICENSE).
 
+The optional full ASS typesetting is drawn by [JASSUB](https://github.com/ThaUnknown/jassub) (MIT), which is libass (ISC) compiled to WebAssembly together with FriBidi (LGPL-2.1-or-later), FreeType, HarfBuzz, Fontconfig, Expat and Brotli, and ships the Liberation Sans font (SIL OFL 1.1). These files are third-party work under their own licences, included unmodified in `tizen-app/vendor/jassub/`: the notices, licence texts, source locations and how to replace them are in [that folder's README](tizen-app/vendor/jassub/README.md).
+
 Tessel was called **VLC TV** before version 1.7.0. It is an independent project, not affiliated with or endorsed by VideoLAN, and it doesn't use libVLC. VLC is a trademark of VideoLAN.
 
 The films in the screenshots are [Blender Studio open movies](https://studio.blender.org/films/) (Big Buck Bunny, Elephants Dream, Sintel, Spring); their artwork is © Blender Foundation, used under Creative Commons Attribution.

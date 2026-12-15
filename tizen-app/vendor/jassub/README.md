@@ -1,0 +1,79 @@
+# JASSUB 1.8.8 (libass in WebAssembly)
+
+Used by `js/ass-render.js` for *Settings → Subtitles → ASS subtitles → Full
+typesetting* (issue #241). Nothing here is loaded unless that setting is on.
+
+Tessel itself is MIT licensed. The files in this folder are third-party work
+under their own licences, shipped unmodified. Tessel's code does not link
+with them: it starts the worker and exchanges messages with it.
+
+## What is here
+
+| File | What it is | Licence |
+| --- | --- | --- |
+| `jassub.umd.js`, `jassub-worker.js` | JASSUB's JavaScript | MIT |
+| `jassub-worker.wasm`, `jassub-worker-modern.wasm` (the SIMD build) | libass and the libraries it is built with, see below | several, see below |
+| `default.woff2` | Liberation Sans 2.00.5, the font for lines whose own font is missing | SIL OFL 1.1, text in `OFL.txt` |
+| `COPYRIGHT` | every copyright notice and licence text of the `.wasm` files, as upstream ships it | |
+| `tessel-worker.js` | Tessel's own (MIT), see below | MIT |
+
+The `.wasm` files are built from:
+
+| Library | Licence |
+| --- | --- |
+| libass | ISC |
+| FriBidi | LGPL-2.1-or-later |
+| FreeType | FreeType License (FTL) |
+| HarfBuzz | MIT (old style) |
+| Fontconfig | MIT-style (NTP) |
+| Expat | MIT |
+| Brotli | MIT |
+| zlib and parts of the above | Zlib, BSL-1.0, public domain |
+
+Portions of this software are copyright © The FreeType Project
+(www.freetype.org). All rights reserved.
+
+## FriBidi and the LGPL
+
+The `.wasm` files contain GNU FriBidi, which is covered by the GNU Lesser
+General Public License, version 2.1 or later. Its text is in `COPYRIGHT`.
+You may replace FriBidi, or all of libass, with a version of your own: build
+JASSUB from its source and put your `jassub-worker.wasm` and
+`jassub-worker-modern.wasm` in place of the ones here (in the unpacked
+`.wgt`, under `vendor/jassub/`). Nothing in Tessel checks these files.
+
+## Source
+
+The files are the `dist/` of the npm package `jassub@1.8.8`, without the
+asm.js build for engines that have no WebAssembly. Their complete source,
+build scripts included, is https://github.com/ThaUnknown/jassub at tag
+`1.8.8` (`npm run docker:build` rebuilds the `.wasm` files). That tag pins
+the libraries as git submodules:
+
+| Library | Repository | Commit |
+| --- | --- | --- |
+| libass | https://github.com/libass/libass | `695509365f15` |
+| FriBidi | https://github.com/fribidi/fribidi | `247fddc3599e` |
+| FreeType | https://gitlab.freedesktop.org/freetype/freetype | `801cd842e27c` |
+| HarfBuzz | https://github.com/harfbuzz/harfbuzz | `afcae83a0648` |
+| Fontconfig | https://gitlab.freedesktop.org/fontconfig/fontconfig | `d37f97223a47` |
+| Expat | https://github.com/libexpat/libexpat | `27d5b8ba1771` |
+| Brotli | https://github.com/google/brotli | `e61745a6b7ad` |
+
+SHA-256 of the files as taken from the package:
+
+```
+ec8f992cfc9b69a435f8cd0fb7a060745184c5dfc5aac68ae3807cb7532c875d  jassub.umd.js
+0fb9a83f96fc39426e733a94f3e7fe4e37099324c08328450ba032b653e85707  jassub-worker.js
+b6e9d3b1a6318ecfb9728c03a763b1e60796ca59d454820913deec62eebb8927  jassub-worker.wasm
+465401b1b406e4f010dd2494a9cee47d78a1725b8adc3f381437fd32f0c1e9c2  jassub-worker-modern.wasm
+886929903707c5bb28b07cd2eed69921b3d5ef5c49c73a0dd1e187ebf6546a4c  default.woff2
+420f27cc7703563bb12842b10244f4a4951dc8bbcc5456050e696db96533edfb  COPYRIGHT
+```
+
+## tessel-worker.js
+
+Tessel's own: it loads `jassub-worker.js` with `fetch()` and
+`WebAssembly.instantiateStreaming` replaced by ones that read the `.wasm`
+through an XMLHttpRequest, because `fetch()` can't read the files of an
+installed TV app.

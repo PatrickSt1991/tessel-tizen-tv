@@ -672,6 +672,13 @@ button:focus { outline: none; }
      * track menu (90), the pickers (200) and the toast (1000). */
     z-index: 80;
 }
+/* An ASS track drawn by libass (ass-render.js, issue #241): a canvas over
+ * the picture, placed and sized by the player, at the overlay's level. */
+#ass-canvas {
+    position: absolute;
+    pointer-events: none;
+    z-index: 80;
+}
 /* While the controls are up the top and bottom bands move clear of them
  * (issue #196): --osd-top / --osd-bottom are set from the bars' heights
  * in app.js. */

@@ -116,7 +116,7 @@ test('a service-backed File: its path, URL and parent', function () {
 /* ── the service side ── */
 
 var SRC = fs.readFileSync(path.join(__dirname, '../../tizen-app/service/service.js'), 'utf8');
-function loadService(mounts) {
+function loadService(mounts, mountTable) {
     var handlers = [];
     var fakeHttp = { createServer: function (fn) {
         handlers.push(fn);
@@ -131,6 +131,7 @@ function loadService(mounts) {
     };
     vm.runInNewContext(SRC, sandbox);
     sandbox.MOUNTS_DIR = mounts;
+    if (mountTable) sandbox.MOUNT_TABLE = mountTable;
     return handlers[0];
 }
 function call(handler, method, url, headers, cb) {
@@ -202,5 +203,139 @@ test('/local/file serves a Range', function (t, done) {
         assert.strictEqual(r.headers['Content-Range'], 'bytes 2-5/10');
         assert.strictEqual(r.headers['Content-Length'], '4');
         done();
+    });
+});
+
+/* ── 1.52.2: the service is started, and asked what the drive is, before
+ * the TV is asked for a folder.  On the S95B the folder stayed on
+ * "Loading…": the service was only started once listFiles had hung. ── */
+
+/* A fresh DriveService over a fake SMB + XMLHttpRequest.  fsAnswer: what
+ * /local/fs says ('ext4', 'vfat', …), or an Error for a service without it. */
+function freshDrives(o) {
+    var file = require.resolve('../../tizen-app/js/drive-service.js');
+    delete require.cache[file];
+    var log = { ensure: 0, urls: [] };
+    global.SMB = {
+        serviceBase: function () { return 'http://127.0.0.1:8127'; },
+        ensureService: function (cb) {
+            log.ensure++;
+            if (o.startMs === Infinity) return;
+            setTimeout(function () { cb(o.startErr || null); }, o.startMs || 1);
+        }
+    };
+    global.XMLHttpRequest = function () {
+        var x = this;
+        x.open = function (m, url) { x.url = url; };
+        x.send = function () {
+            log.urls.push(x.url.replace(/^http:\/\/[^/]+/, ''));
+            setTimeout(function () {
+                if (/\/local\/fs\?/.test(x.url)) {
+                    if (o.fs instanceof Error) { x.status = 404; x.responseText = 'not found'; }
+                    else { x.status = 200; x.responseText = JSON.stringify({ ok: true, fs: o.fs }); }
+                } else {
+                    x.status = 200;
+                    x.responseText = JSON.stringify({ ok: true, entries: [{ name: 'film.mkv', dir: false, size: 3, mtime: 0 }] });
+                }
+                x.onload();
+            }, 1);
+        };
+    };
+    var DS = require(file);
+    delete require.cache[file];
+    global.DriveService = DS;
+    return log;
+}
+test.afterEach(function () { delete global.SMB; delete global.XMLHttpRequest; });
+
+test('an ext4 drive: the TV is never asked, the service lists it', function (t, done) {
+    var log = freshDrives({ fs: 'ext4' }), tvAsked = 0;
+    global.DriveService.prepare();
+    Browser.listDir(tvFolder(ROOT, function () { tvAsked++; }), function (err, entries) {
+        assert.ifError(err);
+        assert.strictEqual(tvAsked, 0, 'listFiles is not called on a drive it hangs on');
+        assert.strictEqual(entries[0].name, 'film.mkv');
+        assert.ok(entries[0].file.viaService);
+        assert.deepStrictEqual(log.urls, ['/local/fs?path=' + encodeURIComponent(ROOT), '/local/list?path=' + encodeURIComponent(ROOT)]);
+        // A folder further down goes straight to the service, without asking again.
+        Browser.listDir(tvFolder(ROOT + '/Films', function () { tvAsked++; }), function (err2) {
+            assert.ifError(err2);
+            assert.strictEqual(tvAsked, 0);
+            assert.strictEqual(log.urls.length, 3);
+            done();
+        });
+    });
+});
+
+test('a FAT drive: the TV lists it as before, and is asked what it is only once', function (t, done) {
+    var log = freshDrives({ fs: 'vfat' });
+    global.DriveService.prepare();
+    function tv(ok) { ok([{ name: 'a.mkv', isDirectory: false, fullPath: ROOT + '/a.mkv' }]); }
+    Browser.listDir(tvFolder(ROOT, tv), function (err, entries) {
+        assert.ifError(err);
+        assert.strictEqual(entries[0].name, 'a.mkv');
+        assert.ok(!entries[0].file.viaService);
+        Browser.listDir(tvFolder(ROOT + '/Films', tv), function (err2) {
+            assert.ifError(err2);
+            assert.deepStrictEqual(log.urls, ['/local/fs?path=' + encodeURIComponent(ROOT)]);
+            done();
+        });
+    });
+});
+
+test('a service that can\'t be started: the TV lists the drive, at once from then on', function (t, done) {
+    var log = freshDrives({ startErr: new Error('SMB service did not start') }), calls = 0;
+    function tv(ok) { calls++; ok([]); }
+    Browser.listDir(tvFolder(ROOT, tv), function (err) {
+        assert.ifError(err);
+        var sync = false;
+        Browser.listDir(tvFolder(ROOT, function (ok) { sync = true; ok([]); }), function () {});
+        assert.ok(sync, 'no waiting for a service that is down');
+        assert.strictEqual(log.ensure, 1);
+        assert.strictEqual(calls, 1);
+        done();
+    });
+});
+
+test('a service from before 1.52.2 has no /local/fs: the TV lists the drive', function (t, done) {
+    freshDrives({ fs: new Error('404') });
+    var tvAsked = 0;
+    Browser.listDir(tvFolder(ROOT, function (ok) { tvAsked++; ok([]); }), function (err) {
+        assert.ifError(err);
+        assert.strictEqual(tvAsked, 1);
+        done();
+    });
+});
+
+test('opening a folder while the service starts does not start it a second time', function (t, done) {
+    var log = freshDrives({ fs: 'ext4', startMs: 20 });
+    global.DriveService.prepare();
+    Browser.listDir(tvFolder(ROOT, function () { assert.fail('the TV is not asked'); }), function (err) {
+        assert.ifError(err);
+        assert.strictEqual(log.ensure, 2, 'once to start it, once by the listing after it was up');
+        done();
+    });
+    assert.strictEqual(log.ensure, 1, 'the listing waits for the start already under way');
+});
+
+test('/local/fs tells what a drive is from the mount table', function (t, done) {
+    var m = makeMounts();
+    if (m.charAt(0) !== '/') return done();
+    var table = path.join(m, 'mounts');
+    fs.writeFileSync(table,
+        'rootfs / rootfs rw 0 0\n' +
+        '/dev/sda1 ' + m + '/USBDriveA1 ext4 rw,relatime 0 0\n' +
+        '/dev/sdb1 ' + (m + '/USB Drive B1').replace(/ /g, '\\040') + ' vfat rw 0 0\n');
+    fs.mkdirSync(path.join(m, 'USB Drive B1'));
+    var sandboxHandler = loadService(m, table);
+    call(sandboxHandler, 'GET', '/local/fs?path=' + encodeURIComponent(m + '/USBDriveA1/Films'), {}, function (r) {
+        assert.strictEqual(JSON.parse(r.body).fs, 'ext4', r.body);
+        call(sandboxHandler, 'GET', '/local/fs?path=' + encodeURIComponent(m + '/USB Drive B1'), {}, function (r2) {
+            assert.strictEqual(JSON.parse(r2.body).fs, 'vfat', r2.body);
+            call(sandboxHandler, 'GET', '/local/fs?path=%2Fetc', {}, function (r3) {
+                assert.strictEqual(r3.code, 403);
+                done();
+            });
+        });
     });
 });

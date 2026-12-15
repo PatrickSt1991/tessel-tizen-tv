@@ -197,6 +197,7 @@ var Player = (function () {
     function applyAspect() {
         if (backend === BACKEND_AVPLAY)     { avSetDisplayRect(); avSetDisplayMethod(); }
         else if (backend === BACKEND_HTML5) { h5ApplyAspect(); }
+        assFitRect();
     }
 
     /* All external subtitles (SRT / VTT / ASS / SSA / SMI / TXT) are painted by the
@@ -518,6 +519,7 @@ var Player = (function () {
      * is unreliable. */
     function startExternalSubtitle(sub) {
         stopExternalSubtitle();
+        if (assWanted(sub)) { startAssRender(sub); return; }
         // Incremental embedded tracks publish one stable cue array up front.
         // Keep that reference so the poller automatically sees cues appended
         // by the background scanner without rewriting a growing SRT file.
@@ -551,10 +553,142 @@ var Player = (function () {
     function stopExternalSubtitle() {
         clearInterval(extPollTimer);
         extPollTimer = null;
+        assSub = null;
+        if (typeof AssRender !== 'undefined') AssRender.stop();
         extCues = null;
         extLastSig = null;
         hideSubtitleText();
     }
+    /* ── ASS drawn by libass (issue #241) ───────────────────────────────
+     *
+     * With Settings → Subtitles → ASS subtitles on "Full typesetting", an
+     * .ass / .ssa file or an ASS track of an MKV is not turned into cues for
+     * the overlay: AssRender draws the script itself on a canvas over the
+     * picture, positions, fonts and effects included.  The same 250 ms tick
+     * that paints cues tells it the time instead.  If it can't be started on
+     * this TV the track goes back to the overlay, with a notice. */
+    var assSub = null;             // the subtitle AssRender is showing
+    var assSentLines = 0, assSentAt = 0;
+    var assRectNow = null, assTicks = 0;
+    var containerLayout = null;    // the open MKV's layout, for its fonts
+    var containerFonts  = null;    // those fonts once read; [] when it has none
+    var containerFontsToken = 0;
+    var ASS_RESEND_MS = 2000;      // an MKV track still being read: its text is sent again this often
+
+    function assWanted(sub) {
+        if (!sub || typeof AssRender === 'undefined' || !AssRender.wanted()) return false;
+        if (sub._ass) return !!sub._ass.header;
+        return !Array.isArray(sub.cues) && (sub.ext === 'ass' || sub.ext === 'ssa');
+    }
+    /* Where the picture is: the script is laid out on the video frame. */
+    function assRect() {
+        var w = window.innerWidth  || screen.width  || 1920;
+        var h = window.innerHeight || screen.height || 1080;
+        var frame = 0, fill = false;
+        if (backend === BACKEND_AVPLAY) {
+            frame = avFrameAspect();
+            fill = aspect().av !== 'PLAYER_DISPLAY_MODE_LETTER_BOX';
+        } else if (backend === BACKEND_HTML5) {
+            var v = h5el();
+            if (v && v.videoWidth > 0 && v.videoHeight > 0) frame = v.videoWidth / v.videoHeight;
+            fill = aspect().fit !== 'contain';
+        }
+        return AssRender.videoRect(frame, w, h, fill);
+    }
+    function startAssRender(sub) {
+        assSub = sub;
+        function fallBack(why) {
+            if (assSub !== sub) return;
+            if (typeof Debug !== 'undefined') Debug.warn('ASS full typesetting failed (' + why + '), painting the track the simple way');
+            emit('onsubnotice', I18n.t('subs.assFullFailed'));
+            startExternalSubtitle(sub);        // AssRender.wanted() is false from here on
+        }
+        function begin(text) {
+            if (assSub !== sub) return;
+            hideSubtitleText();
+            assRectNow = assRect();
+            assTicks = 0;
+            AssRender.start({
+                content: text,
+                rect:    assRectNow,
+                fonts:   (containerFonts || []).map(function (f) { return f.data; })
+            }, fallBack);
+            if (typeof Debug !== 'undefined')
+                Debug.player('ASS full typesetting: ' + (sub.name || sub.ext) + ', ' + text.length + ' chars, ' +
+                             (containerFonts ? containerFonts.length : 0) + ' font(s) from the file');
+            loadContainerFonts();
+            extPollTimer = setInterval(assPoll, 250);
+            assPoll();
+        }
+        if (sub._ass) {
+            assSentLines = sub._ass.lines.length;
+            assSentAt = Date.now();
+            begin(AssRender.buildAss(sub._ass.header, sub._ass.lines));
+            return;
+        }
+        if (typeof Browser === 'undefined' || !Browser.readSubtitleText) return;
+        Browser.readSubtitleText(sub, function (err, text) {
+            if (assSub !== sub) return;
+            if (err) {
+                if (typeof Debug !== 'undefined') Debug.error('external sub load: ' + (err.message || err));
+                return;
+            }
+            begin(text);
+        });
+    }
+    function assPoll() {
+        var sub = assSub;
+        if (!sub || typeof AssRender === 'undefined') return;
+        var t = 0, paused = false;
+        if (backend === BACKEND_AVPLAY) {
+            try { t = av().getCurrentTime() / 1000; paused = av().getState() !== 'PLAYING'; } catch (e) {}
+        } else if (backend === BACKEND_HTML5) {
+            t = h5el().currentTime || 0;
+            paused = !!h5el().paused;
+        }
+        // A track that is still being read out of the MKV: what has come in since.
+        if (sub._ass && sub._ass.lines.length !== assSentLines && Date.now() - assSentAt >= ASS_RESEND_MS) {
+            assSentLines = sub._ass.lines.length;
+            assSentAt = Date.now();
+            AssRender.setContent(AssRender.buildAss(sub._ass.header, sub._ass.lines));
+        }
+        AssRender.sync(t, paused, currentSpeed);
+        // The picture's shape is only known once the stream is: looked at
+        // again every two seconds, and after a change of aspect mode.
+        if (++assTicks % 8 === 0) assFitRect();
+    }
+    function assFitRect() {
+        if (!assSub || typeof AssRender === 'undefined') return;
+        var r = assRect(), o = assRectNow;
+        if (o && o.x === r.x && o.y === r.y && o.w === r.w && o.h === r.h) return;
+        assRectNow = r;
+        AssRender.setRect(r);
+    }
+    /* The fonts the open MKV carries, read once per file and handed to the
+     * renderer, also when they arrive after it started. */
+    function loadContainerFonts() {
+        if (!assSub || !containerLayout || !subsSource) return;
+        if (containerFonts || containerFontsToken === lastContainerListToken) return;
+        if (typeof MkvSubs === 'undefined' || !MkvSubs.readFonts) return;
+        var token = containerFontsToken = lastContainerListToken;
+        MkvSubs.readFonts(subsSource.file || subsSource.uri, containerLayout, function (err, fonts) {
+            if (token !== lastContainerListToken) return;      // another file opened
+            containerFonts = fonts || [];
+            if (typeof Debug !== 'undefined')
+                Debug.player('MKV fonts: ' + containerFonts.length + ' read' +
+                             (err ? ' (' + (err.message || err) + ')' : '') +
+                             (containerFonts.length ? ': ' + containerFonts.map(function (f) { return f.name; }).join(', ') : ''));
+            if (assSub && containerFonts.length)
+                AssRender.addFonts(containerFonts.map(function (f) { return f.data; }));
+        });
+    }
+    /* The setting changed while a track is showing: show it the other way. */
+    function refreshSubtitleRenderer() {
+        var sub = currentExternalSub;
+        if (!sub) return;
+        if (assWanted(sub) !== (assSub === sub)) startExternalSubtitle(sub);
+    }
+
     var extPollDebugCount = 0;
     function extPoll() {
         if (!extCues || !extCues.length) return;
@@ -1110,6 +1244,8 @@ var Player = (function () {
         ++frameHdrToken; frameHdr = '';
         containerSubTracks = [];
         containerTracks = [];
+        containerLayout = null;
+        containerFonts = null;
         var token = ++lastContainerListToken;
         if (!looksLikeMatroska(uri)) return;
         if (typeof MkvSubs === 'undefined' || !MkvSubs.listTracks) return;
@@ -1122,6 +1258,8 @@ var Player = (function () {
                 return;
             }
             containerTracks = tracks;
+            containerLayout = layout || null;
+            loadContainerFonts();          // an ASS file next to the video may be showing already
             emit('oninfoupdated');
             readFrameHdr(MkvSubs, file || uri, layout);
             containerSubTracks = tracks.filter(MkvSubs.isSubtitleTrack);
@@ -1263,6 +1401,11 @@ var Player = (function () {
         activeTrackEntry      = null;
     }
 
+    function containerTrackNumbered(num) {
+        for (var i = 0; i < containerTracks.length; i++)
+            if (containerTracks[i] && containerTracks[i].number === num) return containerTracks[i];
+        return null;
+    }
     function onDemandEntryFor(trackNumber) {
         if (!(trackNumber > 0)) return null;
         for (var i = 0; i < playerSubtitles.length; i++) {
@@ -1362,6 +1505,7 @@ var Player = (function () {
              * rather than leaving the gaps in place. */
             entry = existing;
             entry.cues.length = 0;
+            if (entry._ass) entry._ass.lines.length = 0;
         } else {
             entry = {
                 name:            base,
@@ -1375,6 +1519,11 @@ var Player = (function () {
                 _mkvTrack:       num,
                 _cueCount:       0
             };
+            /* An ASS track keeps its script as well, for the renderer that
+             * draws it whole (issue #241). */
+            var declared = containerTrackNumbered(num);
+            if (declared && declared.priv && /ASS|SSA/.test(declared.codec || ''))
+                entry._ass = { header: String(declared.priv), lines: [] };
             /* A background read stays out of the list until it is whole:
              * an entry in the list is what the CC menu shows as the track. */
             if (!background) {
@@ -1403,6 +1552,7 @@ var Player = (function () {
 
         activeTrackExtraction = MkvSubs.extractTrack(subsSource.file || subsSource.uri, num, {
             cues:      entry.cues,
+            ass:       entry._ass || null,
             startAtMs: currentTime(),      // ms, same as the poller reads
             onCues: function (have, total) {
                 if (token !== trackExtractToken) return;
@@ -1715,7 +1865,8 @@ var Player = (function () {
                             _extracted: true,
                             _containerLabel: label,
                             _ordinal:   i + 1,
-                            _cueCount:  s.cues.length
+                            _cueCount:  s.cues.length,
+                            _ass:       s.ass || null
                         });
                         if (typeof Debug !== 'undefined')
                             Debug.player('extracted sub written: lang=' + (s.lang || '?') +
@@ -1759,6 +1910,8 @@ var Player = (function () {
         }
         cancelEmbeddedSubExtraction('opening another file');
         containerSubTracks = [];        // previous file's header list
+        containerLayout = null;
+        containerFonts = null;
         ++lastContainerListToken;       // and any header read still in flight
         playerSubtitles = (opts.subtitles) ? opts.subtitles.slice() : [];
         h5Subtitles = playerSubtitles;
@@ -2922,6 +3075,7 @@ var Player = (function () {
         isBuffering:        isBuffering,
         lastBufferingMs:    lastBufferingMs,
         setSpeed:           setSpeed,
+        refreshSubtitleRenderer: refreshSubtitleRenderer,
         getSpeed:           getSpeed,
         getBackend:         getBackend,
         isSpeedMuted:       isSpeedMuted,

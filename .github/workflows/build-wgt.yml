@@ -225,6 +225,7 @@ jobs:
             ## Whats in this build
             - All sources at the matching commit
             - Output: `tessel.wgt`
+            - Third-party: the optional full ASS typesetting uses JASSUB / libass, which includes FriBidi (LGPL-2.1-or-later). Notices, licence texts and source locations are inside the `.wgt` under `vendor/jassub/` and in [`tizen-app/vendor/jassub/README.md`](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/tizen-app/vendor/jassub/README.md).
             - Transcode server: `${{ steps.server.outputs.tag || 'none' }}` (native `tessel-transcode-*.zip` and Android `tessel-transcode-android-arm64.apk` attached; Docker users pull `ghcr.io/patrickst1991/tessel-transcode`)
           draft:      false
           prerelease: false

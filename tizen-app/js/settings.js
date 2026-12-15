@@ -92,6 +92,7 @@ var Settings = (function () {
         subtitleWeight:   'normal',    // 'normal' | 'bold'
         subtitlePosition: 'bottom',    // 'bottom' | 'middle' | 'top'
         subtitleBg:       'none',      // 'none' | 'box'  (translucent box behind text)
+        subtitleAss:      'simple',    // 'simple' | 'full': how an ASS track is drawn (issue #241)
         // ── Video geometry ────────────────────────────────────────────────
         // How the picture is fitted to the screen: see AspectRatio below.
         aspectMode:       'fit',       // 'fit' | 'fill' | 'stretch'
@@ -419,6 +420,13 @@ var SubtitleStyle = (function () {
         { code: 'box',  name: 'Translucent box',     nameKey: 'sub.bg.box' }
     ];
 
+    /* ASS / SSA tracks: painted like any other subtitle with their colours
+     * and rough place, or drawn whole by libass (ass-render.js, issue #241). */
+    var ASS = [
+        { code: 'simple', name: 'Simple',                         nameKey: 'sub.ass.simple' },
+        { code: 'full',   name: 'Full typesetting (experimental)', nameKey: 'sub.ass.full' }
+    ];
+
     function find(list, code) {
         for (var i = 0; i < list.length; i++) if (list[i].code === code) return list[i];
         return list[0];
@@ -476,6 +484,8 @@ var SubtitleStyle = (function () {
         forWeight:   function () { return i18nList(WEIGHT); },
         forPosition: function () { return i18nList(POSITION); },
         forBg:       function () { return i18nList(BG); },
+        forAss:      function () { return i18nList(ASS); },
+        nameForAss:  function (c) { return nameFor(ASS, c); },
         nameForSize: function (c) { return nameFor(SIZE, c); },
         nameForFont: function (c) { return nameFor(FONT, c); },
         nameForColor:  function (c) { return nameFor(COLOR, c); },

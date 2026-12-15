@@ -183,7 +183,7 @@ test('every settings row sits in a group that starts collapsed behind its own he
     assert.strictEqual(outside.indexOf('settings-row'), -1);
     var subs = page.slice(page.indexOf('id="grp-subs"'), page.indexOf('data-toggle="grp-browse"'));
     assert.deepStrictEqual(subs.match(/data-action="setting-[a-z-]+"/g).map(function (a) { return a.slice(21, -1); }),
-        ['subtitle-lang', 'subtitle-size', 'subtitle-font', 'subtitle-color', 'subtitle-weight', 'subtitle-position', 'subtitle-bg']);
+        ['subtitle-lang', 'subtitle-size', 'subtitle-font', 'subtitle-color', 'subtitle-weight', 'subtitle-position', 'subtitle-bg', 'subtitle-ass']);
 });
 
 test('the player names its keys unless switched off (issue #219)', function () {
