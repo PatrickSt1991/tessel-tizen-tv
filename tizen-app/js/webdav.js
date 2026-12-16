@@ -257,7 +257,7 @@ var WebDAV = (function () {
             var art = artName ? streamUrl(join(path, artName), srv) : null;
             // A video's picture and details file (issue #203) show with the
             // video, not as rows of their own.
-            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }));
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), path);
             function locate(name) { var u = streamUrl(join(path, name), srv); return { uri: u, src: u }; }
             var filter = Settings.get('browseFilter'), showHidden = Settings.get('showHidden');
             entries = entries.filter(function (e) {

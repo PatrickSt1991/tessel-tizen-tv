@@ -953,7 +953,7 @@ var SMB = (function () {
             // A video's picture and details file (issue #203) show with the
             // video, not as rows of their own.  Both come straight off the
             // smbproxy, like the pictures below.
-            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }));
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), path);
             var metaSrv = current;
             function locate(name) { var u = streamUrl(join(path, name), metaSrv); return { uri: u, src: u }; }
             var filter = Settings.get('browseFilter'), showHidden = Settings.get('showHidden');

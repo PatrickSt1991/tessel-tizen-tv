@@ -531,6 +531,8 @@
                 <div class="settings-label" data-i18n="settings.showMeta">Film and episode info in folders</div>
                 <div class="settings-value" id="setting-show-meta-value">Off</div>
             </button>
+            <label class="settings-row settings-row-input" data-help="settings.desc.tmdbKey"><span class="settings-label" data-i18n="settings.tmdbKey">TMDB API key (posters and details from the internet)</span><input id="tmdb-key" type="text" autocomplete="off" spellcheck="false"></label>
+            <button id="tmdb-save" class="settings-row" data-help="settings.desc.tmdbKey"><span class="settings-label" data-i18n="settings.tmdbSave">Save and test the TMDB key</span><span class="settings-value" id="tmdb-state"></span></button>
             <button class="settings-row" data-action="setting-recent" data-help="settings.desc.recent">
                 <div class="settings-label" data-i18n="home.recent">Recently Played</div>
                 <div class="settings-value" id="setting-recent-value">On</div>
@@ -713,6 +715,7 @@
 <script src="js/watch-history.js"></script>
 <script src="js/watch-sync.js"></script>
 <script src="js/media-info.js"></script>
+<script src="js/tmdb.js"></script>
 <script src="js/media-meta.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/clock.js"></script>
