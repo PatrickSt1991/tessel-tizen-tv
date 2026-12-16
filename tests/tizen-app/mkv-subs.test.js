@@ -758,3 +758,51 @@ test('readFonts answers with nothing for a file without attachments', async func
     var fonts = await readFonts(reader, await layoutOf(reader));
     assert.deepStrictEqual(fonts, []);
 });
+
+/* A stand-in XMLHttpRequest for an http server that answers Range the way
+ * MiniDLNA does: "bytes=N-0" is taken for "bytes=N-", i.e. the rest of the
+ * file, while every other range comes back exactly as asked. */
+function miniDlnaXhr(file) {
+    function Xhr() { this.headers = {}; this.status = 0; this.response = null; }
+    Xhr.prototype.open = function (m, uri) { this.uri = uri; };
+    Xhr.prototype.setRequestHeader = function (k, v) { this.headers[k.toLowerCase()] = v; };
+    Xhr.prototype.getResponseHeader = function (k) {
+        return k.toLowerCase() === 'content-range' ? this.contentRange : null;
+    };
+    Xhr.prototype.abort = function () { this.aborted = true; };
+    Xhr.prototype.send = function () {
+        var self = this;
+        var m = /bytes=(\d+)-(\d+)/.exec(this.headers.range || '');
+        var start = +m[1], end = +m[2];
+        if (end === 0) end = file.length - 1;               // MiniDLNA's reading
+        end = Math.min(end, file.length - 1);
+        setImmediate(function () {
+            self.status = 206;
+            self.contentRange = 'bytes ' + start + '-' + end + '/' + file.length;
+            var len = end - start + 1;
+            if (self.onprogress) self.onprogress({ lengthComputable: true, total: len, loaded: 0 });
+            if (self.aborted) return;
+            var s = file.subarray(start, end + 1);
+            self.response = s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength);
+            if (self.onload) self.onload();
+        });
+    };
+    return Xhr;
+}
+
+test('MKV over a URL lists its tracks from a server that reads bytes=0-0 as the whole file (MiniDLNA)', async function () {
+    var head = mkvFile(el(ID.TRACKS, concat(videoTrack(1), subtitleTrack(2, { codec: 'S_TEXT/SSA', lang: 'eng' }))));
+    // The header, then 40 MB of film: more than the reader takes in one go.
+    var file = Buffer.concat([head, Buffer.alloc(40 * 1024 * 1024)]);
+    var saved = global.XMLHttpRequest;
+    global.XMLHttpRequest = miniDlnaXhr(file);
+    try {
+        var tracks = await listTracks('http://192.168.0.1:8200/MediaItems/5632.mkv');
+        var subs = tracks.filter(MkvSubs.isSubtitleTrack);
+        assert.strictEqual(subs.length, 1);
+        assert.strictEqual(subs[0].codec, 'S_TEXT/SSA');
+        assert.ok(MkvSubs.isTextSubtitleTrack(subs[0]));
+    } finally {
+        global.XMLHttpRequest = saved;
+    }
+});

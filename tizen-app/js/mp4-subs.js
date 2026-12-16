@@ -808,7 +808,9 @@ var Mp4Subs = (function () {
             xhr.open('GET', uri, true);
             xhr.timeout = options.xhrRangeTimeoutMs;
             xhr.responseType = 'arraybuffer';
-            xhr.setRequestHeader('Range', 'bytes=0-0');
+            // Two bytes, not one: MiniDLNA reads "bytes=0-0" as "bytes=0-"
+            // and starts sending the whole film.
+            xhr.setRequestHeader('Range', 'bytes=0-1');
         } catch (e) {
             later(function () { finish(e); });
             return;
