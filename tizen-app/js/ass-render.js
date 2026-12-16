@@ -26,6 +26,7 @@ var AssRender = (function () {
     var DRIFT_S       = 0.3;        // the player's time wins when this clock is that far off
     var BUSY_MAX_MS   = 3000;       // a frame that never came back stops holding up the next
     var STATS_MS      = 10000;
+    var LATE_FONT_MS  = 10000;      // fonts the worker fetches itself come in after the first frame
     var FPS           = 30;
 
     var inst = null, canvas = null, ready = false, token = 0;
@@ -36,6 +37,7 @@ var AssRender = (function () {
     var clock = null;               // { t, at, paused, rate }: where playback was, and when
     var busy = false, busyAt = 0, lastAsked = -1, tick = null;
     var frames = 0, skipped = 0, statsTimer = null, readyTimer = null;
+    var readyAt = 0;
     /* What the running renderer was started with, to start it again with
      * the Japanese font when Japanese text turns up later (see setContent). */
     var current = null;             // { rect, fonts, onFail, cjk }
@@ -209,6 +211,7 @@ var AssRender = (function () {
                 pendingFonts.forEach(function (f) { mine.addFont(f); });
                 pendingFonts = [];
                 busy = false; lastAsked = -1;
+                readyAt = Date.now();
                 tick = setInterval(frame, Math.round(1000 / FPS));
                 frame();
             });
@@ -232,7 +235,10 @@ var AssRender = (function () {
     function frame(again) {
         if (!inst || !ready || !clock) return;
         var t = timeNow();
-        if (clock.paused && t === lastAsked && again !== true) return;
+        /* Except in the first seconds: the fallback font arrives after the
+         * first frame, and a paused picture would keep the boxes drawn
+         * without it.  The worker answers "nothing changed" when so. */
+        if (clock.paused && t === lastAsked && again !== true && Date.now() - readyAt > LATE_FONT_MS) return;
         if (busy && Date.now() - busyAt < BUSY_MAX_MS) { if (!clock.paused) skipped++; return; }
         busy = true; busyAt = Date.now(); lastAsked = t;
         inst.sendMessage('demand', { time: t });

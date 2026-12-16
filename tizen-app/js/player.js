@@ -2781,6 +2781,10 @@ var Player = (function () {
                 if (cachedHow) return cachedHow;
             }
 
+            /* The TV's decoder paints from here on: whatever was read or
+             * loaded before is not what is showing.  Left set, it kept this
+             * track's read-out copy from taking over later (issue #241). */
+            currentExternalSub = null;
             avNativeSubsAllowed = true;
             try { av().setSilentSubtitle(false); } catch (e) {}
             var selected = false;
