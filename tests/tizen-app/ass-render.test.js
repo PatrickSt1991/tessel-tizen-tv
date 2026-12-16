@@ -71,10 +71,10 @@ test('the third-party files go out with their licences, unchanged', function () 
     var crypto = require('crypto');
     var dir = path.join(__dirname, '../../tizen-app/vendor/jassub');
     var readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
-    // The README records what came out of the npm package: an edit to any of
-    // them would make "shipped unmodified" untrue.
+    // The README records what came out of the npm package, and the cut-down
+    // Japanese font: an edit to any of them would make the README untrue.
     var sums = readme.match(/^[0-9a-f]{64}  \S+$/gm) || [];
-    assert.strictEqual(sums.length, 6);
+    assert.strictEqual(sums.length, 7);
     sums.forEach(function (line) {
         var want = line.slice(0, 64), name = line.slice(66);
         var got = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, name))).digest('hex');
@@ -91,4 +91,19 @@ test('the third-party files go out with their licences, unchanged', function () 
     assert.ok(/jassub-1\.8\.8-source\.tar\.xz/.test(readme) && /sources-jassub-1\.8\.8/.test(readme));
     assert.ok(/SOURCES_TAG: sources-jassub-1\.8\.8/.test(workflow) && /SOURCES_FILE: jassub-1\.8\.8-source\.tar\.xz/.test(workflow));
     assert.ok(/SOURCES_SHA256: [0-9a-f]{64}/.test(workflow) && /sha256sum -c/.test(workflow));
+});
+
+test('Japanese text in a script asks for the Japanese fallback font; Latin text does not (issue #241)', function () {
+    assert.strictEqual(AssRender.hasCjk('{\\k20}wa{\\k30}ra'), false);
+    assert.strictEqual(AssRender.hasCjk('Dialogue: 0,0:00:01.00,0:00:02.00,OP,,0,0,0,,{\\k20}笑'), true);
+    assert.strictEqual(AssRender.hasCjk('ルフィ'), true);
+    assert.strictEqual(AssRender.hasCjk('わらって'), true);
+    assert.strictEqual(AssRender.hasCjk('Ação, não'), false);
+    assert.strictEqual(AssRender.hasCjk(null), false);
+});
+
+test('the Japanese fallback font is in the package, with its licence', function () {
+    var dir = path.join(__dirname, '../../tizen-app/vendor/jassub');
+    assert.ok(fs.statSync(path.join(dir, 'cjk.woff2')).size > 1000000);
+    assert.ok(/SIL Open Font License/.test(fs.readFileSync(path.join(dir, 'OFL-NotoSansJP.txt'), 'utf8')));
 });

@@ -887,6 +887,7 @@
             case 'setting-start-screen':  openStartScreenPicker(); break;
             case 'setting-audio-lang':    openLangPicker('audioLang',    I18n.t('settings.audioLang'), LanguageList.forAudio());    break;
             case 'setting-subtitle-lang': openLangPicker('subtitleLang', I18n.t('settings.subtitleLang'), LanguageList.forSubtitle()); break;
+            case 'setting-subtitle-lang2': openLangPicker('subtitleLang2', I18n.t('settings.subtitleLang2'), LanguageList.forSubtitle2()); break;
             case 'setting-repeat-mode':   openRepeatPicker(); break;
             case 'setting-auto-play':     openAutoPlayPicker(); break;
             case 'setting-resume-mode':   openResumeModePicker(); break;
@@ -3363,6 +3364,7 @@
         document.getElementById('setting-start-screen-value').textContent  = StartScreen.nameFor(Settings.get('startScreen'));
         document.getElementById('setting-audio-lang-value').textContent    = LanguageList.nameFor(Settings.get('audioLang'));
         document.getElementById('setting-subtitle-lang-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang'));
+        document.getElementById('setting-subtitle-lang2-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang2'));
         document.getElementById('setting-repeat-mode-value').textContent   = repeatName(Settings.get('repeatMode'));
         document.getElementById('setting-auto-play-value').textContent     = I18n.t(Settings.get('autoPlay') ? 'common.on' : 'common.off');
         document.getElementById('setting-resume-mode-value').textContent   = resumeModeName(Settings.get('resumeMode'));
@@ -4524,11 +4526,15 @@
 
     var prefsAppliedFor = null;
     var subPrefSettled  = false;
+    /* The row taken as second choice, while the preferred language may
+     * still turn up in the container's own track list; else null. */
+    var subPrefSecondIdx = null;
     function applyLanguagePreferences() {
         // Only apply once per file to avoid clobbering manual selections
         if (prefsAppliedFor === state.playingUri) return;
         prefsAppliedFor = state.playingUri;
         subPrefSettled  = false;
+        subPrefSecondIdx = null;
 
         var prefSub   = Settings.get('subtitleLang');
         var tracks    = Player.getTracks();
@@ -4544,7 +4550,7 @@
             subPrefSettled = true;
             if (typeof Debug !== 'undefined') Debug.player('subtitle pref: off (silent)');
         } else if (prefSub) {
-            applySubtitlePreference(prefSub, tracks);
+            applySubtitlePreferences(prefSub, tracks);
         } else {
             subPrefSettled = true;
             if (!adoptSidecarSubtitle(tracks)) adoptFileDefaultSubtitle(tracks);
@@ -4597,9 +4603,26 @@
         return false;
     }
 
+    /* The preferred language, else the second choice (issue #241: Portuguese
+     * where a file has it, English where it doesn't). */
+    function applySubtitlePreferences(prefSub, tracks) {
+        if (applySubtitlePreference(prefSub, tracks)) {
+            subPrefSettled = true;
+            subPrefSecondIdx = null;
+            return true;
+        }
+        var second = Settings.get('subtitleLang2');
+        if (!second || second === 'off' || second === prefSub) return false;
+        var pick = applySubtitlePreference(second, tracks);
+        /* Not settled: a preferred-language track listed late still wins
+         * (retrySubtitlePreference). */
+        if (pick) subPrefSecondIdx = pick.index;
+        return !!pick;
+    }
+
     /* Score every candidate and take the best.  External subs are reliable
      * on this firmware and embedded ones often aren't, so they win ties. */
-    function applySubtitlePreference(prefSub, tracks) {
+    function applySubtitlePreference(prefSub, tracks, quiet) {
         var wantSub   = prefSub.toLowerCase();
         var bestMatch = null;
         var bestScore = 0;
@@ -4614,17 +4637,16 @@
             if (sc > bestScore) { bestScore = sc; bestMatch = st; }
         }
         if (bestMatch) {
-            subPrefSettled = true;
             Player.setSubtitleTrack(bestMatch);
             if (typeof Debug !== 'undefined')
                 Debug.player('applied subtitle pref ' + prefSub + ' → ' + bestMatch.name +
                              ' (score ' + bestScore + ')');
-            return true;
+            return bestMatch;
         }
-        if (typeof Debug !== 'undefined')
+        if (!quiet && typeof Debug !== 'undefined')
             Debug.player('subtitle pref ' + prefSub + ': no matching track in ' +
                          tracks.subtitle.map(function (x) { return x.name; }).join(' / '));
-        return false;
+        return null;
     }
 
     /* The container's own track list is read after playback starts, so a
@@ -4638,8 +4660,23 @@
         var prefSub = Settings.get('subtitleLang');
         if (!prefSub || prefSub === 'off') { subPrefSettled = true; return; }
         var tracks = Player.getTracks();
-        if (!tracks.subtitle.length || !tracks.subtitle[0].active) return;   // one is showing
-        applySubtitlePreference(prefSub, tracks);
+        if (!tracks.subtitle.length) return;
+        if (subPrefSecondIdx !== null) {
+            /* The second choice is on.  Only the preferred language replaces
+             * it, and only while it is still what shows: anything else is a
+             * choice made by hand. */
+            var showing = null;
+            for (var i = 0; i < tracks.subtitle.length && !showing; i++)
+                if (tracks.subtitle[i].active && !tracks.subtitle[i].off) showing = tracks.subtitle[i];
+            if (!showing || showing.index !== subPrefSecondIdx) {
+                subPrefSettled = true; subPrefSecondIdx = null;
+                return;
+            }
+            if (applySubtitlePreference(prefSub, tracks, true)) { subPrefSettled = true; subPrefSecondIdx = null; }
+            return;
+        }
+        if (!tracks.subtitle[0].active) return;   // one is showing
+        applySubtitlePreferences(prefSub, tracks);
     }
 
     /* Up / Down in Settings move the cursor within its pane.  When it is

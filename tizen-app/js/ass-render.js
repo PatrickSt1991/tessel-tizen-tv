@@ -26,6 +26,7 @@ var AssRender = (function () {
     var DRIFT_S       = 0.3;        // the player's time wins when this clock is that far off
     var BUSY_MAX_MS   = 3000;       // a frame that never came back stops holding up the next
     var STATS_MS      = 10000;
+    var LATE_FONT_MS  = 10000;      // fonts the worker fetches itself come in after the first frame
     var FPS           = 30;
 
     var inst = null, canvas = null, ready = false, token = 0;
@@ -36,6 +37,18 @@ var AssRender = (function () {
     var clock = null;               // { t, at, paused, rate }: where playback was, and when
     var busy = false, busyAt = 0, lastAsked = -1, tick = null;
     var frames = 0, skipped = 0, statsTimer = null, readyTimer = null;
+    var readyAt = 0;
+    /* What the running renderer was started with, to start it again with
+     * the Japanese font when Japanese text turns up later (see setContent). */
+    var current = null;             // { rect, fonts, onFail, cjk }
+
+    /* libass falls back to one font for every character the line's own font
+     * lacks.  Liberation Sans has no Japanese, so kana and kanji came out as
+     * empty boxes (issue #241).  A script with such text gets Noto Sans JP
+     * (cjk.woff2, 3 MB) as that font instead; the rest never loads it. */
+    var CJK_FONT = 'noto sans jp';
+    var CJK_RE = /[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]/;
+    function hasCjk(text) { return CJK_RE.test(String(text || '')); }
 
     function dbg(m)  { if (typeof Debug !== 'undefined') Debug.player('ASS: ' + m); }
     function warn(m) { if (typeof Debug !== 'undefined') Debug.warn('ASS: ' + m); }
@@ -131,6 +144,8 @@ var AssRender = (function () {
     function start(opts, onFail) {
         stop();
         var my = ++token;
+        var cjk = hasCjk(opts.content);
+        current = { rect: opts.rect || null, fonts: (opts.fonts || []).slice(), onFail: onFail, cjk: cjk };
         pendingContent = null;
         pendingFonts = [];
 
@@ -158,6 +173,7 @@ var AssRender = (function () {
 
                 var fonts = {};
                 fonts['liberation sans'] = url('default.woff2');
+                fonts[CJK_FONT] = url('cjk.woff2');     // loaded only when asked for
                 inst = new JASSUB({
                     canvas:         canvas,
                     subContent:     opts.content || '[Script Info]\n',
@@ -166,7 +182,7 @@ var AssRender = (function () {
                     wasmUrl:        url('jassub-worker.wasm'),
                     modernWasmUrl:  url('jassub-worker-modern.wasm'),
                     availableFonts: fonts,
-                    fallbackFont:   'liberation sans',
+                    fallbackFont:   cjk ? CJK_FONT : 'liberation sans',
                     useLocalFonts:  false,
                     onDemandRender: false       // that follows a <video>; frames are asked for below
                 });
@@ -188,12 +204,14 @@ var AssRender = (function () {
                 if (inst !== mine) return;
                 clearTimeout(readyTimer); readyTimer = null;
                 ready = true;
-                dbg('renderer ready, ' + rect.w + 'x' + rect.h + (JASSUB._supportsSIMD ? ', SIMD build' : ''));
+                dbg('renderer ready, ' + rect.w + 'x' + rect.h + (JASSUB._supportsSIMD ? ', SIMD build' : '') +
+                    (cjk ? ', Japanese fallback font' : ''));
                 try { mine.resize(rect.w, rect.h, rect.y, rect.x); } catch (e) { warn('resize: ' + e.message); }
                 if (pendingContent != null) { mine.setTrack(pendingContent); pendingContent = null; }
                 pendingFonts.forEach(function (f) { mine.addFont(f); });
                 pendingFonts = [];
                 busy = false; lastAsked = -1;
+                readyAt = Date.now();
                 tick = setInterval(frame, Math.round(1000 / FPS));
                 frame();
             });
@@ -217,7 +235,10 @@ var AssRender = (function () {
     function frame(again) {
         if (!inst || !ready || !clock) return;
         var t = timeNow();
-        if (clock.paused && t === lastAsked && again !== true) return;
+        /* Except in the first seconds: the fallback font arrives after the
+         * first frame, and a paused picture would keep the boxes drawn
+         * without it.  The worker answers "nothing changed" when so. */
+        if (clock.paused && t === lastAsked && again !== true && Date.now() - readyAt > LATE_FONT_MS) return;
         if (busy && Date.now() - busyAt < BUSY_MAX_MS) { if (!clock.paused) skipped++; return; }
         busy = true; busyAt = Date.now(); lastAsked = t;
         inst.sendMessage('demand', { time: t });
@@ -227,6 +248,14 @@ var AssRender = (function () {
      * of its lines have come in. */
     function setContent(text) {
         if (!inst) return;
+        /* Japanese lines among the ones read since: the fallback font is
+         * chosen at start, so start again with it. */
+        if (current && !current.cjk && hasCjk(text)) {
+            var c = current;
+            dbg('Japanese text in the track, starting again with the Japanese fallback font');
+            start({ content: text, rect: c.rect, fonts: c.fonts }, c.onFail);
+            return;
+        }
         if (!ready) { pendingContent = text; return; }
         inst.setTrack(text);
         lastAsked = -1;
@@ -234,6 +263,7 @@ var AssRender = (function () {
     /* Fonts the file carries (an MKV's attachments), as Uint8Arrays. */
     function addFonts(list) {
         if (!inst || !list) return;
+        if (current) current.fonts = current.fonts.concat(list);
         list.forEach(function (f) { if (ready) inst.addFont(f); else pendingFonts.push(f); });
         lastAsked = -1;
     }
@@ -252,6 +282,7 @@ var AssRender = (function () {
     }
     function setRect(rect) {
         if (!inst || !canvas || !rect) return;
+        if (current) current.rect = rect;
         if (!ready) return;
         inst._videoWidth = rect.w; inst._videoHeight = rect.h;
         try { inst.resize(rect.w, rect.h, rect.y, rect.x); } catch (e) {}
@@ -268,6 +299,7 @@ var AssRender = (function () {
         if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
         inst = null; canvas = null; ready = false; clock = null;
         pendingContent = null; pendingFonts = [];
+        current = null;
     }
 
     return {
@@ -280,8 +312,9 @@ var AssRender = (function () {
         sync:       sync,
         setRect:    setRect,
         stop:       stop,
-        buildAss:   buildAss,     // these two also for the Node tests
-        videoRect:  videoRect
+        buildAss:   buildAss,     // these three also for the Node tests
+        videoRect:  videoRect,
+        hasCjk:     hasCjk
     };
 })();
 

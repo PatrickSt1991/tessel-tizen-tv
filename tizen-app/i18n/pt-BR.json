@@ -61,6 +61,8 @@
   "settings.kofiHint": "Escaneie o QR code com o celular para apoiar o desenvolvimento no Ko-fi.",
   "settings.audioLang": "Idioma de áudio preferido",
   "settings.subtitleLang": "Idioma de legenda preferido",
+  "settings.subtitleLang2": "Segundo idioma de legenda",
+  "settings.desc.subtitleLang2": "Usado quando o arquivo não tem legendas no idioma preferido, por exemplo português primeiro e inglês quando não houver. Desligado: sem segunda opção.",
   "settings.repeatMode": "Modo de repetição",
   "settings.autoPlay": "Reproduzir o próximo arquivo automaticamente",
   "settings.keyHints": "Dicas de teclas durante a reprodução",
