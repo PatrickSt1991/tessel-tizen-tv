@@ -23,7 +23,7 @@ A media player for Samsung Tizen TVs. It plays what is on your USB drive, your N
 - **Subtitles:** SRT, VTT, ASS, SAMI and `.txt` files next to the video, and every embedded MP4 / MKV track, with adjustable size, font, colour and position
 - **Music plays on while you browse**, with tags and cover art
 - **Pictures, text files and playlists:** a photo viewer with slideshow, a text viewer, and M3U / PLS lists including IPTV
-- **Film and episode info:** posters and details from JRiver, Kodi, Jellyfin or Emby files next to a video. No library to scan
+- **Film and episode info:** posters and details from JRiver, Kodi, Jellyfin or Emby files next to a video. No library to scan. With your own free TMDB API key (Settings → Browsing), videos without such files are looked up by file name
 - **Favorites and Recently Played:** the next episode is one step from the home screen
 - **Cast a link from your phone:** scan a QR code once, paste a link, it plays
 - **INFO:** codec, resolution, HDR type, audio and subtitle tracks of what is playing
@@ -87,6 +87,8 @@ If Tessel is useful to you, consider a coffee: [ko-fi.com/M4M71JOT9R](https://ko
 Built on Samsung's AVPlay API. MIT licensed, see [LICENSE](LICENSE).
 
 The optional full ASS typesetting is drawn by [JASSUB](https://github.com/ThaUnknown/jassub) (MIT), which is libass (ISC) compiled to WebAssembly together with FriBidi (LGPL-2.1-or-later), FreeType, HarfBuzz, Fontconfig, Expat and Brotli, and ships the Liberation Sans font (SIL OFL 1.1). For Japanese text in a script it uses Noto Sans JP (SIL OFL 1.1, cut down to Latin, kana and kanji). These files are third-party work under their own licences, in `tizen-app/vendor/jassub/`: the notices, licence texts and how to replace them are in [that folder's README](tizen-app/vendor/jassub/README.md), and their complete source is attached to every release as `jassub-1.8.8-source.tar.xz`.
+
+The optional lookup of posters and details uses the TMDB API with a key you enter yourself. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Tessel was called **VLC TV** before version 1.7.0. It is an independent project, not affiliated with or endorsed by VideoLAN, and it doesn't use libVLC. VLC is a trademark of VideoLAN.
 

@@ -590,6 +590,7 @@
 
         watchPlaylistList();
         MediaMeta.init();
+        wireTmdbKey();
 
         // Preset URL chips
         document.querySelectorAll('.preset').forEach(function (el) {
@@ -1243,7 +1244,7 @@
             entries.forEach(function (e) { if (!e.isDir && e.name === artName) art = e.uri; });
             // A video's picture and details file (issue #203) show with the
             // video, not as rows of their own.
-            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }));
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), dir.fullPath);
             var byName = {};
             entries.forEach(function (e) { if (!e.isDir) byName[e.name] = e; });
             function locate(name) { var f = byName[name]; return f ? { uri: f.uri, src: f.file } : null; }
@@ -3377,6 +3378,7 @@
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
         document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
+        tmdbKeyState();
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-time-format-value').textContent   = timeFormatName(Settings.get('timeFormat'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
@@ -3677,6 +3679,34 @@
             Settings.set('folderPlayRows', val === 'on');
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.folderPlayRows'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
+    /* The viewer's TMDB API key (issue #237): saved as typed, then tried,
+     * so a typing mistake shows here and not as folders without posters. */
+    function tmdbKeyState() {
+        var el = document.getElementById('tmdb-state');
+        if (el) el.textContent = Settings.get('tmdbKey') ? I18n.t('tmdb.set') : I18n.t('tmdb.notSet');
+    }
+    function wireTmdbKey() {
+        var input = document.getElementById('tmdb-key'), save = document.getElementById('tmdb-save');
+        if (!input || !save) return;
+        input.value = Settings.get('tmdbKey') || '';
+        tmdbKeyState();
+        save.addEventListener('click', function () {
+            var k = input.value.replace(/\s+/g, '');
+            input.value = k;
+            Settings.set('tmdbKey', k);
+            Tmdb.keyChanged();
+            tmdbKeyState();
+            if (!k) { UI.toast(I18n.t('tmdb.removed')); return; }
+            if (!Tmdb.plausibleKey(k)) { UI.toast(I18n.t('tmdb.badShape')); return; }
+            if (!NetworkAccess.allows('https://api.themoviedb.org/')) { UI.toast(I18n.t('tmdb.blocked')); return; }
+            UI.toast(I18n.t('tmdb.testing'));
+            Tmdb.test(k, function (err) {
+                if (!err)                    UI.toast(I18n.t(Settings.get('showMeta') ? 'tmdb.works' : 'tmdb.worksMetaOff'));
+                else if (err.status === 401) UI.toast(I18n.t('tmdb.refused'));
+                else                         UI.toast(I18n.t('tmdb.unreachable', err.message || String(err)));
+            });
         });
     }
     /* Pictures and details from the files next to a video (issue #203). */

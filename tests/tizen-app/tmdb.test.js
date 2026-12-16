@@ -1,0 +1,286 @@
+'use strict';
+
+/* Issue #237: posters and details from The Movie Database for videos that
+ * have none next to them, with the viewer's own API key. */
+
+var assert = require('assert');
+var test   = require('node:test');
+var fs     = require('fs');
+var vm     = require('vm');
+var path   = require('path');
+
+var APP = path.join(__dirname, '../../tizen-app');
+var SRC = fs.readFileSync(path.join(APP, 'js/tmdb.js'), 'utf8');
+
+/* tmdb.js with a TMDB that answers from `routes`: { '/search/movie': fn(params) → json | { status } }.
+ * Returns { Tmdb, calls, store }. */
+function load(opts) {
+    opts = opts || {};
+    var calls = [], store = {};
+    var settings = { showMeta: true, tmdbKey: 'a'.repeat(32) };
+    Object.keys(opts.settings || {}).forEach(function (k) { settings[k] = opts.settings[k]; });
+    function XHR() { this.headers = {}; }
+    XHR.prototype.open = function (m, url) { this.url = url; };
+    XHR.prototype.setRequestHeader = function (k, v) { this.headers[k] = v; };
+    XHR.prototype.send = function () {
+        var x = this, u = new URL(x.url), params = {};
+        u.searchParams.forEach(function (v, k) { params[k] = v; });
+        var route = u.pathname.replace(/^\/3/, '');
+        calls.push({ route: route, params: params, headers: x.headers });
+        var handler = (opts.routes || {})[route];
+        var out = handler ? handler(params) : { status: 404 };
+        setTimeout(function () {
+            if (out && out.status) { x.status = out.status; x.responseText = '{}'; }
+            else { x.status = 200; x.responseText = JSON.stringify(out); }
+            x.onload();
+        }, 0);
+    };
+    var sandbox = {
+        module: { exports: {} },
+        Settings: { get: function (k) { return settings[k]; } },
+        I18n: { current: function () { return opts.language || 'en'; } },
+        localStorage: {
+            getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+            setItem: function (k, v) { store[k] = String(v); },
+            removeItem: function (k) { delete store[k]; }
+        },
+        XMLHttpRequest: XHR,
+        setTimeout: setTimeout, clearTimeout: clearTimeout, Date: Date, URL: URL
+    };
+    if (opts.networkAccess) sandbox.NetworkAccess = opts.networkAccess;
+    vm.createContext(sandbox);
+    vm.runInContext(SRC, sandbox);
+    return { Tmdb: sandbox.module.exports, calls: calls, store: store, settings: settings };
+}
+function plain(o) { return JSON.parse(JSON.stringify(o)); }
+
+var Tmdb = load().Tmdb;
+
+/* ── What a file name says ──────────────────────────────────────────── */
+
+test('a release name is a film with a year', function () {
+    assert.deepStrictEqual(plain(Tmdb.guess('Heat.1995.1080p.BluRay.x264-GRP.mkv')),
+        { kind: 'movie', title: 'Heat', year: 1995, season: null, episode: null });
+    assert.deepStrictEqual(plain(Tmdb.guess('The Grand Budapest Hotel (2014).mp4')),
+        { kind: 'movie', title: 'The Grand Budapest Hotel', year: 2014, season: null, episode: null });
+    assert.strictEqual(Tmdb.guess('Inception 2010 2160p UHD BluRay REMUX HDR HEVC.mkv').title, 'Inception');
+    assert.strictEqual(Tmdb.guess('Amélie.2001.FRENCH.720p.mkv').title, 'Amélie');
+});
+
+test('a year that is the title, or lies in the future, stays in the title', function () {
+    var a = Tmdb.guess('2001.A.Space.Odyssey.1968.1080p.mkv');
+    assert.strictEqual(a.title, '2001 A Space Odyssey'); assert.strictEqual(a.year, 1968);
+    var b = Tmdb.guess('1917.2019.1080p.WEB-DL.mkv');
+    assert.strictEqual(b.title, '1917'); assert.strictEqual(b.year, 2019);
+    var c = Tmdb.guess('Blade.Runner.2049.2017.mkv');
+    assert.strictEqual(c.title, 'Blade Runner 2049'); assert.strictEqual(c.year, 2017);
+    var d = Tmdb.guess('Blade Runner 2049 1080p.mkv');
+    assert.strictEqual(d.title, 'Blade Runner 2049'); assert.strictEqual(d.year, null);
+});
+
+test('a film without a year is searched by its title; junk after it is dropped', function () {
+    var g = Tmdb.guess('Spirited_Away_720p_x265.mkv');
+    assert.strictEqual(g.kind, 'movie'); assert.strictEqual(g.title, 'Spirited Away'); assert.strictEqual(g.year, null);
+    assert.strictEqual(Tmdb.guess('[Group] Your Name [1080p][ABCD1234].mkv').title, 'Your Name');
+});
+
+test('an episode names its show, season and episode', function () {
+    assert.deepStrictEqual(plain(Tmdb.guess('Dark.S01E03.1080p.WEB.mkv')),
+        { kind: 'tv', title: 'Dark', year: null, season: 1, episode: 3 });
+    assert.deepStrictEqual(plain(Tmdb.guess('One Hundred Years of Solitude - S01E02 - It\'s Like an Earthquake.mkv')),
+        { kind: 'tv', title: 'One Hundred Years of Solitude', year: null, season: 1, episode: 2 });
+    var g = Tmdb.guess('The.Office.(2005).2x07.mkv');
+    assert.strictEqual(g.title, 'The Office'); assert.strictEqual(g.year, 2005);
+    assert.strictEqual(g.season, 2); assert.strictEqual(g.episode, 7);
+    assert.strictEqual(Tmdb.guess('Show Season 3 Episode 11.mkv').episode, 11);
+});
+
+test('an episode named only by its number takes the show from its folder', function () {
+    var g = Tmdb.guess('S02E05.mkv', '/opt/media/USBDriveA1/Series/Breaking Bad (2008)/Season 2');
+    assert.deepStrictEqual(plain(g), { kind: 'tv', title: 'Breaking Bad', year: 2008, season: 2, episode: 5 });
+    assert.strictEqual(Tmdb.guess('s01e01 - Pilot.mkv', 'TV\\Severance\\Staffel 1').title, 'Severance');
+    assert.strictEqual(Tmdb.guess('S01E01.mkv', ''), null);
+});
+
+test('a name that says nothing is not searched for', function () {
+    assert.strictEqual(Tmdb.guess('01.mkv'), null);
+    assert.strictEqual(Tmdb.guess('VTS_01_1.VOB') && Tmdb.guess('VTS_01_1.VOB').kind, 'movie');   // a guess; TMDB will not know it
+    assert.strictEqual(Tmdb.guess('ab.mkv'), null);
+    assert.strictEqual(Tmdb.guess('[720p].mkv'), null);
+});
+
+/* ── Shaping the answers ────────────────────────────────────────────── */
+
+var HEAT = { id: 949, title: 'Heat', release_date: '1995-12-15', overview: 'Obsessive master thief…',
+             vote_average: 7.92, poster_path: '/heat.jpg' };
+
+test('with a year, the result of that year is taken; a film of another year is no match', function () {
+    var results = [{ id: 1, title: 'Heat', release_date: '2013-06-27' }, HEAT];
+    assert.strictEqual(Tmdb.pickResult(results, { kind: 'movie', title: 'Heat', year: 1995 }).id, 949);
+    assert.strictEqual(Tmdb.pickResult(results, { kind: 'movie', title: 'Heat', year: 1972 }), null);
+    assert.strictEqual(Tmdb.pickResult(results, { kind: 'movie', title: 'Heat', year: null }).id, 1);
+    assert.strictEqual(Tmdb.pickResult([], { kind: 'movie', title: 'Heat', year: null }), null);
+});
+
+test('a hit becomes what the panel paints', function () {
+    var hit = Tmdb.fromSearch(HEAT, 'movie');
+    Tmdb.addDetails(hit, { runtime: 170, genres: [{ name: 'Crime' }, { name: 'Drama' }],
+        credits: { cast: [{ name: 'Al Pacino' }, { name: 'Robert De Niro' }],
+                   crew: [{ job: 'Producer', name: 'Art Linson' }, { job: 'Director', name: 'Michael Mann' }] } });
+    var m = plain(Tmdb.toMeta(hit, { kind: 'movie', season: null, episode: null }, null));
+    assert.deepStrictEqual(m, {
+        title: 'Heat', show: '', season: null, episode: null, year: 1995, plot: 'Obsessive master thief…',
+        genres: ['Crime', 'Drama'], cast: ['Al Pacino', 'Robert De Niro'], directors: ['Michael Mann'],
+        runtime: 170, rating: '7.9', age: '', art: 'https://image.tmdb.org/t/p/w342/heat.jpg', source: 'TMDB'
+    });
+});
+
+test('an episode shows its own title and plot under the show\'s name', function () {
+    var hit = Tmdb.fromSearch({ id: 70523, name: 'Dark', first_air_date: '2017-12-01', overview: 'A missing child…',
+                                vote_average: 8.4, poster_path: '/dark.jpg' }, 'tv');
+    var g = { kind: 'tv', season: 1, episode: 3 };
+    var m = Tmdb.toMeta(hit, g, { name: 'Past and Present', overview: 'It is 1986…', air_date: '2017-12-01', runtime: 45, vote_average: 8.1 });
+    assert.strictEqual(m.title, 'Past and Present'); assert.strictEqual(m.show, 'Dark');
+    assert.strictEqual(m.season, 1); assert.strictEqual(m.episode, 3);
+    assert.strictEqual(m.plot, 'It is 1986…'); assert.strictEqual(m.runtime, 45); assert.strictEqual(m.rating, '8.1');
+    // TMDB knows the show but not this episode: the show's own details stand in.
+    var n = Tmdb.toMeta(hit, g, null);
+    assert.strictEqual(n.title, 'Dark'); assert.strictEqual(n.plot, 'A missing child…');
+});
+
+/* ── Asking TMDB ────────────────────────────────────────────────────── */
+
+function later(ms) { return new Promise(function (r) { setTimeout(r, ms || 20); }); }
+
+test('nothing is asked without a key, with the setting off, or with the network closed', async function () {
+    var none = load({ settings: { tmdbKey: '' } });
+    assert.strictEqual(none.Tmdb.enabled(), false);
+    var off = load({ settings: { showMeta: false } });
+    assert.strictEqual(off.Tmdb.enabled(), false);
+    var closed = load({ networkAccess: { allows: function () { return false; } } });
+    assert.strictEqual(closed.Tmdb.enabled(), false);
+    var got = 'unset';
+    none.Tmdb.thumb(none.Tmdb.guess('Heat.1995.mkv'), function (u) { got = u; });
+    await later();
+    assert.strictEqual(got, '');
+    assert.strictEqual(none.calls.length, 0);
+});
+
+test('a row\'s poster costs one search, once: the answer is kept, also across a restart', async function () {
+    var routes = { '/search/movie': function () { return { results: [HEAT] }; } };
+    var t = load({ routes: routes });
+    var g = t.Tmdb.guess('Heat.1995.1080p.mkv'), urls = [];
+    t.Tmdb.thumb(g, function (u) { urls.push(u); });
+    t.Tmdb.thumb(g, function (u) { urls.push(u); });        // the same film twice in a folder
+    await later();
+    t.Tmdb.thumb(g, function (u) { urls.push(u); });
+    await later();
+    assert.deepStrictEqual(urls, ['https://image.tmdb.org/t/p/w185/heat.jpg', 'https://image.tmdb.org/t/p/w185/heat.jpg',
+                                  'https://image.tmdb.org/t/p/w185/heat.jpg']);
+    assert.strictEqual(t.calls.length, 1);
+    assert.strictEqual(t.calls[0].params.query, 'Heat');
+    assert.strictEqual(t.calls[0].params.year, '1995');
+    assert.strictEqual(t.calls[0].params.api_key, 'a'.repeat(32));
+    await later(1700);                                     // the store is written a moment later
+    assert.ok(/"poster":"\/heat\.jpg"/.test(t.store.tessel_tmdb_v1 || ''), 'kept on the TV');
+});
+
+test('a film TMDB does not know is not asked for again', async function () {
+    var t = load({ routes: { '/search/movie': function () { return { results: [] }; },
+                             '/search/tv':    function () { return { results: [] }; } } });
+    var g = t.Tmdb.guess('Holiday Video Of Us.mkv'), n = 0;
+    t.Tmdb.thumb(g, function (u) { assert.strictEqual(u, ''); n++; });
+    await later();
+    t.Tmdb.thumb(g, function (u) { assert.strictEqual(u, ''); n++; });
+    await later();
+    assert.strictEqual(n, 2);
+    // No year and no S01E01: it was tried as a film, then as a series, and that was it.
+    assert.deepStrictEqual(t.calls.map(function (c) { return c.route; }), ['/search/movie', '/search/tv']);
+});
+
+test('the panel asks for the details once, and for an episode its own page', async function () {
+    var t = load({ language: 'nl-NL', routes: {
+        '/search/tv': function () { return { results: [{ id: 70523, name: 'Dark', first_air_date: '2017-12-01', poster_path: '/dark.jpg' }] }; },
+        '/tv/70523':  function () { return { genres: [{ name: 'Drama' }], created_by: [{ name: 'Baran bo Odar' }],
+                                             episode_run_time: [50], credits: { cast: [{ name: 'Louis Hofmann' }] } }; },
+        '/tv/70523/season/1/episode/3': function () { return { name: 'Gisteren en vandaag', overview: 'Het is 1986…', runtime: 45 }; }
+    } });
+    var g = t.Tmdb.guess('Dark.S01E03.mkv'), metas = [];
+    t.Tmdb.details(g, function (m) { metas.push(m); });
+    await later(40);
+    t.Tmdb.details(g, function (m) { metas.push(m); });
+    await later(40);
+    assert.strictEqual(metas.length, 2);
+    assert.strictEqual(metas[0].title, 'Gisteren en vandaag');
+    assert.strictEqual(metas[0].show, 'Dark');
+    assert.deepStrictEqual(plain(metas[0].directors), ['Baran bo Odar']);
+    assert.deepStrictEqual(plain(metas[1]), plain(metas[0]));
+    assert.deepStrictEqual(t.calls.map(function (c) { return c.route; }),
+        ['/search/tv', '/tv/70523', '/tv/70523/season/1/episode/3']);
+    assert.strictEqual(t.calls[0].params.language, 'nl-NL');
+});
+
+test('a refused key stops the asking; a failed connection is tried again later', async function () {
+    var t = load({ routes: { '/search/movie': function () { return { status: 401 }; } } });
+    t.Tmdb.thumb(t.Tmdb.guess('Heat.1995.mkv'), function () {});
+    await later();
+    t.Tmdb.thumb(t.Tmdb.guess('Ronin.1998.mkv'), function () {});
+    await later();
+    assert.strictEqual(t.calls.length, 1, 'no second request with a key TMDB turned down');
+    t.Tmdb.keyChanged();
+    t.Tmdb.thumb(t.Tmdb.guess('Ronin.1998.mkv'), function () {});
+    await later();
+    assert.strictEqual(t.calls.length, 2);
+
+    var down = load({ routes: { '/search/movie': function () { return { status: 503 }; } } });
+    down.Tmdb.thumb(down.Tmdb.guess('Heat.1995.mkv'), function () {});
+    await later();
+    down.Tmdb.thumb(down.Tmdb.guess('Heat.1995.mkv'), function () {});
+    await later();
+    assert.strictEqual(down.calls.length, 2, 'an error is not kept as "not found"');
+});
+
+test('the long read access token goes in a header, the short key in the address', async function () {
+    var token = 'eyJhbGciOiJIUzI1NiJ9.' + 'x'.repeat(60) + '.sig';
+    assert.strictEqual(Tmdb.plausibleKey(token), true);
+    assert.strictEqual(Tmdb.plausibleKey('0123456789abcdef0123456789ABCDEF'), true);
+    assert.strictEqual(Tmdb.plausibleKey('0123456789abcdef'), false);
+    var t = load({ settings: { tmdbKey: token }, routes: { '/configuration': function () { return { images: {} }; } } });
+    var err = 'unset';
+    t.Tmdb.test(token, function (e) { err = e; });
+    await later();
+    assert.strictEqual(err, null);
+    assert.strictEqual(t.calls[0].headers.Authorization, 'Bearer ' + token);
+    assert.strictEqual(t.calls[0].params.api_key, undefined);
+});
+
+/* ── In the folder list ─────────────────────────────────────────────── */
+
+test('a video with its own details file is not looked up; one without is', function () {
+    var sandbox = {
+        module: { exports: {} },
+        Settings: { get: function (k) { return k === 'showMeta'; } },
+        FileTypes: require('../../tizen-app/js/filetypes.js'),
+        Tmdb: { enabled: function () { return true; }, guess: Tmdb.guess }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(fs.readFileSync(path.join(APP, 'js/media-meta.js'), 'utf8'), sandbox);
+    var meta = sandbox.module.exports.forFolder(
+        ['Heat.1995.mkv', 'Ronin.1998.mkv', 'Ronin.1998.nfo', 'Alien.1979.mkv', 'Alien.1979-poster.jpg', 'notes.txt'], '/Films');
+    assert.strictEqual(meta.of('Heat.1995.mkv').tmdb.title, 'Heat');
+    assert.strictEqual(meta.of('Ronin.1998.mkv').tmdb, undefined);
+    assert.strictEqual(meta.of('Ronin.1998.mkv').info, 'Ronin.1998.nfo');
+    // Its own poster stays; only the details come from TMDB.
+    assert.strictEqual(meta.of('Alien.1979.mkv').art, 'Alien.1979-poster.jpg');
+    assert.strictEqual(meta.of('Alien.1979.mkv').tmdb.year, 1979);
+    assert.strictEqual(meta.of('notes.txt'), null);
+});
+
+test('the page loads tmdb.js before media-meta.js, and the settings row explains itself', function () {
+    var html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
+    var a = html.indexOf('<script src="js/tmdb.js">'), b = html.indexOf('<script src="js/media-meta.js">');
+    assert.ok(a > 0 && a < b);
+    assert.ok(/id="tmdb-key"/.test(html) && /id="tmdb-save"/.test(html));
+    var en = JSON.parse(fs.readFileSync(path.join(APP, 'i18n/en.json'), 'utf8'));
+    assert.ok(/not endorsed or certified by TMDB/.test(en['settings.desc.tmdbKey']), 'the notice TMDB asks for');
+});

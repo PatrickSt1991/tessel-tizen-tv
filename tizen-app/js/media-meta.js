@@ -14,6 +14,9 @@
  * Nothing is indexed or kept: a folder's files are matched by name when it
  * is listed, and a details file is read when the cursor rests on its row.
  *
+ * A video with no details file can be looked up at The Movie Database
+ * instead, when the viewer entered a TMDB API key (tmdb.js, issue #237).
+ *
  * The first half (pair, parse) is plain data in, data out; the second half
  * draws into #view-browse, for the USB, SMB and WebDAV browsers alike. */
 
@@ -217,15 +220,22 @@ var MediaMeta = (function () {
      * pair), hides(name) is true for those files themselves, which the
      * listing then leaves out: they show as the video's picture and
      * details.  With the setting off nothing is matched or hidden. */
-    function forFolder(names) {
+    function forFolder(names, folder) {
         if (!enabled()) return NONE;
+        var online = typeof Tmdb !== 'undefined' && Tmdb.enabled();
         var pairs = pair(names), hidden = {};
         Object.keys(pairs).forEach(function (v) {
             if (pairs[v].info) hidden[pairs[v].info] = true;
             if (pairs[v].art)  hidden[pairs[v].art]  = true;
         });
         return {
-            of:    function (name) { return pairs[name] || null; },
+            of:    function (name) {
+                var p = pairs[name] || null;
+                // Its own details file wins; TMDB is for a video without one.
+                if (!online || !name || (p && p.info) || FileTypes.kind(name) !== 'video') return p;
+                var g = Tmdb.guess(name, folder);
+                return g ? { info: null, kind: null, art: p ? p.art : null, tmdb: g } : p;
+            },
             hides: function (name) { return hidden[name] === true; }
         };
     }
@@ -238,11 +248,13 @@ var MediaMeta = (function () {
         var art = found.art && locate(found.art);
         var info = found.info && locate(found.info);
         if (art && art.uri) li.dataset.art = art.uri;
+        else if (found.tmdb) li.dataset.tmdb = '1';     // its picture is asked for when the row comes near
         li.dataset.meta = '1';
         li.metaFiles = {
             title: stem(name),
             art:   (art && art.uri) || '',
-            info:  info ? { src: info.src || info.uri, key: info.uri || found.info, kind: found.kind } : null
+            info:  info ? { src: info.src || info.uri, key: info.uri || found.info, kind: found.kind } : null,
+            tmdb:  found.tmdb || null
         };
     }
 
@@ -260,7 +272,7 @@ var MediaMeta = (function () {
     var thumbObserver = null;
     function loadThumbs(ul) {
         if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null; }
-        var rows = ul.querySelectorAll('li[data-art]');
+        var rows = ul.querySelectorAll('li[data-art], li[data-tmdb]');
         if (!rows.length) return;
         if (typeof IntersectionObserver === 'undefined') {
             for (var i = 0; i < rows.length && i < THUMBS_WITHOUT_OBSERVER; i++) showThumb(rows[i]);
@@ -274,6 +286,18 @@ var MediaMeta = (function () {
         for (var j = 0; j < rows.length; j++) thumbObserver.observe(rows[j]);
     }
     function showThumb(li) {
+        li.thumbWanted = true;
+        if (!li.dataset.art) {
+            // A poster from TMDB: asked for once, shown if the row is still near.
+            if (li.tmdbAsked || !li.metaFiles || !li.metaFiles.tmdb || typeof Tmdb === 'undefined') return;
+            li.tmdbAsked = true;
+            Tmdb.thumb(li.metaFiles.tmdb, function (url) {
+                if (!url || !li.parentNode) return;
+                li.dataset.art = url;
+                if (li.thumbWanted) showThumb(li);
+            });
+            return;
+        }
         var slot = li.querySelector('.icon');
         if (!slot || slot.querySelector('img')) return;
         var img = document.createElement('img');
@@ -284,6 +308,7 @@ var MediaMeta = (function () {
         slot.appendChild(img);
     }
     function dropThumb(li) {
+        li.thumbWanted = false;
         var slot = li.querySelector('.icon'), img = slot && slot.querySelector('img');
         if (!img) return;
         slot.classList.remove('has-thumb');
@@ -316,11 +341,12 @@ var MediaMeta = (function () {
 
     function facts(m) {
         var out = [];
-        if (m.season !== null && m.episode !== null) out.push(I18n.t('meta.episode', m.season, m.episode));
+        if (m.season != null && m.episode != null) out.push(I18n.t('meta.episode', m.season, m.episode));
         if (m.year) out.push(String(m.year));
         if (m.runtime) out.push(I18n.t('meta.minutes', m.runtime));
         if (m.age) out.push(m.age);
         if (m.rating) out.push('★ ' + m.rating);
+        if (m.source) out.push(m.source);       // where it was looked up: "TMDB"
         return out.join(' · ');
     }
 
@@ -332,7 +358,7 @@ var MediaMeta = (function () {
         var title = m.title || (files && files.title) || '';
         // The series' name on its own line, unless the title carries it.
         var show = m.show && title.toLowerCase().indexOf(m.show.toLowerCase()) < 0 ? m.show : '';
-        var src = (files && files.art) || '';
+        var src = (files && files.art) || (files && m.art) || '';
         if (art.getAttribute('src') !== src) {
             if (src) art.setAttribute('src', src); else art.removeAttribute('src');
         }
@@ -377,6 +403,13 @@ var MediaMeta = (function () {
         var seq = ++run, files = el.metaFiles;
         if (!files) { paint(null); return; }
         settle = setTimeout(function () {
+            if (!files.info && files.tmdb && typeof Tmdb !== 'undefined') {
+                paint(files);
+                Tmdb.details(files.tmdb, function (meta) {
+                    if (seq === run && meta) paint(files, meta);
+                });
+                return;
+            }
             if (!files.info) { paint(files); return; }
             readInfo(files.info, function (meta) {
                 if (seq === run) paint(files, meta);
@@ -405,7 +438,7 @@ var MediaMeta = (function () {
             if (at) UI.focusOn(at);
         }
         new MutationObserver(function () {
-            ul.classList.toggle('with-thumbs', !!ul.querySelector('li[data-art]'));
+            ul.classList.toggle('with-thumbs', !!ul.querySelector('li[data-art], li[data-tmdb]'));
             loadThumbs(ul);
             if (ul.querySelector('li[data-meta]')) { update(); return; }
             // Nothing to show: the panel is emptied now, but keeps its place

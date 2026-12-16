@@ -62,6 +62,10 @@ var Settings = (function () {
         // the list (js/media-meta.js, issue #203).  Off by default: the
         // files are then listed like any other, as they always were.
         showMeta:         false,
+        // The viewer's own key for The Movie Database: with it, a video
+        // that has no poster or details file is looked up there (tmdb.js,
+        // issue #237).  Empty: nothing is asked of TMDB.
+        tmdbKey:          '',
         // Where the cursor sits while a long list scrolls: 'middle' keeps
         // it mid-screen with rows above and below it (issue #156), 'edge'
         // lets it run to the top or bottom row before the list moves
