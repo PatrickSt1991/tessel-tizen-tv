@@ -14,6 +14,7 @@ with them: it starts the worker and exchanges messages with it.
 | `jassub.umd.js`, `jassub-worker.js` | JASSUB's JavaScript | MIT |
 | `jassub-worker.wasm`, `jassub-worker-modern.wasm` (the SIMD build) | libass and the libraries it is built with, see below | several, see below |
 | `default.woff2` | Liberation Sans 2.00.5, the font for lines whose own font is missing | SIL OFL 1.1, text in `OFL.txt` |
+| `cjk.woff2` | Noto Sans JP 2.004 Regular, cut down to Latin, kana, kanji and CJK punctuation; the fallback font instead of Liberation Sans when a script has Japanese text (issue #241). Not taken from the JASSUB package, see below | SIL OFL 1.1, text in `OFL-NotoSansJP.txt` |
 | `COPYRIGHT` | every copyright notice and licence text of the `.wasm` files, as upstream ships it | |
 | `tessel-worker.js` | Tessel's own (MIT), see below | MIT |
 
@@ -74,6 +75,25 @@ b6e9d3b1a6318ecfb9728c03a763b1e60796ca59d454820913deec62eebb8927  jassub-worker.
 465401b1b406e4f010dd2494a9cee47d78a1725b8adc3f381437fd32f0c1e9c2  jassub-worker-modern.wasm
 886929903707c5bb28b07cd2eed69921b3d5ef5c49c73a0dd1e187ebf6546a4c  default.woff2
 420f27cc7703563bb12842b10244f4a4951dc8bbcc5456050e696db96533edfb  COPYRIGHT
+```
+
+## cjk.woff2
+
+Made from `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf` of
+https://github.com/notofonts/noto-cjk (SHA-256
+`dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073`) with
+fontTools 4.69.1:
+
+```
+pyftsubset NotoSansJP-Regular.otf --layout-features='*' --flavor=woff2 \
+  --output-file=cjk.woff2 --unicodes='U+0020-007E,U+00A0-00FF,U+0100-017F,
+  U+2000-206F,U+2190-21FF,U+2460-24FF,U+25A0-25FF,U+2600-26FF,U+3000-303F,
+  U+3040-309F,U+30A0-30FF,U+31F0-31FF,U+3200-32FF,U+3300-33FF,U+3400-4DBF,
+  U+4E00-9FFF,U+F900-FAFF,U+FF00-FFEF'
+```
+
+```
+522c9e4469cf61876807a6eab9e32fe40665df1e84f76f0ef5b4de0126990967  cjk.woff2
 ```
 
 ## tessel-worker.js

@@ -257,6 +257,18 @@ var Player = (function () {
         return best;
     }
 
+    /* The subtitle the settings ask for: the preferred language, else the
+     * second choice when one is set (issue #241). */
+    function pickPreferredExternalSubtitle() {
+        if (typeof Settings === 'undefined') return null;
+        var pref = Settings.get('subtitleLang');
+        var sub  = pickBestExternalSubtitle(pref);
+        var second = Settings.get('subtitleLang2');
+        if (!sub && pref && pref !== 'off' && second && second !== 'off' && second !== pref)
+            sub = pickBestExternalSubtitle(second);
+        return sub;
+    }
+
     function uiLanguage() {
         return (typeof I18n !== 'undefined' && I18n.current) ? I18n.current() : '';
     }
@@ -1147,11 +1159,8 @@ var Player = (function () {
                      * menu and applyLanguagePreferences use the same path
                      * mid-playback.) */
                     applyAvSubtitleLanguageHintsToExtractedMp4();
-                    if (typeof Settings !== 'undefined') {
-                        var pref = Settings.get('subtitleLang');
-                        var sub  = pickBestExternalSubtitle(pref);
-                        if (sub) applyExternalSubtitleLive(sub);
-                    }
+                    var sub = pickPreferredExternalSubtitle();
+                    if (sub) applyExternalSubtitleLive(sub);
 
                     try { av().play(); } catch (e) {}
                     avStartPolling(onFallback);
@@ -1586,7 +1595,12 @@ var Player = (function () {
                     return;
                 }
                 // Moved on since: subs off, or a sidecar picked.
-                if (currentExternalSub || !avNativeSubsAllowed) return;
+                if (currentExternalSub || !avNativeSubsAllowed) {
+                    if (typeof Debug !== 'undefined')
+                        Debug.player('embedded sub: track ' + num + ' read, not taking over (' +
+                                     (currentExternalSub ? 'a subtitle file is showing' : 'subtitles off') + ')');
+                    return;
+                }
                 entry.status = null;
                 playerSubtitles.push(entry);
                 h5Subtitles = playerSubtitles;
@@ -1891,7 +1905,7 @@ var Player = (function () {
         if (typeof Settings === 'undefined') return;
         var pref = Settings.get('subtitleLang');
         if (!pref || pref === 'off') return;
-        var pick = pickBestExternalSubtitle(pref);
+        var pick = pickPreferredExternalSubtitle();
         if (pick) {
             if (typeof Debug !== 'undefined')
                 Debug.player('auto-apply extracted sub after open: ' + pick.name);
@@ -1916,6 +1930,11 @@ var Player = (function () {
         playerSubtitles = (opts.subtitles) ? opts.subtitles.slice() : [];
         h5Subtitles = playerSubtitles;
         stopExternalSubtitle();    // clear any previous file's poller
+        /* The previous file's subtitle is not showing any more.  Left set, it
+         * made the next file (auto-play) look as if a sidecar were on: the
+         * read-out ASS track never took over from the TV's decoder, so full
+         * typesetting showed nothing until the player was left (issue #241). */
+        currentExternalSub = null;
         cancelTrackExtraction('new file');
         subsSource = null;
         avNativeSubsAllowed = false;   // don't paint AVPlay's stray first-cue at file open

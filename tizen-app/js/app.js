@@ -887,6 +887,7 @@
             case 'setting-start-screen':  openStartScreenPicker(); break;
             case 'setting-audio-lang':    openLangPicker('audioLang',    I18n.t('settings.audioLang'), LanguageList.forAudio());    break;
             case 'setting-subtitle-lang': openLangPicker('subtitleLang', I18n.t('settings.subtitleLang'), LanguageList.forSubtitle()); break;
+            case 'setting-subtitle-lang2': openLangPicker('subtitleLang2', I18n.t('settings.subtitleLang2'), LanguageList.forSubtitle2()); break;
             case 'setting-repeat-mode':   openRepeatPicker(); break;
             case 'setting-auto-play':     openAutoPlayPicker(); break;
             case 'setting-resume-mode':   openResumeModePicker(); break;
@@ -3363,6 +3364,7 @@
         document.getElementById('setting-start-screen-value').textContent  = StartScreen.nameFor(Settings.get('startScreen'));
         document.getElementById('setting-audio-lang-value').textContent    = LanguageList.nameFor(Settings.get('audioLang'));
         document.getElementById('setting-subtitle-lang-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang'));
+        document.getElementById('setting-subtitle-lang2-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang2'));
         document.getElementById('setting-repeat-mode-value').textContent   = repeatName(Settings.get('repeatMode'));
         document.getElementById('setting-auto-play-value').textContent     = I18n.t(Settings.get('autoPlay') ? 'common.on' : 'common.off');
         document.getElementById('setting-resume-mode-value').textContent   = resumeModeName(Settings.get('resumeMode'));
@@ -4544,7 +4546,7 @@
             subPrefSettled = true;
             if (typeof Debug !== 'undefined') Debug.player('subtitle pref: off (silent)');
         } else if (prefSub) {
-            applySubtitlePreference(prefSub, tracks);
+            applySubtitlePreferences(prefSub, tracks);
         } else {
             subPrefSettled = true;
             if (!adoptSidecarSubtitle(tracks)) adoptFileDefaultSubtitle(tracks);
@@ -4597,6 +4599,15 @@
         return false;
     }
 
+    /* The preferred language, else the second choice (issue #241: Portuguese
+     * where a file has it, English where it doesn't). */
+    function applySubtitlePreferences(prefSub, tracks) {
+        if (applySubtitlePreference(prefSub, tracks)) return true;
+        var second = Settings.get('subtitleLang2');
+        if (!second || second === 'off' || second === prefSub) return false;
+        return applySubtitlePreference(second, tracks);
+    }
+
     /* Score every candidate and take the best.  External subs are reliable
      * on this firmware and embedded ones often aren't, so they win ties. */
     function applySubtitlePreference(prefSub, tracks) {
@@ -4639,7 +4650,7 @@
         if (!prefSub || prefSub === 'off') { subPrefSettled = true; return; }
         var tracks = Player.getTracks();
         if (!tracks.subtitle.length || !tracks.subtitle[0].active) return;   // one is showing
-        applySubtitlePreference(prefSub, tracks);
+        applySubtitlePreferences(prefSub, tracks);
     }
 
     /* Up / Down in Settings move the cursor within its pane.  When it is

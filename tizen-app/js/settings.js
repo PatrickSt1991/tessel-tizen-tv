@@ -16,6 +16,9 @@ var Settings = (function () {
         startScreen:      'home',
         audioLang:        '',          // '' = auto (use file's default), or ISO code
         subtitleLang:     'off',       // 'off' = no subs, '' = auto (file's default track), or ISO code
+        // Taken when a file has nothing in subtitleLang (issue #241): Portuguese
+        // first, English when there is no Portuguese.  'off' = no second choice.
+        subtitleLang2:    'off',
         repeatMode:       'off',       // 'off' | 'one' | 'all'
         // Play the next file in the folder when one finishes.  On since
         // 1.18 (issue #126): a music player that stops after each song
@@ -369,6 +372,11 @@ var LanguageList = (function () {
         forAudio:    function () { return i18nList(langs); },
         forSubtitle: function () {
             return i18nList([{ code: 'off', name: 'Off (no subtitles)', nameKey: 'lang.off' }].concat(langs));
+        },
+        /* The second choice: a language or none, never Auto. */
+        forSubtitle2: function () {
+            return i18nList([{ code: 'off', name: 'Off', nameKey: 'common.off' }]
+                .concat(langs.filter(function (l) { return l.code; })));
         },
         matchScore:  matchScore,
         pickAutoSubtitle: pickAutoSubtitle,

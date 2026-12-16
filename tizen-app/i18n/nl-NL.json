@@ -72,6 +72,8 @@
   "settings.kofiHint": "Scan de QR-code met uw telefoon om de ontwikkeling te steunen via Ko-fi.",
   "settings.audioLang": "Voorkeurstaal audio",
   "settings.subtitleLang": "Voorkeurstaal ondertitels",
+  "settings.subtitleLang2": "Tweede ondertiteltaal",
+  "settings.desc.subtitleLang2": "Wordt gekozen als een bestand geen ondertitels in de voorkeurstaal heeft, bijvoorbeeld eerst Portugees en anders Engels. Uit: geen tweede keus.",
   "settings.repeatMode": "Herhaalmodus",
   "settings.autoPlay": "Volgend bestand automatisch afspelen",
   "settings.keyHints": "Toetsenhulp tijdens afspelen",
