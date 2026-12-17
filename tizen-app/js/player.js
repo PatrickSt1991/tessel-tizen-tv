@@ -3125,7 +3125,10 @@ var Player = (function () {
                            showSubtitleText: showSubtitleText, renderCues: renderCues,
                            pause: pause, play: play, seekTo: seekTo,
                            // Audio switch rule (issue #196).
-                           audioSwitchNeeded: audioSwitchNeeded };
+                           audioSwitchNeeded: audioSwitchNeeded,
+                           // The subtitle handover, driven with stand-ins (issue #241).
+                           open: open, stop: stop, setListener: setListener,
+                           setSubtitleTrack: setSubtitleTrack };
     }
 
     return {
