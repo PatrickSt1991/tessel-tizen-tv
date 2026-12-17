@@ -586,6 +586,7 @@ var Player = (function () {
     var containerFonts  = null;    // those fonts once read; [] when it has none
     var containerFontsToken = 0;
     var ASS_RESEND_MS = 2000;      // an MKV track still being read: its text is sent again this often
+    var ASS_FIRST_RESEND_MS = 500; // and the first time sooner: it may have started on a handful of lines
 
     function assWanted(sub) {
         if (!sub || typeof AssRender === 'undefined' || !AssRender.wanted()) return false;
@@ -634,7 +635,7 @@ var Player = (function () {
         }
         if (sub._ass) {
             assSentLines = sub._ass.lines.length;
-            assSentAt = Date.now();
+            assSentAt = Date.now() - (sub.status === 'extracting' ? ASS_RESEND_MS - ASS_FIRST_RESEND_MS : 0);
             begin(AssRender.buildAss(sub._ass.header, sub._ass.lines));
             return;
         }
@@ -1490,7 +1491,15 @@ var Player = (function () {
      * line that is due, so the track is read out of the container behind
      * the decoder's back and takes over once all of it is in.  Until then,
      * and if the read fails, the decoder carries on: nothing is announced
-     * and nothing is taken off screen. */
+     * and nothing is taken off screen.
+     *
+     * An ASS track that libass is to draw does not wait for all of it: the
+     * decoder shows a typeset script as plain lines, and a file that opens
+     * on a screen full of signs showed them that way for the seconds the
+     * read took (issue #241).  The read starts at the playhead and the
+     * renderer takes a script that is still coming in, so it takes over
+     * with the first lines.  Should the read then fail, the decoder gets
+     * the track back. */
     function extractContainerTrack(row, background) {
         var num = row && row.mkvTrack;
         if (!(num > 0)) return null;
@@ -1559,13 +1568,36 @@ var Player = (function () {
         activeTrackEntry      = background ? null : entry;
         activeTrackBackground = !!background;
 
+        /* The quiet read's track goes on screen in the decoder's place. */
+        function takeOver() {
+            playerSubtitles.push(entry);
+            h5Subtitles = playerSubtitles;
+            avNativeSubsAllowed = false;
+            hideSubtitleText();
+            applyExternalSubtitleLive(entry);
+            emit('onsubsupdated');
+        }
+        var early = false;      // a quiet read that took over before it was whole
+
         activeTrackExtraction = MkvSubs.extractTrack(subsSource.file || subsSource.uri, num, {
             cues:      entry.cues,
             ass:       entry._ass || null,
             startAtMs: currentTime(),      // ms, same as the poller reads
             onCues: function (have, total) {
                 if (token !== trackExtractToken) return;
-                if (background) return;         // nothing on screen depends on it yet
+                if (background && !early) {
+                    // Nothing on screen depends on it yet, unless libass is to draw it.
+                    if (!assWanted(entry) || currentExternalSub || !avNativeSubsAllowed) return;
+                    early = true;
+                    /* From here on it is a read like one the viewer asked
+                     * for: picking another track leaves it marked partial. */
+                    activeTrackEntry      = entry;
+                    activeTrackBackground = false;
+                    takeOver();
+                    if (typeof Debug !== 'undefined')
+                        Debug.player('embedded sub: track ' + num + ' is ASS, full typesetting takes over ' +
+                                     'while it is read (' + have + ' of ' + total + ' cues so far)');
+                }
                 entry._cueCount = have;
                 entry.progress  = total ? Math.round(have * 100 / total) : 0;
                 /* The CC menu re-renders on this event and takes focus with
@@ -1581,9 +1613,34 @@ var Player = (function () {
             activeTrackEntry      = null;
             entry._cueCount       = entry.cues.length;
 
+            var expected = (res && res.expected) || 0;
+            if (early) {
+                if (err || entry.cues.length < expected * 0.9) {
+                    /* A script with holes in it: the decoder still has the
+                     * track selected, and gets it back. */
+                    dropOnDemandEntry(entry);
+                    if (currentExternalSub === entry) {
+                        stopExternalSubtitle();
+                        currentExternalSub = null;
+                        avNativeSubsAllowed = true;
+                        try { av().setSilentSubtitle(false); } catch (e) {}
+                    }
+                    emit('onsubsupdated');
+                    if (typeof Debug !== 'undefined')
+                        Debug.warn('embedded sub: track ' + num + ' not readable from the container (' +
+                                   (err ? (err.message || err) : entry.cues.length + ' of ' + expected + ' cues') +
+                                   '), back to the TV decoder');
+                    return;
+                }
+                entry.status = null;
+                emit('onsubsupdated');
+                if (typeof Debug !== 'undefined')
+                    Debug.player('embedded sub: track ' + num + ' read from the container (' +
+                                 entry.cues.length + ' cues)');
+                return;
+            }
             if (background) {
                 activeTrackBackground = false;
-                var expected = (res && res.expected) || 0;
                 /* Only a whole track is worth swapping to: the decoder's
                  * one-at-a-time lines beat a track with holes in it. */
                 if (err || !entry.cues.length || entry.cues.length < expected * 0.9) {
@@ -1602,12 +1659,7 @@ var Player = (function () {
                     return;
                 }
                 entry.status = null;
-                playerSubtitles.push(entry);
-                h5Subtitles = playerSubtitles;
-                avNativeSubsAllowed = false;
-                hideSubtitleText();
-                applyExternalSubtitleLive(entry);
-                emit('onsubsupdated');
+                takeOver();
                 if (typeof Debug !== 'undefined')
                     Debug.player('embedded sub: track ' + num + ' read from the container (' +
                                  entry.cues.length + ' cues), painting it here from now on');
@@ -3073,7 +3125,10 @@ var Player = (function () {
                            showSubtitleText: showSubtitleText, renderCues: renderCues,
                            pause: pause, play: play, seekTo: seekTo,
                            // Audio switch rule (issue #196).
-                           audioSwitchNeeded: audioSwitchNeeded };
+                           audioSwitchNeeded: audioSwitchNeeded,
+                           // The subtitle handover, driven with stand-ins (issue #241).
+                           open: open, stop: stop, setListener: setListener,
+                           setSubtitleTrack: setSubtitleTrack };
     }
 
     return {

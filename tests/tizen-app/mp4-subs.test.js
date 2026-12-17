@@ -379,7 +379,7 @@ test('opens an http URL as a range reader sized from Content-Range', async funct
             reader.getSize(function (err, n) { if (err) reject(err); else resolve(n); });
         });
         assert.strictEqual(size, data.length, 'file size comes from the Content-Range total');
-        assert.deepStrictEqual(server.requests, ['bytes=0-0'], 'one single-byte probe, nothing more');
+        assert.deepStrictEqual(server.requests, ['bytes=0-1'], 'one two-byte probe, nothing more (MiniDLNA reads 0-0 as the whole file)');
         assert.strictEqual(server.instances[0].url, 'http://nas.local/movies/film.mp4');
     });
 });

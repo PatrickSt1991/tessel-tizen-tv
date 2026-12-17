@@ -593,8 +593,11 @@ var MkvSubs = (function () {
             implementation: 'XHR Range (URL)',
             getSize: function (cb) {
                 if (knownSize >= 0) { cb(null, knownSize); return; }
-                /* One-byte probe purely to read Content-Range's total. */
-                request(0, 1, function (err) {
+                /* A two-byte probe purely to read Content-Range's total.
+                 * Not one: MiniDLNA takes "bytes=0-0" for "bytes=0-" and
+                 * answers with the whole file, which the size guard above
+                 * then rejects, so no MKV on it had a track list. */
+                request(0, 2, function (err) {
                     if (err) { cb(err); return; }
                     if (knownSize < 0) { cb(Error('no Content-Range on range read')); return; }
                     cb(null, knownSize);

@@ -1,0 +1,205 @@
+'use strict';
+
+/* An ASS track of an MKV starts on the TV's own decoder and is read out of
+ * the file behind its back.  With Full typesetting on, libass used to take
+ * over only once the whole track was in: about seven seconds from a USB
+ * drive, during which the decoder drew the typeset script as plain lines
+ * (issue #241).  It now takes over with the first lines read, and hands the
+ * track back to the decoder if the read fails.
+ *
+ * The player runs here against stand-ins for AVPlay, the MKV reader and the
+ * renderer; the test plays the reader's part by hand. */
+
+var assert = require('assert');
+var test   = require('node:test');
+
+function fakeEl() {
+    var classes = {}, text = '';
+    var el = {
+        children: [], style: {},
+        classList: {
+            add:      function (c) { classes[c] = true; },
+            remove:   function (c) { delete classes[c]; },
+            contains: function (c) { return !!classes[c]; },
+            toggle:   function (c, on) { if (on) classes[c] = true; else delete classes[c]; }
+        },
+        appendChild: function (c) { el.children.push(c); return c; },
+        removeChild: function () {},
+        querySelectorAll: function (sel) {
+            var want = sel.slice(1);
+            return el.children.filter(function (c) {
+                return (' ' + c.className + ' ').indexOf(' ' + want + ' ') >= 0;
+            });
+        },
+        querySelector: function (sel) { return el.querySelectorAll(sel)[0] || null; }
+    };
+    Object.defineProperty(el, 'textContent', {
+        get: function () { return text; },
+        set: function (v) { text = String(v); el.children.length = 0; }
+    });
+    el.className = '';
+    return el;
+}
+var overlay = fakeEl();
+overlay.classList.add('hidden');
+var els = { 'subtitle-overlay': overlay };
+global.document = {
+    getElementById: function (id) { return els[id] || (els[id] = fakeEl()); },
+    createElement:  function () { return fakeEl(); }
+};
+global.window = { innerWidth: 1920, innerHeight: 1080 };
+global.I18n = { t: function (key) { return key; } };
+global.AssStyle = require('../../tizen-app/js/ass-style.js');
+
+/* AVPlay: every call is accepted; the ones the test reads are recorded. */
+var avCalls, nativeSub;
+var avKnown = {
+    setListener:      function (l) { nativeSub = l.onsubtitlechange; },
+    prepareAsync:     function (ok) { ok(); },
+    getState:         function () { return 'PLAYING'; },
+    getCurrentTime:   function () { return 0; },
+    getDuration:      function () { return 1800000; },
+    getTotalTrackInfo: function () { return []; },
+    getCurrentStreamInfo: function () { return []; }
+};
+global.webapis = { avplay: new Proxy({}, {
+    get: function (_, name) {
+        return function () {
+            avCalls.push([name].concat([].slice.call(arguments)));
+            return avKnown[name] ? avKnown[name].apply(null, arguments) : undefined;
+        };
+    }
+}) };
+
+/* The MKV reader: one ASS track, and a read that waits for the test. */
+var ASS_HEADER = '[Script Info]\nScriptType: v4.00+\n\n[Events]\n' +
+                 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+var reads;
+global.MkvSubs = {
+    isSubtitleTrack:     function (t) { return t.type === 17; },
+    isTextSubtitleTrack: function () { return true; },
+    listTracks: function (src, cb) {
+        cb(null, [{ number: 3, type: 17, codec: 'S_TEXT/ASS', lang: 'eng', priv: ASS_HEADER }], { size: 1 });
+    },
+    readFonts: function (src, layout, cb) { cb(null, []); },
+    extractTrack: function (src, num, opts, cb) {
+        var read = { num: num, opts: opts, cb: cb, cancelled: false };
+        reads.push(read);
+        return { cancel: function () { read.cancelled = true; } };
+    }
+};
+/* What the reader does with a batch: the cues and the script lines go into
+ * the caller's own arrays, then it says how far it is. */
+function deliver(read, from, to, total) {
+    for (var i = from; i < to; i++) {
+        read.opts.cues.push({ start: i, end: i + 1, text: 'line ' + i });
+        if (read.opts.ass) read.opts.ass.lines.push({ start: i * 1000, end: i * 1000 + 900, raw: i + ',0,Default,,0,0,0,,line ' + i });
+    }
+    read.opts.onCues(to, total);
+}
+
+/* The renderer: on or off as the setting would have it. */
+var fullTypesetting, render;
+global.AssRender = {
+    wanted:     function () { return fullTypesetting; },
+    buildAss:   function (header, lines) { return header + lines.map(function (l) { return 'Dialogue: ' + l.raw; }).join('\n'); },
+    videoRect:  function (f, w, h) { return { x: 0, y: 0, w: w, h: h }; },
+    start:      function (opts) { render.started.push(opts.content); render.on = true; },
+    stop:       function () { render.on = false; },
+    setContent: function (text) { render.sent.push(text); },
+    addFonts:   function () {},
+    setRect:    function () {},
+    sync:       function () {}
+};
+
+var Player = require('../../tizen-app/js/player.js');
+
+var ROW = { index: 'embed:0', mkvTrack: 3, baseName: 'ENG', lang: 'eng' };
+function shown() { return !overlay.classList.contains('hidden'); }
+function called(name) { return avCalls.filter(function (c) { return c[0] === name; }); }
+function last(name) { var c = called(name); return c.length ? c[c.length - 1] : null; }
+
+/* A file opened and the preferred track picked, as auto-play does. */
+function openAndPick(t, full) {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    t.after(function () { Player.stop(); });
+    avCalls = []; reads = []; nativeSub = null;
+    render = { started: [], sent: [], on: false };
+    fullTypesetting = full;
+    Player.open('http://nas.local/One Pace 01.mkv', {});
+    assert.strictEqual(Player.setSubtitleTrack(ROW), 'native');
+    assert.strictEqual(reads.length, 1, 'the track is read out of the file behind the decoder');
+}
+
+test('until anything is read, the TV decoder paints the track', function (t) {
+    openAndPick(t, true);
+    nativeSub(3000, 'a sign', 0);
+    assert.strictEqual(shown(), true);
+    assert.strictEqual(render.started.length, 0);
+});
+
+test('full typesetting takes over with the first lines read, not the last (issue #241)', function (t) {
+    openAndPick(t, true);
+    nativeSub(3000, 'a sign', 0);
+    deliver(reads[0], 0, 24, 2069);
+
+    assert.strictEqual(render.started.length, 1, 'the renderer starts on the first batch');
+    assert.ok(/line 23/.test(render.started[0]), 'with the lines read so far');
+    assert.strictEqual(shown(), false, 'the decoder\'s plain line is taken down');
+    assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', true]);
+
+    nativeSub(3000, 'another sign', 0);
+    assert.strictEqual(shown(), false, 'and the decoder paints no more of them');
+});
+
+test('the lines read after the start follow within half a second', function (t) {
+    openAndPick(t, true);
+    deliver(reads[0], 0, 24, 2069);
+    deliver(reads[0], 24, 300, 2069);
+    t.mock.timers.tick(500);
+    assert.strictEqual(render.sent.length, 1);
+    assert.ok(/line 299/.test(render.sent[0]));
+});
+
+test('a read that fails after the takeover gives the track back to the decoder', function (t) {
+    openAndPick(t, true);
+    deliver(reads[0], 0, 24, 2069);
+    reads[0].cb(new Error('range read failed'), { cues: reads[0].opts.cues, expected: 2069 });
+
+    assert.strictEqual(render.on, false, 'the renderer is stopped');
+    assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', false]);
+    nativeSub(3000, 'a sign', 0);
+    assert.strictEqual(shown(), true, 'the decoder paints again');
+});
+
+test('so does one that ends with holes in the script', function (t) {
+    openAndPick(t, true);
+    deliver(reads[0], 0, 24, 2069);
+    reads[0].cb(null, { cues: reads[0].opts.cues, expected: 2069 });
+    assert.strictEqual(render.on, false);
+    assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', false]);
+});
+
+test('a whole read leaves the renderer on the track', function (t) {
+    openAndPick(t, true);
+    deliver(reads[0], 0, 24, 48);
+    deliver(reads[0], 24, 48, 48);
+    reads[0].cb(null, { cues: reads[0].opts.cues, expected: 48 });
+    assert.strictEqual(render.on, true);
+    assert.strictEqual(render.started.length, 1, 'started once, not again at the end');
+    nativeSub(3000, 'a sign', 0);
+    assert.strictEqual(shown(), false);
+});
+
+test('with the simple setting the decoder keeps the track until all of it is read', function (t) {
+    openAndPick(t, false);
+    deliver(reads[0], 0, 24, 48);
+    nativeSub(3000, 'a sign', 0);
+    assert.strictEqual(shown(), true, 'a first batch changes nothing');
+    assert.strictEqual(called('setSilentSubtitle').filter(function (c) { return c[1] === true; }).length, 0);
+
+    deliver(reads[0], 24, 48, 48);
+    reads[0].cb(null, { cues: reads[0].opts.cues, expected: 48 });
+    assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', true], 'the whole track takes over');
+    assert.strictEqual(render.started.length, 0, 'painted as cues, not by the renderer');
+});

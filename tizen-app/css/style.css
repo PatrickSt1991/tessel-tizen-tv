@@ -236,23 +236,27 @@ button:focus { outline: none; }
     height: 216px;
     margin-bottom: 14px;
     border-radius: 12px;
-    overflow: hidden;
     background: var(--bg-2);
     color: var(--fg-mute);
     font-size: 64px;
     display: flex; align-items: center; justify-content: center;
 }
+/* The picture carries its own round corners, and the bar sits clear of
+ * them.  Left to the frame's overflow to cut, the corners went square
+ * whenever a card took or lost its focus scale (issue #226). */
 .continue-art img {
     position: absolute; top: 0; left: 0;
     width: 100%; height: 100%;
     object-fit: cover;
+    border-radius: 12px;
 }
 .continue-art .progress {
-    position: absolute; left: 0; right: 0; bottom: 0;
+    position: absolute; left: 12px; right: 12px; bottom: 10px;
     height: 6px;
+    border-radius: 3px;
     background: rgba(255,255,255,.25);
 }
-.continue-art .progress i { display: block; height: 100%; background: var(--accent); }
+.continue-art .progress i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .continue-name, .continue-sub {
     padding: 0 6px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
