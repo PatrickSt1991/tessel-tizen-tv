@@ -276,7 +276,8 @@ Without it, a paired TV plays **every** share file through this box (and every
 USB file, with the USB setting below on) — including
 the ones it would only remux. That works, but the HLS stream it produces carries
 one audio track and no subtitle streams, and seeks in HLS segments rather than
-in the file. A film with English and Dutch audio loses the choice.
+in the file. A film with English and Dutch audio keeps the choice (see
+[Audio tracks](#audio-tracks) below), but changing it opens the file again.
 
 Turn on **Settings → Transcode server → Smart routing** on the TV and it asks
 first. Before each file it calls `/api/probe` — with the same `path=` or `src=`
@@ -299,6 +300,27 @@ It is off by default, and it can only ever fall back to the server route: a
 probe that fails or times out, a server too old to have `/api/probe`, or a
 direct open that doesn't start playing all end up here. A file whose direct
 open failed is remembered on the TV and goes through the server from then on.
+
+## Audio tracks
+
+The stream carries one audio track: the file's default track, or its first
+when none is flagged. `/api/probe` lists all of them, and `/play` takes
+`audio=N` to play another, N being the `index` from that list:
+
+```
+GET /api/probe?path=/Movies/SomeMovie.mkv&token=<token>
+{"direct":false, ..., "audioIndex":0,
+ "audioTracks":[{"index":0,"codec":"dts","channels":6,"lang":"ita","title":"","default":false},
+                {"index":1,"codec":"dts","channels":6,"lang":"eng","title":"","default":false}]}
+
+GET /play?path=/Movies/SomeMovie.mkv&audio=1&token=<token>
+```
+
+The TV (app 1.56.0 and later) picks the track in its preferred audio language
+before it opens the file, and shows the list in the Tracks menu. Picking
+another track there opens the file again with that track, as a new stream.
+The decision in the table above is made for the track that plays, so a file
+whose commentary is AAC and whose main track is DTS only re-encodes the latter.
 
 ## Surround sound (5.1 to a soundbar)
 

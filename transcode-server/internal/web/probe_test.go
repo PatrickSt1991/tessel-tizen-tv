@@ -77,3 +77,38 @@ func TestProbeNeedsTokenAndPath(t *testing.T) {
 		t.Errorf("no path: status %d, want 400", rec.Code)
 	}
 }
+
+// The TV builds its audio list from this, and names a track back to /play by
+// the index given here.
+func TestProbeListsTheAudioTracks(t *testing.T) {
+	h := probeServer(t, `{"streams":[{"codec_type":"video","codec_name":"h264"},`+
+		`{"codec_type":"audio","codec_name":"dts","channels":6,"tags":{"language":"ita"}},`+
+		`{"codec_type":"audio","codec_name":"dts","channels":6,"tags":{"language":"eng","title":"English"},"disposition":{"default":1}}],"format":{}}`)
+	rec := get(h, "/api/probe?path=Movies/x.mkv&token=tok")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		AudioIndex  int `json:"audioIndex"`
+		AudioTracks []struct {
+			Index    int    `json:"index"`
+			Codec    string `json:"codec"`
+			Channels int    `json:"channels"`
+			Lang     string `json:"lang"`
+			Title    string `json:"title"`
+			Default  bool   `json:"default"`
+		} `json:"audioTracks"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.AudioTracks) != 2 || body.AudioIndex != 1 {
+		t.Fatalf("unexpected answer %s", rec.Body.String())
+	}
+	if a := body.AudioTracks[0]; a.Index != 0 || a.Lang != "ita" || a.Codec != "dts" || a.Channels != 6 || a.Default {
+		t.Errorf("track 0 = %+v", a)
+	}
+	if a := body.AudioTracks[1]; a.Index != 1 || a.Lang != "eng" || a.Title != "English" || !a.Default {
+		t.Errorf("track 1 = %+v", a)
+	}
+}

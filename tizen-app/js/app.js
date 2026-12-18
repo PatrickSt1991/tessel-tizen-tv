@@ -2272,7 +2272,18 @@
             var resolve = (typeof TranscodeServer !== 'undefined' && TranscodeServer.resolvePlaybackUri)
                 ? TranscodeServer.resolvePlaybackUri
                 : function (u, done) { done(u); };
-            resolve(uri, function (openUrl, route) {
+            /* Through the server, the audio track is chosen before the file
+             * is opened: its stream carries the one track it is asked for. */
+            var audioFor = (typeof TranscodeServer !== 'undefined' && TranscodeServer.audioFor)
+                ? TranscodeServer.audioFor
+                : function (u, pick, done) { done(u, null); };
+            var routed = function (openUrl, route) {
+                if (state.playingUri !== uri) return;
+                audioFor(openUrl, preferredServerAudio, function (withAudio, serverAudio) {
+                    opened(withAudio, route, serverAudio);
+                });
+            };
+            var opened = function (openUrl, route, serverAudio) {
                 // Arming the relay or probing is async; the user may have
                 // backed out or started something else in the meantime.
                 if (state.playingUri !== uri) return;
@@ -2286,12 +2297,14 @@
                     title:     title,
                     subtitles: opts.subtitles || [],
                     file:      opts.file || null,
+                    serverAudio: serverAudio || null,
                     // Where embedded subtitles are read from.  On the direct
                     // route that's the file itself — `uri` would be the
                     // server's /play URL, and reading it starts a transcode.
                     sourceUri: state.directFallback ? openUrl : uri
                 });
-            });
+            };
+            resolve(uri, routed);
         }, 50);
 
         // Watchdog: detect two failure modes —
@@ -2488,6 +2501,45 @@
             resume:     { pos: pos, paused: false }
         });
         return true;
+    }
+
+    /* The audio track the transcode server should play, out of the ones it
+     * lists for a file: the first in the preferred audio language, else the
+     * file's default.  Every one of them is playable, the server re-encodes
+     * what the TV cannot decode. */
+    function preferredServerAudio(tracks, def) {
+        var pref = (Settings.get('audioLang') || '').toLowerCase();
+        if (!pref) return def;
+        function matches(t) { return LanguageList.matchScore(pref, t.lang || '', t.title || '') > 0; }
+        for (var d = 0; d < tracks.length; d++)
+            if (tracks[d].index === def && matches(tracks[d])) return def;
+        for (var i = 0; i < tracks.length; i++) if (matches(tracks[i])) return tracks[i].index;
+        return def;
+    }
+    /* A pick in the Tracks menu.  A file that plays through the transcode
+     * server has one track in its stream, so another one means opening the
+     * file again with that track, where playback was. */
+    function pickAudioTrack(tr) {
+        if (tr.type !== 'SERVER') { Player.setAudioTrack(tr.index); return; }
+        var uri = state.playingUri;
+        if (!uri || tr.active || !state.openedUrl) return;
+        TranscodeServer.chooseAudio(state.openedUrl, tr.index);
+        var pos = lastProgress.time || Player.currentTime() || 0;
+        var paused = Player.state() === 'PAUSED';
+        if (typeof Debug !== 'undefined')
+            Debug.player('audio track ' + tr.name + ' through the server: reopening at ' + pos + ' ms');
+        closeTrackMenu();
+        clearInterval(openWatchdog);
+        try { Player.stop(); } catch (e) {}
+        var cur = state.playlist[state.playlistIndex];
+        var mine = cur && cur.uri === uri;
+        playUri(uri, state.playingTitle, {
+            subtitles:  mine && cur.subtitles ? cur.subtitles : [],
+            file:       mine && cur.file ? cur.file : null,
+            tagSrc:     mine && cur.tagSrc ? cur.tagSrc : null,
+            background: state.background,
+            resume:     { pos: pos, paused: paused }
+        });
     }
 
     function retryThroughServer(why) {
@@ -4052,9 +4104,9 @@
                 li.textContent = tr.name;
                 if (tr.active) li.classList.add('active');
                 li.addEventListener('click', function () {
-                    Player.setAudioTrack(tr.index);
                     UI.toast(I18n.t('toast.audio', tr.name));
                     markActiveTrack(li);
+                    pickAudioTrack(tr);
                 });
                 aUL.appendChild(li);
             });
@@ -4504,6 +4556,9 @@
     function chooseAudioTrack(tracks) {
         var audio = (tracks && tracks.audio) || [];
         if (!audio.length) return;
+        // Through the transcode server the track was chosen before the file
+        // was opened (preferredServerAudio), and a pick by hand stays.
+        if (audio[0].type === 'SERVER') return;
 
         var pref = (Settings.get('audioLang') || '').toLowerCase();
         function langMatches(t) {
