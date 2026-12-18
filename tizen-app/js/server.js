@@ -550,6 +550,58 @@ var TranscodeServer = (function () {
         return !!(s && s.url && typeof u === 'string' && u.indexOf(s.url.replace(/\/+$/, '') + '/play') === 0);
     }
 
+    /* ── audio track through the box ────────────────────────────────────────
+     *
+     * The box's stream carries one audio track.  It used to be the file's
+     * first, whatever the viewer wanted: a film with an Italian and an
+     * English DTS track played in Italian and the Tracks menu had nothing to
+     * switch to.  A box from API 5 on lists the file's audio tracks in
+     * /api/probe and plays the one named with audio=N, so the choice is made
+     * before the file is opened, and changing it opens the file again.
+     * ------------------------------------------------------------------- */
+    var audioChoice = {};              // /play URL without audio= → track picked by hand, this app session
+
+    function withoutAudio(u) {
+        return String(u).replace(/([?&])audio=[^&]*(&|$)/, function (m, lead, tail) { return tail ? lead : ''; });
+    }
+    function withAudio(u, n) {
+        return withoutAudio(u) + '&audio=' + n;
+    }
+
+    /* Which audio track should the box play for this /play URL?
+     * pick(tracks, defaultIndex) is the caller's preference (the audio
+     * language setting) and returns a track index; a track picked by hand
+     * for this file wins over it.  cb(url, audio): the URL to open, and
+     * { tracks, active } for the Tracks menu, or null when there is nothing
+     * to choose (not a box URL, an older box, one track, a probe that
+     * failed), in which case the URL comes back as it was. */
+    function audioFor(u, pick, cb) {
+        if (!isPlayUrl(u)) return cb(u, null);
+        var base = withoutAudio(u);
+        getJson(base.replace('/play?', '/api/probe?'), function (err, res) {
+            var tracks = !err && res && Array.isArray(res.audioTracks) ? res.audioTracks : [];
+            if (tracks.length < 2) return cb(u, null);
+            var def = typeof res.audioIndex === 'number' ? res.audioIndex : 0;
+            function known(n) {
+                for (var i = 0; i < tracks.length; i++) if (tracks[i].index === n) return true;
+                return false;
+            }
+            var n = Object.prototype.hasOwnProperty.call(audioChoice, base) ? audioChoice[base] : null;
+            if (n === null || !known(n)) {
+                n = def;
+                try { if (pick) n = pick(tracks, def); } catch (e) {}
+                if (!known(n)) n = def;
+            }
+            if (n !== def) log('audio: track ' + (n + 1) + ' of ' + tracks.length + ' through the server');
+            // The default track keeps the URL, and so the stream, it always had.
+            cb(n === def ? base : withAudio(base, n), { tracks: tracks, active: n });
+        }, PROBE_TIMEOUT_MS);
+    }
+    /* The viewer picked track n for the file behind this /play URL. */
+    function chooseAudio(u, n) {
+        if (isPlayUrl(u)) audioChoice[withoutAudio(u)] = n;
+    }
+
     /* ── discovery: find the box on the LAN instead of typing a code ────────
      *
      * The code dance (mint a code on the TV, read it off one screen, type it
@@ -1064,6 +1116,7 @@ var TranscodeServer = (function () {
         davPlayUrl: davPlayUrl,   // webdav.js: the box's URL for a WebDAV file (#145)
         shareRefOf: shareRefOf,   // smb.js: the share file behind one of the box's URLs (#217)
         resolvePlaybackUri: resolvePlaybackUri, markDirectFailed: markDirectFailed,
+        audioFor: audioFor, chooseAudio: chooseAudio,   // app.js: the audio track the box plays
         findServers: findServers, connectTo: connectTo,
         adoptShare: adoptShare, pushShare: pushShare,
         loadServerConfig: loadServerConfig, patchServerConfig: patchServerConfig

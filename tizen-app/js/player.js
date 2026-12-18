@@ -1981,6 +1981,8 @@ var Player = (function () {
         ++lastContainerListToken;       // and any header read still in flight
         playerSubtitles = (opts.subtitles) ? opts.subtitles.slice() : [];
         h5Subtitles = playerSubtitles;
+        serverAudio = (opts.serverAudio && opts.serverAudio.tracks &&
+                       opts.serverAudio.tracks.length > 1) ? opts.serverAudio : null;
         stopExternalSubtitle();    // clear any previous file's poller
         /* The previous file's subtitle is not showing any more.  Left set, it
          * made the next file (auto-play) look as if a sidecar were on: the
@@ -2467,6 +2469,7 @@ var Player = (function () {
                     }
                 }
             } catch (e) {}
+            if (serverAudio) out.audio = serverAudioRows(serverAudio);
 
             nativeTextCount = avTextTracks.length;
 
@@ -2646,6 +2649,34 @@ var Player = (function () {
         return out;
     }
 
+    /* The audio tracks of a file that plays through the transcode server.
+     * Its stream carries one track, so AVPlay's own list has one row; the
+     * server says what the file holds, and app.js opens the file again with
+     * the track picked (rows of type 'SERVER').  None of them is marked as
+     * not supported: the server re-encodes whichever is asked for. */
+    var serverAudio = null;        // { tracks: [{ index, codec, channels, lang, title }], active }
+    function serverAudioRows(sa) {
+        var short = typeof OsdFormat !== 'undefined';
+        return sa.tracks.map(function (t) {
+            var parts = [];
+            if (t.lang && t.lang !== 'und') parts.push(langTag(t.lang));
+            if (t.codec) parts.push(short ? OsdFormat.audioCodec(t.codec, true) : t.codec);
+            if (t.channels) parts.push(short ? OsdFormat.channels(t.channels) : t.channels + 'ch');
+            if (t.title) parts.push(t.title);
+            return {
+                index:  t.index,
+                name:   parts.join(' · ') || I18n.t('audio.numbered', t.index),
+                lang:   t.lang || '',
+                codec:  t.codec || '',
+                channels: t.channels || 0,
+                unsupported: false,
+                downmixed: false,
+                type:   'SERVER',
+                active: t.index === sa.active
+            };
+        });
+    }
+
     /* Is `wanted` a different audio track from the one playing?  An unknown
      * current track (-1) counts as different: better a switch too many than
      * a pick that does nothing. */
@@ -2653,6 +2684,9 @@ var Player = (function () {
         return currentIdx < 0 || currentIdx !== wanted;
     }
     function setAudioTrack(index) {
+        /* The rows are the server's, and AVPlay has the one track: there is
+         * nothing here to switch.  app.js opens the file again instead. */
+        if (serverAudio) return;
         if (backend === BACKEND_AVPLAY) {
             /* Tizen 5.0 firmware bugs piled on each other:
              *   1. setSelectTrack('AUDIO', N) throws PLAYER_ERROR_INVALID_OPERATION
@@ -3126,6 +3160,8 @@ var Player = (function () {
                            pause: pause, play: play, seekTo: seekTo,
                            // Audio switch rule (issue #196).
                            audioSwitchNeeded: audioSwitchNeeded,
+                           // The server's audio tracks as menu rows.
+                           serverAudioRows: serverAudioRows,
                            // The subtitle handover, driven with stand-ins (issue #241).
                            open: open, stop: stop, setListener: setListener,
                            setSubtitleTrack: setSubtitleTrack };

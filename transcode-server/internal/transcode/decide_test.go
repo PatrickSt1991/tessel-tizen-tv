@@ -65,10 +65,21 @@ func TestDecideVideoUnaffectedBySurround(t *testing.T) {
 
 // Changing the policy must not reuse a session cached under the old one.
 func TestIDForIncludesSurround(t *testing.T) {
-	a := idFor("smb:Movies/x.mkv", SurroundOff)
-	b := idFor("smb:Movies/x.mkv", SurroundEAC3)
+	a := idFor("smb:Movies/x.mkv", SurroundOff, -1)
+	b := idFor("smb:Movies/x.mkv", SurroundEAC3, -1)
 	if a == b {
 		t.Fatalf("session id ignored the surround policy: %s", a)
+	}
+}
+
+// Another audio track is another stream: it must not be served the session
+// already running for the first one.
+func TestIDForIncludesAudioTrack(t *testing.T) {
+	def := idFor("smb:Movies/x.mkv", SurroundOff, -1)
+	first := idFor("smb:Movies/x.mkv", SurroundOff, 0)
+	second := idFor("smb:Movies/x.mkv", SurroundOff, 1)
+	if def == first || first == second || def == second {
+		t.Fatalf("session ids collide: default %s, track 0 %s, track 1 %s", def, first, second)
 	}
 }
 

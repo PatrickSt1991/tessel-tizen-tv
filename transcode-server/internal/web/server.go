@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -247,7 +248,14 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 	defer cancel()
 
-	sess, err := s.mgr.EnsureSession(ctx, src)
+	// audio=N plays the file's Nth audio track (from 0, as /api/probe lists
+	// them) instead of its default one. Anything else means the default.
+	audio := -1
+	if n, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && n >= 0 {
+		audio = n
+	}
+
+	sess, err := s.mgr.EnsureSession(ctx, src, audio)
 	if err != nil {
 		log.Printf("play %q failed: %v", src.Label(), err)
 		http.Error(w, "transcode failed: "+err.Error(), http.StatusBadGateway)
@@ -295,6 +303,10 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		"video":         mi.VideoCodec,
 		"audio":         mi.AudioCodec,
 		"audioChannels": mi.AudioChans,
+		// Every audio track, and which one plays unless /play is told
+		// otherwise with audio=N (API 5).
+		"audioTracks": mi.Audio,
+		"audioIndex":  mi.AudioIndex,
 	})
 }
 
@@ -664,7 +676,9 @@ const AppID = "vlc-tv-transcode"
 //	   also returns extra_smb
 //	4  WebDAV: POST /api/dav registers a server, /play and /api/probe take
 //	   dav+path
-const APIVersion = 4
+//	5  audio tracks: /api/probe lists them (audioTracks, audioIndex), /play
+//	   takes audio=N
+const APIVersion = 5
 
 // handleHello is the discovery probe: unauthenticated, cheap, and carrying no
 // secrets — just enough for a scanning TV to recognise us and show a name.

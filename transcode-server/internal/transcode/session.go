@@ -81,7 +81,13 @@ func (c *Caps) buildArgs(in string, p Plan, dir string) []string {
 	// One video + one audio track; subtitles are handled by the app, not muxed.
 	// Capital V skips cover art: mapped, its single frame would be the only
 	// keyframe, and the HLS muxer would cut the whole file into one segment.
-	a = append(a, "-map", "0:V:0?", "-map", "0:a:0?", "-sn")
+	// The audio track is the one the plan was made for: the file's default
+	// track, or the one the viewer picked on the TV.
+	audio := 0
+	if p.mi != nil {
+		audio = p.mi.AudioIndex
+	}
+	a = append(a, "-map", "0:V:0?", "-map", fmt.Sprintf("0:a:%d?", audio), "-sn")
 
 	// ── video ──────────────────────────────────────────────────────────
 	if p.CopyVideo {
@@ -151,8 +157,13 @@ func (c *Caps) videoEncodeArgs() []string {
 // idFor derives a stable session id from the source and the audio policy that
 // produced it. The policy is part of the key because it is web-editable at
 // runtime: without it, flipping surround on would keep serving the stereo
-// session already sitting in the work dir for that file.
-func idFor(src, surround string) string {
+// session already sitting in the work dir for that file. The audio track is
+// part of it for the same reason: another track is another stream. A negative
+// track is "the file's default", and keeps the id it always had.
+func idFor(src, surround string, audio int) string {
+	if audio >= 0 {
+		surround += fmt.Sprintf("\x00a%d", audio)
+	}
 	h := sha1.Sum([]byte(src + "\x00" + surround))
 	return hex.EncodeToString(h[:])[:16]
 }

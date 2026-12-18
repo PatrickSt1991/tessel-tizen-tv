@@ -138,10 +138,11 @@ func (m *Manager) Caps() *Caps { return m.caps }
 // EnsureSession returns a ready session for the given source, starting ffmpeg
 // (after probing + deciding) if one isn't already running. It blocks until the
 // first segment exists so the caller can immediately redirect AVPlay to the
-// playlist.
-func (m *Manager) EnsureSession(ctx context.Context, src Source) (*session, error) {
+// playlist. audio is the audio track to play, counted among the file's audio
+// streams; negative means the file's default track.
+func (m *Manager) EnsureSession(ctx context.Context, src Source, audio int) (*session, error) {
 	surround := m.surroundMode()
-	id := idFor(src.key(), surround)
+	id := idFor(src.key(), surround, audio)
 
 	m.mu.Lock()
 	if s, ok := m.sessions[id]; ok && !s.isDone() {
@@ -161,9 +162,11 @@ func (m *Manager) EnsureSession(ctx context.Context, src Source) (*session, erro
 	if err != nil {
 		return nil, fmt.Errorf("probe failed: %w", err)
 	}
+	mi = mi.WithAudio(audio)
 	plan := Decide(mi, surround)
-	log.Printf("transcode %q: %s (codec v=%s a=%s/%dch, surround=%s)",
-		src.Label(), plan.Reason, mi.VideoCodec, mi.AudioCodec, mi.AudioChans, surround)
+	log.Printf("transcode %q: %s (codec v=%s a=%s/%dch, audio track %d of %d, surround=%s)",
+		src.Label(), plan.Reason, mi.VideoCodec, mi.AudioCodec, mi.AudioChans,
+		mi.AudioIndex+1, len(mi.Audio), surround)
 
 	dir := filepath.Join(m.workDir, id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
