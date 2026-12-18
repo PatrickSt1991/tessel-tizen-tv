@@ -414,5 +414,10 @@
   "mini.stopped": "Oprit",
   "mini.skipped": "{0} nu a putut fi redat — se sare",
   "hint.openPlayer": "deschide playerul",
-  "hint.stop": "oprește"
+  "hint.stop": "oprește",
+  "skip.intro": "Sari peste intro",
+  "skip.recap": "Sari peste rezumat",
+  "skip.credits": "Sari peste generic",
+  "settings.skipChapters": "Propune sărirea peste intro și generic",
+  "settings.desc.skipChapters": "Când un fișier video își marchează intro-ul, rezumatul sau genericul drept capitol, OK îl sare cât timp propunerea este pe ecran. Funcționează doar cu fișiere care au astfel de capitole."
 }

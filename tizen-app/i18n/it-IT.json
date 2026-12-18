@@ -414,5 +414,10 @@
   "mini.stopped": "Interrotto",
   "mini.skipped": "Impossibile riprodurre {0} — saltato",
   "hint.openPlayer": "apri il lettore",
-  "hint.stop": "ferma"
+  "hint.stop": "ferma",
+  "skip.intro": "Salta intro",
+  "skip.recap": "Salta riassunto",
+  "skip.credits": "Salta titoli di coda",
+  "settings.skipChapters": "Proponi di saltare intro e titoli di coda",
+  "settings.desc.skipChapters": "Quando un file video indica intro, riassunto o titoli di coda come capitolo, OK lo salta finché l'avviso è sullo schermo. Funziona solo con i file che hanno questi capitoli."
 }

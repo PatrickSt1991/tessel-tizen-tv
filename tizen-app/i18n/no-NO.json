@@ -414,5 +414,10 @@
   "mini.stopped": "Stoppet",
   "mini.skipped": "Kunne ikke spille av {0} — hopper over",
   "hint.openPlayer": "åpne spilleren",
-  "hint.stop": "stopp"
+  "hint.stop": "stopp",
+  "skip.intro": "Hopp over intro",
+  "skip.recap": "Hopp over sammendrag",
+  "skip.credits": "Hopp over rulletekst",
+  "settings.skipChapters": "Tilby å hoppe over intro og rulletekst",
+  "settings.desc.skipChapters": "Når en videofil merker intro, sammendrag eller rulletekst som kapittel, hopper OK over det mens tilbudet vises. Virker bare med filer som har slike kapitler."
 }

@@ -414,5 +414,10 @@
   "mini.stopped": "Detenido",
   "mini.skipped": "No se pudo reproducir {0}: se omite",
   "hint.openPlayer": "abrir reproductor",
-  "hint.stop": "detener"
+  "hint.stop": "detener",
+  "skip.intro": "Saltar intro",
+  "skip.recap": "Saltar resumen",
+  "skip.credits": "Saltar créditos",
+  "settings.skipChapters": "Ofrecer saltar la intro y los créditos",
+  "settings.desc.skipChapters": "Cuando un archivo de vídeo marca su intro, resumen o créditos como capítulo, OK lo salta mientras el aviso está en pantalla. Solo funciona con archivos que tienen esos capítulos."
 }

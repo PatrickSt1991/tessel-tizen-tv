@@ -269,6 +269,12 @@
         <div class="clock osd-clock" aria-hidden="true"></div>
     </div>
 
+    <!-- "Skip intro", while a chapter the file names as its intro, recap
+         or credits plays and the controls are away (issue #253). -->
+    <div class="skip-offer hidden" id="skip-offer">
+        <span class="key">OK</span> <span id="skip-offer-label"></span>
+    </div>
+
     <!-- Center spinner while opening -->
     <div class="spinner hidden" id="spinner">
         <div class="spinner-ring"></div>
@@ -448,6 +454,10 @@
             <button class="settings-row" data-action="setting-key-hints" data-help="settings.desc.keyHints">
                 <div class="settings-label" data-i18n="settings.keyHints">Key hints while playing</div>
                 <div class="settings-value" id="setting-key-hints-value">On</div>
+            </button>
+            <button class="settings-row" data-action="setting-skip-chapters" data-help="settings.desc.skipChapters">
+                <div class="settings-label" data-i18n="settings.skipChapters">Offer to skip intro and credits</div>
+                <div class="settings-value" id="setting-skip-chapters-value">On</div>
             </button>
             <button class="settings-row" data-action="setting-repeat-mode" data-help="settings.desc.repeatMode">
                 <div class="settings-label" data-i18n="settings.repeatMode">Repeat mode</div>
@@ -721,6 +731,7 @@
 <script src="js/clock.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/osd-format.js"></script>
+<script src="js/chapters.js"></script>
 <script src="js/breadcrumb.js"></script>
 <script src="js/app.js"></script>
 </body>

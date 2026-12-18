@@ -414,5 +414,10 @@
   "mini.stopped": "Đã dừng",
   "mini.skipped": "Không phát được {0} — bỏ qua",
   "hint.openPlayer": "mở trình phát",
-  "hint.stop": "dừng"
+  "hint.stop": "dừng",
+  "skip.intro": "Bỏ qua phần mở đầu",
+  "skip.recap": "Bỏ qua phần tóm tắt",
+  "skip.credits": "Bỏ qua phần giới thiệu cuối phim",
+  "settings.skipChapters": "Đề nghị bỏ qua phần mở đầu và phần cuối phim",
+  "settings.desc.skipChapters": "Khi tệp video đánh dấu phần mở đầu, phần tóm tắt hoặc phần giới thiệu cuối phim thành một chương, OK sẽ bỏ qua phần đó trong lúc lời đề nghị còn trên màn hình. Chỉ hoạt động với tệp có các chương như vậy."
 }

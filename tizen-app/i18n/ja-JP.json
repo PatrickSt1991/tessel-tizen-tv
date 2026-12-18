@@ -414,5 +414,10 @@
   "mini.stopped": "停止しました",
   "mini.skipped": "{0} を再生できません — スキップします",
   "hint.openPlayer": "プレーヤーを開く",
-  "hint.stop": "停止"
+  "hint.stop": "停止",
+  "skip.intro": "イントロをスキップ",
+  "skip.recap": "あらすじをスキップ",
+  "skip.credits": "クレジットをスキップ",
+  "settings.skipChapters": "イントロとクレジットのスキップを提案",
+  "settings.desc.skipChapters": "動画ファイルがイントロ、あらすじ、クレジットをチャプターとして示している場合、案内の表示中に OK で飛ばせます。そのようなチャプターを持つファイルでのみ動作します。"
 }

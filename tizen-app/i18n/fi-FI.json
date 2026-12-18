@@ -414,5 +414,10 @@
   "mini.stopped": "Pysäytetty",
   "mini.skipped": "Kohdetta {0} ei voitu toistaa — ohitetaan",
   "hint.openPlayer": "avaa soitin",
-  "hint.stop": "pysäytä"
+  "hint.stop": "pysäytä",
+  "skip.intro": "Ohita intro",
+  "skip.recap": "Ohita kertaus",
+  "skip.credits": "Ohita lopputekstit",
+  "settings.skipChapters": "Tarjoa intron ja lopputekstien ohitusta",
+  "settings.desc.skipChapters": "Kun videotiedosto merkitsee intron, kertauksen tai lopputekstit luvuksi, OK ohittaa sen, kun ehdotus on näkyvissä. Toimii vain tiedostoissa, joissa on tällaiset luvut."
 }

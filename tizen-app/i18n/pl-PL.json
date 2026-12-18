@@ -414,5 +414,10 @@
   "mini.stopped": "Zatrzymano",
   "mini.skipped": "Nie można odtworzyć {0} — pomijam",
   "hint.openPlayer": "otwórz odtwarzacz",
-  "hint.stop": "zatrzymaj"
+  "hint.stop": "zatrzymaj",
+  "skip.intro": "Pomiń czołówkę",
+  "skip.recap": "Pomiń streszczenie",
+  "skip.credits": "Pomiń napisy końcowe",
+  "settings.skipChapters": "Proponuj pominięcie czołówki i napisów końcowych",
+  "settings.desc.skipChapters": "Gdy plik wideo oznacza czołówkę, streszczenie lub napisy końcowe jako rozdział, OK pomija go, dopóki propozycja jest na ekranie. Działa tylko z plikami, które mają takie rozdziały."
 }

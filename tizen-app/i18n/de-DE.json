@@ -545,5 +545,10 @@
   "settings.desc.grp-cast": "Koppel dein Handy einmal per QR-Code. Danach schickst du einen Link an den Fernseher, und er wird abgespielt.",
   "settings.desc.grp-backup": "Alle Einstellungen und Server auf einem USB-Stick oder einer SMB-Freigabe sichern oder von dort wiederherstellen.",
   "settings.desc.grp-dbg": "Sendet das Protokoll von Tessel an einen Computer im Netzwerk. Nur zur Fehlersuche nötig.",
-  "settings.desc.grp-tvinfo": "Modell, Tizen-Version und weitere Angaben zu diesem Fernseher."
+  "settings.desc.grp-tvinfo": "Modell, Tizen-Version und weitere Angaben zu diesem Fernseher.",
+  "skip.intro": "Intro überspringen",
+  "skip.recap": "Rückblick überspringen",
+  "skip.credits": "Abspann überspringen",
+  "settings.skipChapters": "Überspringen von Intro und Abspann anbieten",
+  "settings.desc.skipChapters": "Wenn eine Videodatei Intro, Rückblick oder Abspann als Kapitel kennzeichnet, überspringt OK es, solange der Hinweis zu sehen ist. Funktioniert nur bei Dateien mit solchen Kapiteln."
 }

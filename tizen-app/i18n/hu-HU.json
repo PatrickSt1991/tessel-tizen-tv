@@ -414,5 +414,10 @@
   "mini.stopped": "Leállítva",
   "mini.skipped": "{0} nem játszható le — kihagyva",
   "hint.openPlayer": "lejátszó megnyitása",
-  "hint.stop": "leállítás"
+  "hint.stop": "leállítás",
+  "skip.intro": "Intró kihagyása",
+  "skip.recap": "Összefoglaló kihagyása",
+  "skip.credits": "Stáblista kihagyása",
+  "settings.skipChapters": "Intró és stáblista kihagyásának felajánlása",
+  "settings.desc.skipChapters": "Ha egy videofájl fejezetként jelöli az intrót, az összefoglalót vagy a stáblistát, az OK átugorja, amíg az ajánlat a képernyőn van. Csak olyan fájloknál működik, amelyekben vannak ilyen fejezetek."
 }

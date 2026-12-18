@@ -414,5 +414,10 @@
   "mini.stopped": "Gestop",
   "mini.skipped": "Kon {0} nie speel nie — oorgeslaan",
   "hint.openPlayer": "maak speler oop",
-  "hint.stop": "stop"
+  "hint.stop": "stop",
+  "skip.intro": "Slaan intro oor",
+  "skip.recap": "Slaan terugblik oor",
+  "skip.credits": "Slaan krediete oor",
+  "settings.skipChapters": "Bied aan om intro en krediete oor te slaan",
+  "settings.desc.skipChapters": "Wanneer 'n videolêer sy intro, terugblik of krediete as 'n hoofstuk merk, slaan OK dit oor terwyl die aanbod op die skerm is. Werk net met lêers wat sulke hoofstukke het."
 }

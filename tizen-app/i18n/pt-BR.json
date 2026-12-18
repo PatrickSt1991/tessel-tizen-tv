@@ -416,5 +416,10 @@
   "mini.stopped": "Parado",
   "mini.skipped": "Não foi possível reproduzir {0} — pulando",
   "hint.openPlayer": "abrir player",
-  "hint.stop": "parar"
+  "hint.stop": "parar",
+  "skip.intro": "Pular abertura",
+  "skip.recap": "Pular resumo",
+  "skip.credits": "Pular créditos",
+  "settings.skipChapters": "Oferecer para pular abertura e créditos",
+  "settings.desc.skipChapters": "Quando um arquivo de vídeo marca a abertura, o resumo ou os créditos como capítulo, OK pula esse trecho enquanto o aviso está na tela. Só funciona com arquivos que têm esses capítulos."
 }

@@ -3141,6 +3141,10 @@ var Player = (function () {
         return true;
     }
     function getSpeed()   { return currentSpeed; }
+    /* The open file's chapters, [{ start, end, name }] in ms: [] until the
+     * header is read ('oninfoupdated' says when), and for a file without
+     * any or one whose container the app does not read (issue #253). */
+    function chapters()   { return (containerLayout && containerLayout.chapters) || []; }
     function getBackend() { return backend; }
     /* True when the current backend silences audio at the current rate.
      * Callers use this to inform the user before they wonder why their
@@ -3191,6 +3195,7 @@ var Player = (function () {
         setSpeed:           setSpeed,
         refreshSubtitleRenderer: refreshSubtitleRenderer,
         getSpeed:           getSpeed,
+        chapters:           chapters,
         getBackend:         getBackend,
         isSpeedMuted:       isSpeedMuted,
         repaintSubtitles:   repaintSubtitles

@@ -481,5 +481,10 @@
   "mini.skipped": "Kon {0} niet afspelen — overgeslagen",
   "hint.openPlayer": "speler openen",
   "hint.stop": "stoppen",
-  "settings.desc.subAss": "Eenvoudig behoudt de kleuren en de globale plaats van elke regel. Volledige opmaak tekent ook posities, lettertypen, karaoke en bewegende tekst, zoals anime-ondertitels die gebruiken. Dit vraagt een snelle tv; hapert het beeld, ga dan terug naar Eenvoudig."
+  "settings.desc.subAss": "Eenvoudig behoudt de kleuren en de globale plaats van elke regel. Volledige opmaak tekent ook posities, lettertypen, karaoke en bewegende tekst, zoals anime-ondertitels die gebruiken. Dit vraagt een snelle tv; hapert het beeld, ga dan terug naar Eenvoudig.",
+  "skip.intro": "Intro overslaan",
+  "skip.recap": "Terugblik overslaan",
+  "skip.credits": "Aftiteling overslaan",
+  "settings.skipChapters": "Intro en aftiteling overslaan aanbieden",
+  "settings.desc.skipChapters": "Als een videobestand zijn intro, terugblik of aftiteling als hoofdstuk aangeeft, sla je die met OK over zolang de melding in beeld staat. Werkt alleen bij bestanden met zulke hoofdstukken."
 }

@@ -545,5 +545,10 @@
   "settings.desc.grp-cast": "Pair your phone once with the QR code. After that, send a link to the TV and it plays.",
   "settings.desc.grp-backup": "Save all settings and servers to a USB stick or an SMB share, or restore them from there.",
   "settings.desc.grp-dbg": "Sends Tessel's log to a computer on your network. Only needed when tracking down a problem.",
-  "settings.desc.grp-tvinfo": "Model, Tizen version and other details of this TV."
+  "settings.desc.grp-tvinfo": "Model, Tizen version and other details of this TV.",
+  "skip.intro": "Skip intro",
+  "skip.recap": "Skip recap",
+  "skip.credits": "Skip credits",
+  "settings.skipChapters": "Offer to skip intro and credits",
+  "settings.desc.skipChapters": "When a video file marks its intro, recap or credits as a chapter, OK skips it while the offer is on screen. Only works for files that carry such chapters."
 }

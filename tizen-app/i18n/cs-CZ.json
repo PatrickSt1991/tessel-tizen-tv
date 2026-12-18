@@ -414,5 +414,10 @@
   "mini.stopped": "Zastaveno",
   "mini.skipped": "{0} nelze přehrát — přeskakuji",
   "hint.openPlayer": "otevřít přehrávač",
-  "hint.stop": "zastavit"
+  "hint.stop": "zastavit",
+  "skip.intro": "Přeskočit úvod",
+  "skip.recap": "Přeskočit rekapitulaci",
+  "skip.credits": "Přeskočit titulky",
+  "settings.skipChapters": "Nabízet přeskočení úvodu a závěrečných titulků",
+  "settings.desc.skipChapters": "Když videosoubor označí úvod, rekapitulaci nebo závěrečné titulky jako kapitolu, OK ji přeskočí, dokud je nabídka na obrazovce. Funguje jen u souborů, které takové kapitoly mají."
 }

@@ -414,5 +414,10 @@
   "mini.stopped": "Arrêté",
   "mini.skipped": "Impossible de lire {0} — ignoré",
   "hint.openPlayer": "ouvrir le lecteur",
-  "hint.stop": "arrêter"
+  "hint.stop": "arrêter",
+  "skip.intro": "Passer l'intro",
+  "skip.recap": "Passer le résumé",
+  "skip.credits": "Passer le générique",
+  "settings.skipChapters": "Proposer de passer l'intro et le générique",
+  "settings.desc.skipChapters": "Quand un fichier vidéo marque son intro, son résumé ou son générique comme chapitre, OK le passe tant que la proposition est à l'écran. Ne fonctionne qu'avec les fichiers qui ont de tels chapitres."
 }
