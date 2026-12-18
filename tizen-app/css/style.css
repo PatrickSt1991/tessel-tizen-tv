@@ -231,6 +231,10 @@ button:focus { outline: none; }
 /* Continue watching: four cards, each a quarter of the row whether or not
  * all four are there.  (1728 − 3×24) / 4 = 414px. */
 .continue-card { flex: 0 0 414px; width: 414px; padding: 10px 10px 16px; }
+/* No focus scale here: a card this size, with a picture in it, visibly
+ * jumps when it grows, which read as the row moving on every key press
+ * (issue #226).  The focus colour marks it, as on the source tiles. */
+.continue-card:focus, .continue-card.focused { transform: none; }
 .continue-art {
     position: relative;
     height: 216px;
@@ -243,7 +247,7 @@ button:focus { outline: none; }
 }
 /* The picture carries its own round corners, and the bar sits clear of
  * them.  Left to the frame's overflow to cut, the corners went square
- * whenever a card took or lost its focus scale (issue #226). */
+ * whenever a card took or lost focus (issue #226). */
 .continue-art img {
     position: absolute; top: 0; left: 0;
     width: 100%; height: 100%;
