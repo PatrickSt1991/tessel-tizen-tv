@@ -414,5 +414,10 @@
   "mini.stopped": "중지됨",
   "mini.skipped": "{0}을(를) 재생할 수 없어 건너뜁니다",
   "hint.openPlayer": "플레이어 열기",
-  "hint.stop": "중지"
+  "hint.stop": "중지",
+  "skip.intro": "오프닝 건너뛰기",
+  "skip.recap": "지난 줄거리 건너뛰기",
+  "skip.credits": "엔딩 크레딧 건너뛰기",
+  "settings.skipChapters": "오프닝과 엔딩 크레딧 건너뛰기 제안",
+  "settings.desc.skipChapters": "동영상 파일이 오프닝, 지난 줄거리 또는 엔딩 크레딧을 챕터로 표시한 경우, 안내가 화면에 있는 동안 OK로 건너뜁니다. 그런 챕터가 있는 파일에서만 작동합니다."
 }

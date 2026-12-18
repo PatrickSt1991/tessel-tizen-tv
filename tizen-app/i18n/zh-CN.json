@@ -414,5 +414,10 @@
   "mini.stopped": "已停止",
   "mini.skipped": "无法播放 {0}，已跳过",
   "hint.openPlayer": "打开播放器",
-  "hint.stop": "停止"
+  "hint.stop": "停止",
+  "skip.intro": "跳过片头",
+  "skip.recap": "跳过前情回顾",
+  "skip.credits": "跳过片尾",
+  "settings.skipChapters": "提示跳过片头和片尾",
+  "settings.desc.skipChapters": "当视频文件把片头、前情回顾或片尾标记为章节时，在提示显示期间按 OK 即可跳过。仅适用于带有此类章节的文件。"
 }

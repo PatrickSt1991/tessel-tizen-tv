@@ -414,5 +414,10 @@
   "mini.stopped": "Aturat",
   "mini.skipped": "No s’ha pogut reproduir {0}: s’omet",
   "hint.openPlayer": "obre el reproductor",
-  "hint.stop": "atura"
+  "hint.stop": "atura",
+  "skip.intro": "Salta la intro",
+  "skip.recap": "Salta el resum",
+  "skip.credits": "Salta els crèdits",
+  "settings.skipChapters": "Ofereix saltar la intro i els crèdits",
+  "settings.desc.skipChapters": "Quan un fitxer de vídeo marca la intro, el resum o els crèdits com a capítol, OK el salta mentre l'avís és a la pantalla. Només funciona amb fitxers que tenen aquests capítols."
 }

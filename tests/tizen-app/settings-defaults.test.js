@@ -186,6 +186,12 @@ test('every settings row sits in a group that starts collapsed behind its own he
         ['subtitle-lang', 'subtitle-size', 'subtitle-font', 'subtitle-color', 'subtitle-weight', 'subtitle-position', 'subtitle-bg', 'subtitle-ass']);
 });
 
+test('the offer to skip an intro is on unless switched off (issue #253)', function () {
+    assert.strictEqual(loadSettings(null).get('skipChapters'), true);
+    assert.strictEqual(loadSettings({ skipChapters: false }).get('skipChapters'), false);
+    assert.strictEqual(loadSettings({ autoPlay: false }).get('skipChapters'), true);
+});
+
 test('the player names its keys unless switched off (issue #219)', function () {
     assert.strictEqual(loadSettings(null).get('keyHints'), true);
     assert.strictEqual(loadSettings({ keyHints: false }).get('keyHints'), false);

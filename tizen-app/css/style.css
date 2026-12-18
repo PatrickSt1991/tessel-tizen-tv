@@ -1458,6 +1458,23 @@ button:focus { outline: none; }
     font-weight: 700;
 }
 
+/* ── Skip intro (issue #253) ─────────────────────────────────────────
+ * Bottom right, clear of the subtitles in the middle; over them (80) and
+ * under the controls (85), which it never shows together with. */
+.skip-offer {
+    position: absolute;
+    right: var(--safe-x, 60px);
+    bottom: 120px;
+    z-index: 82;
+    background: rgba(16,18,22,.88);
+    color: var(--fg);
+    border: 2px solid var(--accent);
+    border-radius: 999px;
+    padding: 16px 34px 16px 22px;
+    font-size: var(--fs-body);
+}
+.skip-offer .key { margin: 0 10px 0 0; }
+
 /* ── Toast ────────────────────────────────────────────────────────── */
 .toast {
     position: fixed;

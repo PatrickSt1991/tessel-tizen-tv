@@ -693,6 +693,7 @@
             // position, not the real playhead.
             if (!scrub.active && !scrub.waiting)
                 updateProgress(p && p.time, p && p.duration);
+            updateSkipOffer();
             if (state.background) updateMiniProgress();
             // Prev lights up as Restart once past the first seconds.
             var canRestart = lastProgress.time > RESTART_THRESHOLD_MS;
@@ -743,7 +744,7 @@
         Player.setListener('onsubnotice', function (msg) {
             if (msg) UI.toast(msg);
         });
-        Player.setListener('oninfoupdated', function () { updateOsdHdr(false); });
+        Player.setListener('oninfoupdated', function () { updateOsdHdr(false); loadSkipSegments(); });
         Player.setListener('onsubsupdated', function () {
             // Tracks the container declared but AVPlay never listed land
             // here — give an unmatched language preference another go.
@@ -902,6 +903,7 @@
             case 'setting-show-hidden':   openShowHiddenPicker(); break;
             case 'setting-folder-play':   openFolderPlayPicker(); break;
             case 'setting-key-hints':     openKeyHintsPicker(); break;
+            case 'setting-skip-chapters': openSkipChaptersPicker(); break;
             case 'setting-show-meta':     openShowMetaPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-time-format':   openTimeFormatPicker(); break;
@@ -2188,6 +2190,7 @@
         lastResumeSaveAt = 0;
         durationNoted = false;
         prevRestartLit = false;
+        resetSkipOffer();      // the chapters were the previous file's
         resetScrub();          // a scrub/settle from the previous file must
                                // not freeze the new file's progress bar
 
@@ -2750,6 +2753,7 @@
         WatchSync.push(state.playingUri);
 
         resetScrub();
+        resetSkipOffer();
         Player.stop();
         state.background = false;
         hideMiniPlayer();
@@ -2965,6 +2969,87 @@
                 if (pp) UI.focusOn(pp);
             }
         }
+        updateSkipOffer();     // it makes way for the controls, and comes back after them
+    }
+
+    /* ── Skip intro / recap / credits (issue #253) ───────────────────
+     * Only from the file's own chapters, and only those it names as one of
+     * the three (js/chapters.js): nothing is looked up and nothing guessed.
+     * While such a chapter plays and the controls are away, a small offer
+     * sits bottom right for a few seconds and OK jumps to the chapter's
+     * end.  With the controls up, or once the offer is gone, OK is what it
+     * always was. */
+    var SKIP_OFFER_MS = 8000;
+    var SKIP_LABEL = { intro: 'skip.intro', recap: 'skip.recap', credits: 'skip.credits' };
+    var skip = { segments: [], loaded: false, current: null, taken: null, until: 0, expired: false };
+
+    function loadSkipSegments() {
+        // Once a file: the player reports more than once what it learns
+        // of it, and a fresh list would bring a taken offer back.
+        var chapters = Player.chapters ? Player.chapters() : [];
+        if (skip.loaded || !chapters.length) return;
+        skip.loaded = true;
+        var on = Settings.get('skipChapters') !== false && !state.playingIsAudio;
+        skip.segments = on ? Chapters.skippable(chapters) : [];
+        if (skip.segments.length && typeof Debug !== 'undefined')
+            Debug.player('chapters to offer a skip for: ' + skip.segments.map(function (s) {
+                return s.kind + ' ' + fmtTime(s.start) + '-' + fmtTime(s.end);
+            }).join(', '));
+        updateSkipOffer();
+    }
+    function resetSkipOffer() {
+        skip.segments = [];
+        skip.current = skip.taken = null;
+        skip.loaded = false;
+        paintSkipOffer(null);
+    }
+    function paintSkipOffer(seg) {
+        var el = document.getElementById('skip-offer');
+        if (!el) return;
+        if (seg) document.getElementById('skip-offer-label').textContent = I18n.t(SKIP_LABEL[seg.kind]);
+        el.classList.toggle('hidden', !seg);
+    }
+    function skipOfferUp() {
+        var el = document.getElementById('skip-offer');
+        return !!el && !el.classList.contains('hidden');
+    }
+    function isUp(id) { return !document.getElementById(id).classList.contains('hidden'); }
+
+    function updateSkipOffer() {
+        if (!skip.segments.length) { if (skipOfferUp()) paintSkipOffer(null); return; }
+        // A seek in flight still reports the position it left from.
+        if (scrub.active || scrub.waiting) { paintSkipOffer(null); return; }
+        var seg = Chapters.at(skip.segments, lastProgress.time);
+        if (seg !== skip.current) { skip.current = seg; skip.until = 0; skip.expired = false; }
+        // A skip lands on a keyframe, which may lie just inside the chapter
+        // it left: no second offer until the chapter is really behind us.
+        if (!seg) skip.taken = null;
+        var inTheWay = state.view !== 'player' || state.background ||
+                       isUp('osd-bottom') || isUp('track-menu') || isUp('file-info') ||
+                       isUp('picker') || isUp('error-overlay');
+        if (!seg || seg === skip.taken || skip.expired || inTheWay) { paintSkipOffer(null); return; }
+        if (!skip.until) skip.until = Date.now() + SKIP_OFFER_MS;
+        if (Date.now() > skip.until) { skip.expired = true; paintSkipOffer(null); return; }
+        paintSkipOffer(seg);
+    }
+
+    /* OK on the offer.  Credits that run to the end of the file stop a
+     * second short of it, so the file ends as it would have: marked
+     * watched, and on to the next one when auto-play says so. */
+    function takeSkipOffer() {
+        var seg = skip.current;
+        if (!seg) return false;
+        var dur = Player.duration() || lastProgress.duration;
+        var target = dur > 0 ? Math.min(seg.end, dur - 1000) : seg.end;
+        if (!(target > lastProgress.time)) return false;
+        if (typeof Debug !== 'undefined') Debug.action('skip ' + seg.kind + ' to ' + fmtTime(target));
+        skip.taken = seg;
+        paintSkipOffer(null);
+        // The end of a stream is only called an early one from where the
+        // playhead was last seen (oncomplete): that is here now.
+        lastProgress.time = target;
+        scrubSeekTo(target);
+        return true;
     }
     /* While paused the bars stay up, with the badges and the position on
      * them (issue #226); playing again shows them and starts the five
@@ -3359,7 +3444,7 @@
      * has three values. */
     var SWITCH_VALUES = ['setting-auto-play-value', 'setting-shared-history-value', 'setting-recent-value',
                          'setting-shuffle-value', 'setting-show-hidden-value', 'setting-folder-play-value',
-                         'setting-key-hints-value', 'setting-show-meta-value', 'setting-show-support-value'];
+                         'setting-key-hints-value', 'setting-skip-chapters-value', 'setting-show-meta-value', 'setting-show-support-value'];
     function drawSettingsSwitches() {
         var on = I18n.t('common.on');
         SWITCH_VALUES.forEach(function (id) {
@@ -3429,6 +3514,7 @@
         document.getElementById('setting-show-hidden-value').textContent   = I18n.t(Settings.get('showHidden') ? 'common.on' : 'common.off');
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
         document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
+        document.getElementById('setting-skip-chapters-value').textContent = I18n.t(Settings.get('skipChapters') ? 'common.on' : 'common.off');
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         tmdbKeyState();
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
@@ -3706,6 +3792,18 @@
     /* The line under the player's buttons that names the keys (issue #219). */
     function applyKeyHints() {
         document.getElementById('osd-keys').classList.toggle('hidden', Settings.get('keyHints') === false);
+    }
+    function openSkipChaptersPicker() {
+        pickerSetting = 'skipChapters';
+        var cur = Settings.get('skipChapters') ? 'on' : 'off';
+        openPicker(I18n.t('settings.skipChapters'), [
+            { code: 'on',  name: I18n.t('common.on') },
+            { code: 'off', name: I18n.t('common.off') }
+        ], cur, function (val) {
+            Settings.set('skipChapters', val === 'on');
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.skipChapters'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
     }
     function openKeyHintsPicker() {
         pickerSetting = 'keyHints';
@@ -4459,6 +4557,7 @@
                 // a working way to pause without opening the OSD first.
                 if (state.view === 'player' && !errorUp && !trackMenuOpen) {
                     if (scrub.active) { commitScrub(); return true; }
+                    if (!osdVisible && skipOfferUp() && takeSkipOffer()) return true;
                     if (!osdVisible) { Player.togglePause(); flashOSD(); return true; }
                     if (!UI.activateFocused()) flashOSD();
                     return true;

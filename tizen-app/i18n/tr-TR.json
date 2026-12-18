@@ -414,5 +414,10 @@
   "mini.stopped": "Durduruldu",
   "mini.skipped": "{0} oynatılamadı — atlanıyor",
   "hint.openPlayer": "oynatıcıyı aç",
-  "hint.stop": "durdur"
+  "hint.stop": "durdur",
+  "skip.intro": "Girişi atla",
+  "skip.recap": "Özeti atla",
+  "skip.credits": "Jeneriği atla",
+  "settings.skipChapters": "Girişi ve jeneriği atlamayı öner",
+  "settings.desc.skipChapters": "Bir video dosyası girişini, özetini veya jeneriğini bölüm olarak işaretlediğinde, öneri ekrandayken OK onu atlar. Yalnızca böyle bölümleri olan dosyalarda çalışır."
 }

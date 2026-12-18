@@ -151,6 +151,20 @@ var MkvSubs = (function () {
     var ID_CUECLUSTERPOS = 0xF1;
     var ID_CUERELPOS     = 0xF0;
     var ID_CUEDURATION   = 0xB2;
+    /* Chapters: where the intro and the credits of an episode are, when
+     * whoever made the file marked them (issue #253). */
+    var ID_CHAPTERS      = 0x1043A770;
+    var ID_EDITIONENTRY  = 0x45B9;
+    var ID_EDITIONDEFAULT = 0x45DB;
+    var ID_EDITIONHIDDEN = 0x45BD;
+    var ID_EDITIONORDERED = 0x45DD;
+    var ID_CHAPTERATOM   = 0xB6;
+    var ID_CHAPTIMESTART = 0x91;      // nanoseconds, whatever the TimecodeScale
+    var ID_CHAPTIMEEND   = 0x92;
+    var ID_CHAPHIDDEN    = 0x98;
+    var ID_CHAPENABLED   = 0x4598;
+    var ID_CHAPDISPLAY   = 0x80;
+    var ID_CHAPSTRING    = 0x85;
 
     /* ── Track entry parser (returns subtitle tracks only) ───────────── */
     function parseTrackEntry(view, off, end) {
@@ -679,6 +693,10 @@ var MkvSubs = (function () {
             attachPos:        -1,        // Attachments body, absolute; -1 when not passed
             attachSize:       0,
             attachElementPos: -1,        // Attachments element start, from the SeekHead
+            chapters:         [],        // [{ start, end, name }], ms; [] when the file has none
+            chaptersPos:      -1,        // Chapters body, absolute; -1 when not passed
+            chaptersSize:     0,
+            chaptersElementPos: -1,      // Chapters element start, from the SeekHead
             firstClusterPos:  -1         // first Cluster element, absolute
         };
 
@@ -700,7 +718,10 @@ var MkvSubs = (function () {
             readTracksElement(reader, layout.tracksPos, layout.tracksSize, function (terr, tracks) {
                 if (terr) { done(terr); return; }
                 layout.tracks = tracks;
-                done(null, layout);
+                readChapters(reader, layout, function (chapters) {
+                    layout.chapters = chapters;
+                    done(null, layout);
+                });
             });
         }
 
@@ -729,6 +750,8 @@ var MkvSubs = (function () {
                     layout.cuesElementPos = layout.segmentDataStart + seekPos;
                 if (seekId === ID_ATTACHMENTS && seekPos >= 0 && layout.segmentDataStart >= 0)
                     layout.attachElementPos = layout.segmentDataStart + seekPos;
+                if (seekId === ID_CHAPTERS && seekPos >= 0 && layout.segmentDataStart >= 0)
+                    layout.chaptersElementPos = layout.segmentDataStart + seekPos;
             });
         }
 
@@ -796,6 +819,10 @@ var MkvSubs = (function () {
                         layout.attachPos  = bodyAbs;
                         layout.attachSize = endAbs - bodyAbs;
                     }
+                    if (el.id === ID_CHAPTERS) {
+                        layout.chaptersPos  = bodyAbs;
+                        layout.chaptersSize = endAbs - bodyAbs;
+                    }
                     /* Tracks precedes the media in anything we can play, so
                      * once the clusters start there is nothing left to
                      * find. */
@@ -826,6 +853,86 @@ var MkvSubs = (function () {
                 if (id === ID_TRACKENTRY) out.push(parseTrackEntry(view, o, e));
             });
             done(null, out);
+        });
+    }
+
+    /* ── Chapters ──────────────────────────────────────────────────────
+     *
+     * The chapters of the edition a player shows by default, in playing
+     * order: [{ start, end, name }] in ms.  A chapter that writes no end
+     * runs to the next one, the last to the end of the file (end is 0 when
+     * the file gives no duration either).  Hidden and disabled chapters are
+     * left out, and so is an ordered edition: its times are not positions
+     * in this file.  Chapters nested in another are not looked at. */
+    var MAX_CHAPTERS_BYTES = 1024 * 1024;
+
+    function parseChapterAtom(view, off, end) {
+        var c = { start: -1, end: 0, name: '', hidden: false, enabled: true };
+        walk(view, off, end, function (id, o, e) {
+            if (id === ID_CHAPTIMESTART)     c.start   = readUint(view, o, e - o) / 1e6;
+            else if (id === ID_CHAPTIMEEND)  c.end     = readUint(view, o, e - o) / 1e6;
+            else if (id === ID_CHAPHIDDEN)   c.hidden  = readUint(view, o, e - o) !== 0;
+            else if (id === ID_CHAPENABLED)  c.enabled = readUint(view, o, e - o) !== 0;
+            else if (id === ID_CHAPDISPLAY && !c.name) {
+                walk(view, o, e, function (did, dof, de) {
+                    if (did === ID_CHAPSTRING && !c.name) c.name = readUtf8(view, dof, de - dof).trim();
+                });
+            }
+        });
+        return c;
+    }
+
+    function parseChapters(view, off, end, durationMs) {
+        var editions = [];
+        walk(view, off, end, function (id, o, e) {
+            if (id !== ID_EDITIONENTRY) return;
+            var ed = { isDefault: false, hidden: false, ordered: false, atoms: [] };
+            walk(view, o, e, function (eid, eo, ee) {
+                if (eid === ID_EDITIONDEFAULT)      ed.isDefault = readUint(view, eo, ee - eo) !== 0;
+                else if (eid === ID_EDITIONHIDDEN)  ed.hidden    = readUint(view, eo, ee - eo) !== 0;
+                else if (eid === ID_EDITIONORDERED) ed.ordered   = readUint(view, eo, ee - eo) !== 0;
+                else if (eid === ID_CHAPTERATOM)    ed.atoms.push(parseChapterAtom(view, eo, ee));
+            });
+            if (!ed.hidden) editions.push(ed);
+        });
+        var pick = null;
+        for (var i = 0; i < editions.length; i++) {
+            if (editions[i].isDefault) { pick = editions[i]; break; }
+        }
+        if (!pick) pick = editions[0];
+        if (!pick || pick.ordered) return [];
+
+        var atoms = pick.atoms.filter(function (c) { return c.start >= 0 && c.enabled && !c.hidden; });
+        atoms.sort(function (a, b) { return a.start - b.start; });
+        return atoms.map(function (c, n) {
+            var next = n + 1 < atoms.length ? atoms[n + 1].start : (durationMs || 0);
+            var stop = c.end > c.start ? c.end : next;
+            return { start: Math.round(c.start), end: Math.round(stop > c.start ? stop : 0), name: c.name };
+        });
+    }
+
+    /* done(chapters).  Never an error: a file plays the same without its
+     * chapters, so one that cannot be read is a file without any. */
+    function readChapters(reader, layout, done) {
+        function body(pos, len) {
+            if (!(len > 0) || len > MAX_CHAPTERS_BYTES || pos + len > layout.size) { done([]); return; }
+            reader.readRange(pos, len, function (err, buf) {
+                if (err || !buf || buf.byteLength < len) { done([]); return; }
+                var out = [];
+                try { out = parseChapters(new DataView(buf), 0, len, layout.duration); } catch (e) {}
+                done(out);
+            });
+        }
+        if (layout.chaptersPos >= 0) { body(layout.chaptersPos, layout.chaptersSize); return; }
+        /* Not in front of the media: the SeekHead says where it went. */
+        var at = layout.chaptersElementPos;
+        if (!(at > 0) || at + 2 > layout.size) { done([]); return; }
+        reader.readRange(at, Math.min(12, layout.size - at), function (err, buf) {
+            if (err || !buf) { done([]); return; }
+            var el;
+            try { el = readElement(new DataView(buf), 0); } catch (e) { done([]); return; }
+            if (el.id !== ID_CHAPTERS) { done([]); return; }
+            body(at + el.bodyOff, el.size);
         });
     }
 
@@ -1375,6 +1482,7 @@ var MkvSubs = (function () {
         extractTrack:        extractTrack,
         listTracks:          listTracks,
         readFonts:           readFonts,
+        parseChapters:       parseChapters,
         readFirstVideoFrame: readFirstVideoFrame,
         isSubtitleTrack:     isSubtitleTrack,
         isVideoTrack:        isVideoTrack,

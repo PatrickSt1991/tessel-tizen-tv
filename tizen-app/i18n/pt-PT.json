@@ -414,5 +414,10 @@
   "mini.stopped": "Parado",
   "mini.skipped": "Não foi possível reproduzir {0} — a saltar",
   "hint.openPlayer": "abrir leitor",
-  "hint.stop": "parar"
+  "hint.stop": "parar",
+  "skip.intro": "Saltar introdução",
+  "skip.recap": "Saltar resumo",
+  "skip.credits": "Saltar créditos",
+  "settings.skipChapters": "Propor saltar a introdução e os créditos",
+  "settings.desc.skipChapters": "Quando um ficheiro de vídeo marca a introdução, o resumo ou os créditos como capítulo, OK salta essa parte enquanto o aviso está no ecrã. Só funciona com ficheiros que têm esses capítulos."
 }

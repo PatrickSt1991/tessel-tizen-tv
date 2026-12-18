@@ -414,5 +414,10 @@
   "mini.stopped": "Stoppad",
   "mini.skipped": "Kunde inte spela {0} — hoppar över",
   "hint.openPlayer": "öppna spelaren",
-  "hint.stop": "stoppa"
+  "hint.stop": "stoppa",
+  "skip.intro": "Hoppa över intro",
+  "skip.recap": "Hoppa över sammanfattning",
+  "skip.credits": "Hoppa över eftertexter",
+  "settings.skipChapters": "Erbjud att hoppa över intro och eftertexter",
+  "settings.desc.skipChapters": "När en videofil markerar intro, sammanfattning eller eftertexter som kapitel hoppar OK över det medan erbjudandet visas. Fungerar bara med filer som har sådana kapitel."
 }

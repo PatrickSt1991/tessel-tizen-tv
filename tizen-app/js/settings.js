@@ -57,6 +57,10 @@ var Settings = (function () {
         // The line under the player's buttons that names the keys.  Off
         // for those who know them (issue #219).
         keyHints:         true,
+        // Offer to skip a chapter the file names as its intro, recap or
+        // credits (issue #253).  Off for those who want OK to stay Pause
+        // while one of those plays.
+        skipChapters:     true,
         // Show what a library manager (JRiver, Kodi, Jellyfin, Emby) wrote
         // next to a video: its picture in the row and its details beside
         // the list (js/media-meta.js, issue #203).  Off by default: the

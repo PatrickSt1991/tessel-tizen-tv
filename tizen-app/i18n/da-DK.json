@@ -414,5 +414,10 @@
   "mini.stopped": "Stoppet",
   "mini.skipped": "Kunne ikke afspille {0} — springer over",
   "hint.openPlayer": "åbn afspiller",
-  "hint.stop": "stop"
+  "hint.stop": "stop",
+  "skip.intro": "Spring intro over",
+  "skip.recap": "Spring resumé over",
+  "skip.credits": "Spring rulletekster over",
+  "settings.skipChapters": "Tilbyd at springe intro og rulletekster over",
+  "settings.desc.skipChapters": "Når en videofil markerer sin intro, sit resumé eller sine rulletekster som kapitel, springer OK det over, mens tilbuddet er på skærmen. Virker kun med filer, der har sådanne kapitler."
 }
