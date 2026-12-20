@@ -74,14 +74,17 @@ global.webapis = { avplay: new Proxy({}, {
 /* The MKV reader: one ASS track, and a read that waits for the test. */
 var ASS_HEADER = '[Script Info]\nScriptType: v4.00+\n\n[Events]\n' +
                  'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
-var reads;
+var reads, fontReads, slowFonts = false;
 global.MkvSubs = {
     isSubtitleTrack:     function (t) { return t.type === 17; },
     isTextSubtitleTrack: function () { return true; },
     listTracks: function (src, cb) {
         cb(null, [{ number: 3, type: 17, codec: 'S_TEXT/ASS', lang: 'eng', priv: ASS_HEADER }], { size: 1 });
     },
-    readFonts: function (src, layout, cb) { cb(null, []); },
+    readFonts: function (src, layout, cb) {
+        fontReads.push(cb);
+        if (!slowFonts) cb(null, []);
+    },
     extractTrack: function (src, num, opts, cb) {
         var read = { num: num, opts: opts, cb: cb, cancelled: false };
         reads.push(read);
@@ -104,10 +107,10 @@ global.AssRender = {
     wanted:     function () { return fullTypesetting; },
     buildAss:   function (header, lines) { return header + lines.map(function (l) { return 'Dialogue: ' + l.raw; }).join('\n'); },
     videoRect:  function (f, w, h) { return { x: 0, y: 0, w: w, h: h }; },
-    start:      function (opts) { render.started.push(opts.content); render.on = true; },
+    start:      function (opts) { render.started.push(opts.content); render.fonts = opts.fonts; render.on = true; },
     stop:       function () { render.on = false; },
     setContent: function (text) { render.sent.push(text); },
-    addFonts:   function () {},
+    addFonts:   function (list) { render.added.push(list); },
     setRect:    function () {},
     sync:       function () {}
 };
@@ -120,12 +123,13 @@ function called(name) { return avCalls.filter(function (c) { return c[0] === nam
 function last(name) { var c = called(name); return c.length ? c[c.length - 1] : null; }
 
 /* A file opened and the preferred track picked, as auto-play does. */
-function openAndPick(t, full) {
+function openAndPick(t, full, fontsSlow) {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
     t.after(function () { Player.stop(); });
-    avCalls = []; reads = []; nativeSub = null;
-    render = { started: [], sent: [], on: false };
+    avCalls = []; reads = []; fontReads = []; nativeSub = null;
+    render = { started: [], sent: [], added: [], fonts: null, on: false };
     fullTypesetting = full;
+    slowFonts = !!fontsSlow;
     Player.open('http://nas.local/One Pace 01.mkv', {});
     assert.strictEqual(Player.setSubtitleTrack(ROW), 'native');
     assert.strictEqual(reads.length, 1, 'the track is read out of the file behind the decoder');
@@ -202,4 +206,57 @@ test('with the simple setting the decoder keeps the track until all of it is rea
     reads[0].cb(null, { cues: reads[0].opts.cues, expected: 48 });
     assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', true], 'the whole track takes over');
     assert.strictEqual(render.started.length, 0, 'painted as cues, not by the renderer');
+});
+
+/* The file's fonts.  Read only once the renderer was up, they came in two to
+ * seven seconds after it from a USB hard disk: signs in the fallback font
+ * until then, and a dozen fonts added to a running renderer. */
+var FONT = { name: 'sign.ttf', data: new Uint8Array([1, 2, 3]) };
+
+test('the fonts are read with the header, before any line of the track (issue #241)', function (t) {
+    openAndPick(t, true, true);
+    assert.strictEqual(fontReads.length, 1, 'the read is on its way before the renderer is');
+    assert.strictEqual(render.started.length, 0);
+});
+
+test('not for a viewer on the simple setting', function (t) {
+    openAndPick(t, false, true);
+    assert.strictEqual(fontReads.length, 0);
+});
+
+test('the takeover waits for fonts that are on their way, and starts with them', function (t) {
+    openAndPick(t, true, true);
+    deliver(reads[0], 0, 24, 2069);
+    assert.strictEqual(render.started.length, 0, 'not ahead of the fonts');
+    nativeSub(3000, 'a sign', 0);
+    assert.strictEqual(shown(), true, 'the decoder paints meanwhile');
+
+    fontReads[0](null, [FONT]);
+    assert.strictEqual(render.started.length, 1, 'the fonts are in: the renderer starts, no batch needed');
+    assert.deepStrictEqual(render.fonts, [FONT.data], 'with the fonts from its first frame');
+    assert.strictEqual(render.added.length, 0, 'none added afterwards');
+    assert.strictEqual(shown(), false);
+});
+
+test('fonts that take too long are not waited for', function (t) {
+    openAndPick(t, true, true);
+    deliver(reads[0], 0, 24, 2069);
+    t.mock.timers.tick(4000);
+    deliver(reads[0], 24, 48, 2069);
+    assert.strictEqual(render.started.length, 1, 'the next batch starts the renderer without them');
+    assert.deepStrictEqual(render.fonts, []);
+
+    fontReads[0](null, [FONT]);
+    assert.deepStrictEqual(render.added, [[FONT.data]], 'and they are added when they do arrive');
+    assert.strictEqual(render.started.length, 1);
+});
+
+test('fonts that arrive after a failed read start nothing', function (t) {
+    openAndPick(t, true, true);
+    deliver(reads[0], 0, 24, 2069);
+    reads[0].cb(new Error('range read failed'), { cues: reads[0].opts.cues, expected: 2069 });
+    fontReads[0](null, [FONT]);
+    assert.strictEqual(render.started.length, 0);
+    nativeSub(3000, 'a sign', 0);
+    assert.strictEqual(shown(), true, 'the decoder keeps the track');
 });
