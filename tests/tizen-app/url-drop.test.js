@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 'use strict';
 
 /* "Get URL from device" (issue #256).  The phone page can no longer post to

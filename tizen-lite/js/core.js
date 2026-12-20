@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Tessel Lite: the parts that need no TV.
  *
  * Everything under tizen-lite/ runs on the WebKit of a 2015 set, so it is

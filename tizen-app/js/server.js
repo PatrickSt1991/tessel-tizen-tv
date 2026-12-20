@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* server.js — pairing with, and routing playback through, the optional
  * Tessel transcode server companion (runs on the user's AM6b+ box).
  *

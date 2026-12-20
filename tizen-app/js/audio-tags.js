@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Title, artist, album and cover art out of the head of a music file, for
  * the now-playing card (issue #105).
  *

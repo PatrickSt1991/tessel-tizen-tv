@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Tessel Lite.  The TV draws the app at 1920x1080 on every model, so sizes are
  * in pixels.  The 2015 and 2016 sets run a WebKit from 2013: no custom
  * properties, no grid, no unprefixed flexbox.  This file uses blocks and
@@ -106,6 +108,14 @@ h2 {
     position: absolute; left: 160px; top: 1010px; width: 1600px;
     margin: 0;
     font-size: 24px;
+    color: #8da0b8;
+}
+/* The licence notice (NOTICE, term 1): top right, beside the title. */
+#legal {
+    position: absolute; left: 900px; top: 92px; width: 860px;
+    margin: 0;
+    font-size: 20px; line-height: 28px;
+    text-align: right;
     color: #8da0b8;
 }
 

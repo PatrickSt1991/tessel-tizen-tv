@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
 # Package the Tessel web app as a .wgt for Samsung Tizen TV.
 #
 # Output: dist/tessel.wgt
@@ -22,6 +24,8 @@ cd "${SRC}"
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 cp -r config.xml index.html icon.png assets css js i18n "$stage"/
 [ -f ko-fi-qr.webp ] && cp -f ko-fi-qr.webp "$stage"/
+# The licence and its notice travel with the package
+cp "${ROOT}/LICENSE" "${ROOT}/NOTICE" "$stage"/
 
 # The service goes in as one function-wrapped file (Tizen 10 runs it in a shared Node 20)
 mkdir -p "$stage/service"

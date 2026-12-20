@@ -75,6 +75,10 @@ build machine has a different one.
 
 ## Licence
 
+The app is part of Tessel: GNU General Public License, version 3 or later, with
+the additional terms in [NOTICE](../NOTICE). Both files are in the APK, under
+`assets/licenses/`.
+
 The bundled ffmpeg is built with `--enable-gpl` and x264, so it's GPL. It is
 built from the unmodified ffmpeg release tarball and x264's `stable` branch by
 `scripts/build-ffmpeg.sh`, which is the complete recipe.

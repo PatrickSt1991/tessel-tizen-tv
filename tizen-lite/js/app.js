@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Tessel Lite: one screen to give a URL, and AVPlay to play it.
  *
  * ES5 only, see js/core.js.  Focus is a CSS class moved by the arrow keys; the

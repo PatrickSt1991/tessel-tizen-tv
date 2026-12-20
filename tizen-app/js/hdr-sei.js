@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* hdr-sei.js — what the first HEVC frame says about dynamic range.
  *
  * A container header only carries part of the story (issue #200): HDR10+

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Wraps tizen-app/service/service.js (and any local module it requires) into one file:
  *     node scripts/bundle-service.js <out.js>
  *

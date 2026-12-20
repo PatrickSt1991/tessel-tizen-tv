@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
+
 package transcode
 
 // What the Samsung Tizen TVs in scope can decode in-app via AVPlay. Video: H.264

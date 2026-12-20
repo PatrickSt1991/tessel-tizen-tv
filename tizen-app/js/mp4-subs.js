@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* MP4 embedded-subtitle extractor.
  *
  * Why this exists: Tizen 5.0's AVPlay won't deliver per-cue events for

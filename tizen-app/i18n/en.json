@@ -338,6 +338,8 @@
   "err.networkHint": "The TV couldn't reach the source.  Check the URL, the server is up, and your TV has network access.",
   "repeat.one": "Repeat one",
   "tv.appVersion": "Tessel version",
+  "tv.licence": "Licence",
+  "tv.source": "Source code",
   "tv.model": "Model",
   "tv.marketingName": "Marketing name",
   "tv.firmware": "Firmware",

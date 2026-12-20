@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Where Back goes from a local folder (issue #183): out of a pinned folder
  * to Favorites, from the top of a drive to the list of drives. */
 'use strict';

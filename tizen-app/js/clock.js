@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* clock.js — the time of day, on the home screen and in the player's top
  * bar (issue #227).
  *

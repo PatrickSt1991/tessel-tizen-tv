@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* ============================================================================
  * DLNA media servers (issue #131), web side.
  * ----------------------------------------------------------------------------

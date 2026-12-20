@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Player wrapper — AVPlay first, HTML5 as fallback for local files.
  *
  * Backend selection:

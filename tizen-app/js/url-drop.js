@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* url-drop.js — "paste a URL on your phone, pull it on the TV" with no relay
  * that you or your users have to host.
  *

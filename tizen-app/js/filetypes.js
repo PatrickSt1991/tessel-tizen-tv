@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* What a file in a USB or SMB listing is, going by its extension, and so
  * what opens it: the player (video, audio), the picture viewer (image), the
  * text viewer (text, which takes in subtitle files too), or the playlist

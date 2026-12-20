@@ -87,6 +87,8 @@ jobs:
           mkdir -p "$BUNDLE"
           cp "tessel-transcode${{ matrix.ext }}" "$BUNDLE/"
           cp README.md "$BUNDLE/"
+          # Tessel's own licence (GPL-3.0-or-later) and its notice
+          cp "$GITHUB_WORKSPACE/LICENSE" "$GITHUB_WORKSPACE/NOTICE" "$BUNDLE/"
 
           # If this matrix entry bundles ffmpeg, copy ffmpeg + ffprobe alongside
           # the binary and pull in the GPL license text so we're square with

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Turn the raw bytes of a text file into a string, for the text viewer and
  * the playlist reader.
  *

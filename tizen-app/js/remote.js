@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Remote-control key handling.
  *
  * Tizen TV remote keys arrive as standard `keydown` events on `window`, but

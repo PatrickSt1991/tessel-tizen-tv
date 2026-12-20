@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* The bundled service (scripts/bundle-service.js) starts and answers across all ways
  * the Tizen platform may load it:
  *   direct  - node <bundle> (direct invocation)

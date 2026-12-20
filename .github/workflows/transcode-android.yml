@@ -126,6 +126,10 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # The licence text and the notice go into the APK.  The bundled
+          # ffmpeg is GPL version 2 or later, so the same text serves it.
+          mkdir -p transcode-android/app/src/main/assets/licenses
+          cp LICENSE NOTICE transcode-android/app/src/main/assets/licenses/
           gradle -p transcode-android --no-daemon assembleRelease
           mkdir -p dist
           cp transcode-android/app/build/outputs/apk/release/app-release.apk dist/tessel-transcode-android-arm64.apk

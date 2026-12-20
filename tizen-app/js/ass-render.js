@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* ass-render.js — full ASS typesetting through libass (issue #241).
  *
  * The player's own ASS painting keeps colours, bold/italic and the
