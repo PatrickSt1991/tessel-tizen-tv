@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Persistent user preferences + TV-capability detection.
  *
  * Settings are stored in localStorage under `vlctv_settings_v1` so they

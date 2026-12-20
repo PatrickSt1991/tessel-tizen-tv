@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
+
 // Package webdav reads files off a WebDAV server for ffmpeg — a Nextcloud, a
 // NAS's WebDAV server, a cloud drive — the way the smb package reads them off
 // a share. The TV registers a server with its credentials before it plays

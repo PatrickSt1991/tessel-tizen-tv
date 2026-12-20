@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
+
 // Package smb wraps go-smb2 with the few operations this server needs: list a
 // server's shares and a folder (for the web UI's "find shares" and "test
 // browse") and open a file as a seekable reader (so ffmpeg/HTTP can range-read

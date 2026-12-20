@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
+
 // Package pair implements the TV handshake. It reuses the app's existing
 // pairing-code transport (see the TV app's url-drop.js): the TV mints a long
 // code and shows it; here we publish this server's LAN URL + token to the

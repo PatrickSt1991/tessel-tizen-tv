@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* session.js: the place the app was at when the TV took it off screen (issue #219).
  *
  * A Samsung TV keeps an app that is off screen only as long as it has the

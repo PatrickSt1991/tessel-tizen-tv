@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 'use strict';
 
 /* An SRT line can carry an ASS position tag: {\an8} puts a sign at the top

@@ -83,6 +83,10 @@ jobs:
           # build-web prepares .buildResult/ with the bundle to sign
           $TIZEN build-web -- "$PWD"
 
+      # The licence (GPL-3.0-or-later) and its notice travel with the package.
+      - name: Licence and notice into the package
+        run: cp LICENSE NOTICE tizen-lite/.buildResult/
+
       - name: Sign + package WGT (non-interactive via expect)
         run: |
           cat > package.exp << 'EOF'
@@ -157,6 +161,10 @@ jobs:
             sdb connect <tv-ip>
             sdb install tessel-lite.wgt
             ```
+
+            ## Licence
+
+            GNU GPL, version 3 or later, with the additional terms in [`NOTICE`](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/NOTICE). Both files are inside the `.wgt`.
           draft:      false
           prerelease: false
 

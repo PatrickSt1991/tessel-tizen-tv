@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
+
 // Package web is the HTTP surface: the internal raw-file bridge ffmpeg reads,
 // the /play + /hls endpoints AVPlay consumes, and the JSON API behind the
 // point-and-click setup page.

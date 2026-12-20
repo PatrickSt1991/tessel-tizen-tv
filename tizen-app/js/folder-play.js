@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Play a folder with everything under it (issue #159).
  *
  * A folder that has subfolders gets two rows on top of its listing in the

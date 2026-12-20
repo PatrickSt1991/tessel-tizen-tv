@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Read an M3U / M3U8 / PLS playlist (issue #110).
  *
  * Two very different files share the .m3u8 name:

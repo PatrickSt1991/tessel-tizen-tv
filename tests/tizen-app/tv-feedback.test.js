@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 'use strict';
 
 /* Issue #226, what a real TV and a Serviio server showed after 1.47.0:

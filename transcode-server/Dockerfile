@@ -26,6 +26,10 @@ RUN apt-get update \
 
 COPY --from=build /tessel-transcode /usr/local/bin/tessel-transcode
 
+LABEL org.opencontainers.image.title="Tessel transcode server" \
+      org.opencontainers.image.source="https://github.com/PatrickSt1991/tessel-tizen-tv" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
+
 ENV DATA_DIR=/data \
     WORK_DIR=/tmp/tessel-transcode \
     PORT=8200

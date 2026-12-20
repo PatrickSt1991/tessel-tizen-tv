@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* saved-streams.js — the user's own named list of network URLs (issue #119).
  *
  * Recents fill themselves and roll over; this list only holds what the user

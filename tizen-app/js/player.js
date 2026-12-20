@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Player wrapper — AVPlay first, HTML5 as fallback for local files.
  *
  * Backend selection:
@@ -1101,6 +1103,26 @@ var Player = (function () {
         if (avPollTimer) { clearInterval(avPollTimer); avPollTimer = null; }
     }
 
+    /* A stream that changes quality as it goes (HLS, DASH, Smooth) and has 2160p in
+     * it needs the TV's UHD decoder, and AVPlay has to be told before
+     * prepare: it otherwise takes the Full HD one and turns the stream down
+     * with PLAYER_ERROR_NOT_SUPPORTED_FILE, while 1080p from the same
+     * service plays (issue #255).  Asked on a TV with a UHD panel only; a
+     * stream that stays at 1080p plays the same with it. */
+    function avAskUhdDecoder(url) {
+        var type = sniffStreamType(url);
+        if (type !== 'HLS' && type !== 'DASH' && type !== 'SMOOTH') return;
+        var uhd = false;
+        try { uhd = !!webapis.productinfo.isUdPanelSupported(); } catch (e) {}
+        if (!uhd) return;
+        try {
+            av().setStreamingProperty('SET_MODE_4K', 'TRUE');
+            if (typeof Debug !== 'undefined') Debug.player('AV SET_MODE_4K asked (' + type + ', UHD panel)');
+        } catch (e) {
+            if (typeof Debug !== 'undefined') Debug.player('AV SET_MODE_4K refused: ' + (e && e.message || e));
+        }
+    }
+
     function avOpen(url, onFallback) {
         if (!av()) {
             if (onFallback) { onFallback('AVPlay API not available'); return; }
@@ -1119,6 +1141,7 @@ var Player = (function () {
             emit('onerror', 'AVPlay open(): ' + (e.message || e));
             return;
         }
+        avAskUhdDecoder(url);
         var subListener = function (duration, text, type, attr) {
             if (typeof Debug !== 'undefined')
                 Debug.player('SUB cb dur=' + duration + ' type=' + type +
@@ -1823,7 +1846,7 @@ var Player = (function () {
         if (lower.indexOf('mms://')  === 0)  return 'MMS';
         if (/\.m3u8?$/.test(lower))          return 'HLS';
         if (/\.mpd$/.test(lower))            return 'DASH';
-        if (/\.ism\/?(?:Manifest)?$/.test(lower)) return 'SMOOTH';
+        if (/\.ism\/?(?:manifest)?$/.test(lower)) return 'SMOOTH';   // lower case: `lower` is
         if (isLocalUrl(url))                 return 'LOCAL';
         return 'PROGRESSIVE';
     }

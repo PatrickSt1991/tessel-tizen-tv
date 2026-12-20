@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* ============================================================================
  * tessel-remote — manages the USB stick in the TV from your PC.
  * ----------------------------------------------------------------------------

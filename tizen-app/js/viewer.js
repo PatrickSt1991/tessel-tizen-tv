@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Picture viewer (issue #108) and text viewer (issue #107) for files found
  * in the USB and SMB browsers.
  *

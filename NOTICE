@@ -1,0 +1,93 @@
+Tessel
+Copyright (C) 2026 Patrick and the Tessel contributors
+https://github.com/PatrickSt1991/tessel-tizen-tv
+
+Tessel is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version, with the additional terms below.
+
+Tessel is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The text of the GNU General Public License is in the file LICENSE, and at
+https://www.gnu.org/licenses/gpl-3.0.html.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+
+WHAT THIS COVERS
+
+Everything in this repository that is Tessel's own work: the TV app
+(tizen-app/), Tessel Lite (tizen-lite/), the transcode server
+(transcode-server/), its Android app (transcode-android/), the send relay
+(send-relay/), the "Send to TV" page and the documentation (docs/), the
+scripts and the tests. It applies from Tessel 1.58.2, Tessel Lite 1.1.2 and
+transcode server 1.12.1 on.
+
+
+ADDITIONAL TERMS UNDER SECTION 7 OF THE GNU GENERAL PUBLIC LICENSE, VERSION 3
+
+1. Author attribution (section 7, b).
+   A work that contains Tessel or a part of it, changed or not, must keep
+   this NOTICE file and the copyright and licence notices in the source
+   files. It must also show the line
+
+       Based on Tessel by Patrick, https://github.com/PatrickSt1991/tessel-tizen-tv
+
+   in the Appropriate Legal Notices of every interactive user interface it
+   has (for the TV app: where the app shows its version), and in its README
+   or the page that stands in for one.
+
+   The line is shown as it is written here: whole, unchanged, readable, and
+   with the address in full. Words that leave the name Tessel out, such as
+   "a player by Patrick" or "the original project", do not stand in for it,
+   and neither does the copyright notice alone. Other credits may be added
+   beside it.
+
+2. Origin (section 7, c).
+   The origin of this material must not be misrepresented. A changed version
+   must be marked as changed, with the date, and must not be passed off as
+   Tessel itself or as the work of its authors.
+
+3. Names and marks (section 7, e).
+   This licence gives no right to the name "Tessel", the Tessel icon or the
+   Tessel logo, other than to say where a work comes from as term 1 asks.
+   A changed version that is published needs a name and an icon of its own.
+
+
+SERVICES ARE NOT PART OF THE SOFTWARE
+
+The licence covers the code. It does not cover the services the Tessel
+project runs for the builds it publishes itself: the send relay at
+tessel-send.patrick-stel.workers.dev and the page at tessel.madebypatrick.nl.
+A changed or renamed version must not use them: deploy your own relay
+(send-relay/ is the complete recipe) and put your own address in your build.
+Requests from other builds may be refused without notice.
+
+
+EARLIER VERSIONS
+
+Tessel up to and including 1.58.1, Tessel Lite up to and including 1.1.1 and
+the transcode server up to and including 1.12.0 were published under the MIT
+License. That licence, with its copyright notice, is in LICENSES/MIT.txt.
+Contributions that were received under it stay available under it, and are
+part of Tessel here under the terms above, which the MIT License allows.
+
+
+THIRD-PARTY WORK
+
+Parts of what Tessel ships are the work of others, under their own licences:
+
+- tizen-app/vendor/jassub/: JASSUB, libass and the libraries and fonts they
+  come with. See tizen-app/vendor/jassub/README.md and the COPYRIGHT file
+  in that folder.
+- tizen-app/js/qrcode.js: QR Code Generator, Copyright (c) 2009 Kazuhiko
+  Arase, MIT License.
+- The icon shapes in tizen-app/js/icons.js: Lucide, ISC License, with parts
+  from Feather, MIT License. The notices are in that file.
+- The ffmpeg and ffprobe programs that come with the transcode server zips
+  and the Android app: FFmpeg, under the GNU GPL as built (version 3 for
+  the builds in the zips, version 2 or later for the Android app), with
+  x264 (GNU GPL version 2 or later). Their licence text travels with them.

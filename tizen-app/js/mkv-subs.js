@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* MKV / WebM embedded-subtitle extractor.
  *
  * Mirrors mp4-subs.js but for the EBML container.  Walks the Segment ->

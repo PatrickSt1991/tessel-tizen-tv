@@ -446,3 +446,14 @@ macOS and `mediacodec` in the Android app.
   encoders top out there), and lossless formats stay lossy after the re-encode.
 - USB relay needs the TV app to be open — it's the app's background service that
   serves the file, so the box can't pull from a TV sitting in standby.
+
+## Licence
+
+The transcode server is part of Tessel: GNU General Public License, version 3
+or later, with the additional terms in [NOTICE](../NOTICE). The text is in
+[LICENSE](../LICENSE); both files are in every zip. A version that is based on
+it says so, has a name of its own and runs its own send relay.
+
+The ffmpeg and ffprobe in the Windows and Linux zips are BtbN's GPL builds;
+their licence text is `FFMPEG_LICENSE.txt` in the zip. The Docker image uses
+Debian's ffmpeg package.

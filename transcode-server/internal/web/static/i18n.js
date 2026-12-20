@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 'use strict';
 // Setup-page strings, looked up by key — the same scheme as the TV app's
 // tizen-app/js/i18n.js.  i18n/en.json is the English source every translation works

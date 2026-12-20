@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Top-level app coordinator: state, view transitions, action dispatch.
  *
  * Views (mutually exclusive):
@@ -120,7 +122,9 @@
             var dir = ref.path.replace(/\/[^\/]*$/, '');
             return (srv && srv.host ? '\\\\' + srv.host + '\\' + srv.share : '') + dir.replace(/\//g, '\\');
         }
-        var usb = UsbPaths.split(u);
+        // A file on a drive that is read through the background service:
+        // the drive and folder, not the service's address (issue #261).
+        var usb = UsbPaths.split(u) || UsbPaths.split(UsbPaths.servicePath(u));
         if (usb) return 'USB' + usb.rest.replace(/\/[^\/]*$/, '');
         var m = /^([a-z]+):\/\/([^\/?#]*)([^?#]*)/i.exec(u);
         if (m && /^file$/i.test(m[1])) return m[3].replace(/\/[^\/]*$/, '');
@@ -3368,7 +3372,7 @@
         renderPairingBlock();
         renderTvInfo();
         var version = (typeof TvInfo !== 'undefined' && TvInfo.getAppVersion) ? TvInfo.getAppVersion() : '';
-        document.getElementById('settings-version').textContent = version ? 'Tessel ' + version : '';
+        document.getElementById('settings-version').textContent = (version ? 'Tessel ' + version : 'Tessel') + ' \u00b7 GPL-3.0-or-later';
         if (group) revealSettingsGroup(group);
     }
 
@@ -3578,6 +3582,9 @@
             var rows = [];
             function row(k, v) { rows.push('<div class="row"><div class="k">' + escapeHtml(k) + '</div><div class="v">' + escapeHtml(v || '—') + '</div></div>'); }
             row(I18n.t('tv.appVersion'),   TvInfo.getAppVersion() || '—');
+            // The notices the licence asks an app to show (NOTICE, term 1).
+            row(I18n.t('tv.licence'),      'GNU GPL version 3 or later, without warranty');
+            row(I18n.t('tv.source'),       'github.com/PatrickSt1991/tessel-tizen-tv');
             row(I18n.t('tv.model'),        pInfo.realModel || b.model || '—');
             row(I18n.t('tv.marketingName'), pInfo.tvName    || b.buildDescription || '—');
             row(I18n.t('tv.firmware'),     pInfo.firmwareVersion || b.buildVersion || '—');

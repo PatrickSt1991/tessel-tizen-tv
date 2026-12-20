@@ -80,6 +80,10 @@ jobs:
           rm -rf tizen-app/.buildResult/service/*
           node scripts/bundle-service.js tizen-app/.buildResult/service/service.js
 
+      # The licence (GPL-3.0-or-later) and its notice travel with the package.
+      - name: Licence and notice into the package
+        run: cp LICENSE NOTICE tizen-app/.buildResult/
+
       - name: Sign + package WGT (non-interactive via expect)
         run: |
           cat > package.exp << 'EOF'
@@ -241,6 +245,7 @@ jobs:
 
             ## Whats in this build
             - All sources at the matching commit
+            - Licence: GNU GPL, version 3 or later, with the additional terms in [`NOTICE`](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/NOTICE). Both files are inside the `.wgt`.
             - Output: `tessel.wgt`
             - Third-party: the optional full ASS typesetting uses JASSUB / libass, which includes FriBidi (LGPL-2.1-or-later). Notices, licence texts and source locations are inside the `.wgt` under `vendor/jassub/` and in [`tizen-app/vendor/jassub/README.md`](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/tizen-app/vendor/jassub/README.md). Their complete source is attached to this release as `jassub-1.8.8-source.tar.xz`.
             - Transcode server: `${{ steps.server.outputs.tag || 'none' }}` (native `tessel-transcode-*.zip` and Android `tessel-transcode-android-arm64.apk` attached; Docker users pull `ghcr.io/patrickst1991/tessel-transcode`)

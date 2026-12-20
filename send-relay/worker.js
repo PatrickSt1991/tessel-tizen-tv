@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Tessel send relay: a Cloudflare Worker that carries an address from the
  * "Send to TV" page to the TV.
  *

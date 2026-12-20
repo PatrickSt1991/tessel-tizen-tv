@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* i18n.js — every user-facing string, looked up by key.
  *
  * The English text lives in i18n/en.json, the source every translation works

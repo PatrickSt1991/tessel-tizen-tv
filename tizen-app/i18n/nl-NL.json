@@ -329,6 +329,8 @@
   "err.networkHint": "De tv kan de bron niet bereiken.  Controleer de URL, of de server draait en of uw tv netwerktoegang heeft.",
   "repeat.one": "Eén herhalen",
   "tv.appVersion": "Tessel-versie",
+  "tv.licence": "Licentie",
+  "tv.source": "Broncode",
   "tv.model": "Model",
   "tv.marketingName": "Handelsnaam",
   "tv.firmware": "Firmware",

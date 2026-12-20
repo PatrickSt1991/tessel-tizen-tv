@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* breadcrumb.js — where a list is, as "Servers › Synology › Video" instead
  * of the raw path (issue #226).
  *

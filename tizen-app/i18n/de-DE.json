@@ -348,6 +348,8 @@
   "err.networkHint": "Der TV konnte die Quelle nicht erreichen.  Prüfen Sie die URL, ob der Server läuft und ob Ihr TV Netzwerkzugang hat.",
   "repeat.one": "Einen wiederholen",
   "tv.appVersion": "Tessel-Version",
+  "tv.licence": "Lizenz",
+  "tv.source": "Quellcode",
   "tv.model": "Modell",
   "tv.marketingName": "Handelsname",
   "tv.firmware": "Firmware",

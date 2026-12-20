@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
 # Builds the Go transcode server for Android arm64 as libtessel.so (see
 # build-ffmpeg.sh for why an executable wears a .so name).
 #
