@@ -37,6 +37,16 @@ Cast from another device**, together with a QR code. Scan the QR (or enter the
 code once — the browser remembers it) and you're paired. The topic is
 `vlctv-<code>`.
 
+## Pairing a transcode server by code
+
+The same relay carries the one message that pairs a
+[transcode server](../transcode-server/README.md) by code: the server says
+where on the home network it is (`POST /vlctv-<code>-srv`), and the TV with
+that code reads it. The relay takes that only from a program, never from a web
+page, and only if the address is one on a home network. The server tells
+ntfy.sh as well, and the TV asks there second, so a server and a TV of
+different ages still find each other.
+
 ## Host the device page
 
 The page is `docs/index.html` (plus `icon.png`). Serve it over **HTTPS** at the

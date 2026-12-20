@@ -11,6 +11,9 @@
  *   POST /vlctv-<code>            body: the address, as text    (the page)
  *   GET  /vlctv-<code>/json       the last address sent         (the TV)
  *
+ *   POST /vlctv-<code>-srv        a transcode server saying where it is
+ *   GET  /vlctv-<code>-srv/json   that, for the TV that is pairing with it
+ *
  * The address is kept here, per pairing code, for twelve hours, and the TV
  * reads it here.  The answer to the TV has the shape of ntfy's own poll
  * answer, so an app reads either the same way.
@@ -32,6 +35,57 @@ const ORIGINS = [
 const TOPIC_RE   = /^vlctv-[A-Za-z0-9_-]{4,64}$/;
 const ADDRESS_RE = /^[a-z][a-z0-9+.-]*:\/\/\S+$/i;      // one address, no spaces or line breaks
 const MAX_BYTES  = 4096;
+
+/* Pairing a transcode server by code: the server says where on the home
+ * network it is, the TV with that code reads it.  That used to go over
+ * ntfy.sh alone, which has said more of its anonymous use may be closed
+ * (blog.ntfy.sh, 16 December 2026).
+ *
+ * ntfy.sh closed its door to web pages because hacked sites sent what they
+ * stole through it.  This door takes nothing of the kind: not from a browser
+ * at all (a browser cannot leave Origin off a post to another site), and only
+ * an announcement of fixed shape, whose address must be one on a home
+ * network. */
+const SRV_RE      = /-srv$/;
+const SRV_TYPES   = ['vlc-tv-transcode-server', 'transcode-server'];
+const SRV_URL_RE  = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(:\d{1,5})?$/;
+const SRV_TOKEN_RE = /^[A-Za-z0-9_-]{0,256}$/;
+const SRV_MAX_BYTES = 1024;
+const SRV_NAME_MAX  = 80;
+
+// 10.x, 172.16-31.x, 192.168.x, 169.254.x, 100.64-127.x (carrier and VPN ranges), 127.x
+function homeAddress(url) {
+    const m = SRV_URL_RE.exec(url);
+    if (!m) return false;
+    const a = +m[1], b = +m[2];
+    if (+m[1] > 255 || +m[2] > 255 || +m[3] > 255 || +m[4] > 255) return false;
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+           (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+}
+/* The announcement as it is kept, or null when it is not one. */
+function announcement(text) {
+    let a;
+    try { a = JSON.parse(text); } catch (e) { return null; }
+    if (!a || typeof a !== 'object' || SRV_TYPES.indexOf(a.type) < 0) return null;
+    if (typeof a.url !== 'string' || !homeAddress(a.url)) return null;
+    const token = a.token === undefined ? '' : a.token;
+    if (typeof token !== 'string' || !SRV_TOKEN_RE.test(token)) return null;
+    const name = String(a.name === undefined ? '' : a.name).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, SRV_NAME_MAX);
+    return JSON.stringify({ type: a.type, url: a.url, token: token, name: name });
+}
+async function announce(request, topic, io) {
+    // A browser sends at least one of these with a post to another site.
+    if (request.headers.get('Origin') || request.headers.get('Sec-Fetch-Site') || request.headers.get('Referer'))
+        return answer(403, 'not from a web page');
+    if (Number(request.headers.get('Content-Length') || 0) > SRV_MAX_BYTES) return answer(413, 'too long');
+    const text = await request.text();
+    if (text.length > SRV_MAX_BYTES) return answer(413, 'too long');
+    const kept = announcement(text);
+    if (!kept) return answer(400, 'not a server announcement');
+    try { await io.store.put(topic, { address: kept, time: (io.now || Date.now)() }); }
+    catch (e) { return answer(503, 'try again'); }
+    return answer(200, 'kept');
+}
 const KEEP_MS    = 12 * 60 * 60 * 1000;                  // as long as ntfy.sh keeps a message
 
 /* ntfy.sh counts requests per address it is called from (60 in five minutes),
@@ -118,6 +172,8 @@ export async function handle(request, io) {
         if (parts.length !== 2 || parts[1] !== 'json' || !TOPIC_RE.test(topic)) return answer(404, 'nothing here');
         return read(topic, io);
     }
+    if (request.method === 'POST' && parts.length === 1 && TOPIC_RE.test(topic) && SRV_RE.test(topic))
+        return announce(request, topic, io);
     if (request.method === 'OPTIONS')
         return allowed ? new Response(null, { status: 204, headers: cors(allowed) }) : answer(403, 'not from this page');
     if (request.method !== 'POST')  return answer(405, 'POST only', allowed);
