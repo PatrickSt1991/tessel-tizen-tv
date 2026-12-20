@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 'use strict';
 // Setup-page logic. Plain fetch + DOM — no build step, served from the binary.
 

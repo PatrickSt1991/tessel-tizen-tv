@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* The worker ass-render.js starts (issue #241).  JASSUB's own worker loads
  * its .wasm with WebAssembly.instantiateStreaming(fetch(url)), and fetch()
  * can't read the files of an installed TV app.  An XMLHttpRequest can, so

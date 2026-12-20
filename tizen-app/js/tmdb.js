@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Film and series details from The Movie Database (issue #237), for videos
  * that have no poster or details file next to them (media-meta.js shows
  * those).  Behind Settings → Film and episode info in folders, and only with

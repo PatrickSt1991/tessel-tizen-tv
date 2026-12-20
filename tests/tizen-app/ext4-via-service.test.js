@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* An ext4 drive on an S95B (issue #237): tizen.filesystem lists the drive
  * but listFiles on it never answers.  The background service's Node fs can
  * read it, so the folder is asked of the service when the TV stays quiet

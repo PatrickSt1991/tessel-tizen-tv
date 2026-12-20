@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 'use strict';
 
 /* Issue #165: Polish subtitles come as .txt files in MicroDVD, MPL2 or

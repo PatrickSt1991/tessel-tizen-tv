@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* media-info.js — reads and caches metadata from a file's container header:
  * duration, video codec and size, HDR, audio and subtitle tracks.  The
  * browser uses the duration for its length column.

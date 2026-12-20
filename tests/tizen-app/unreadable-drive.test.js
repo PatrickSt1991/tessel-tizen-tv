@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* A drive the TV lists but won't read (issue #237): an ext4 disk on an
  * S95B, where listFiles answers with neither files nor an error.  The
  * folder view has to hear about that silence instead of waiting forever. */

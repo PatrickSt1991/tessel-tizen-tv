@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Which subtitle files belong to which video in a folder.
  *
  * The strict rule is the one every player uses: Film.srt or Film.en.srt next

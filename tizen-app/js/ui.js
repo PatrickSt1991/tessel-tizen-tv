@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Focus management + view switching + toast.
  *
  * Focus model: every "focusable" widget has tabindex (or is a <button>/<input>);

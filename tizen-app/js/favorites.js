@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* favorites.js — folders the user pinned to the Favorites tile (issue #140).
  *
  * The next episode of a show sits in a folder several levels down a share;

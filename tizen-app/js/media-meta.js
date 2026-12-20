@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Film and episode details from the files a library manager leaves next to
  * a video (issue #203): a picture in the row, and a panel beside the list
  * with title, year, plot, genre, cast, director, runtime and rating of the

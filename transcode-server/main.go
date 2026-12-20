@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE.
+
 // tessel-transcode — a tiny self-hosted companion for the Tessel Tizen TV app.
 //
 // It reads media from your SMB share, transcodes only what the TV can't decode

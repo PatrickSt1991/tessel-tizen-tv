@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* osd-format.js — what the player's bars say about the file, worked out
  * apart from the page so it can be tested (issue #226).
  *

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* ASS / SSA text styling → renderable runs.
  *
  * Both subtitle paths used to throw every override tag away

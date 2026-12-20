@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Keeps the TV from putting its screensaver over a still picture while the
  * app is showing one on purpose — the picture slideshow (issues #115, #126).
  *

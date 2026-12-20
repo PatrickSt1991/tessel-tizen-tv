@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Which chapters of a file are worth an offer to skip (issue #253).
  *
  * The only source is the file itself: the chapters whoever made it wrote

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* A USB drive is not mounted under the same name every time (issue #181):
  * what the app remembers about a file has to survive USBDriveB1 becoming
  * USBDriveA1. */

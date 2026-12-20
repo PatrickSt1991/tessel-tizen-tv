@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Full ASS typesetting (issue #241): the parts of ass-render.js that run
  * without a browser.  The renderer itself is libass in a worker. */
 'use strict';

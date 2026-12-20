@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* The relay between the "Send to TV" page and the TV (issue #256): what it
  * keeps and passes on, what it hands the TV, and what it turns away.  ntfy.sh
  * and the store are stood in for by functions that record what they got. */

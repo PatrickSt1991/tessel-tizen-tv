@@ -3,7 +3,8 @@
 Used by `js/ass-render.js` for *Settings → Subtitles → ASS subtitles → Full
 typesetting* (issue #241). Nothing here is loaded unless that setting is on.
 
-Tessel itself is MIT licensed. The files in this folder are third-party work
+Tessel itself is under the GNU GPL, version 3 or later (see `LICENSE` and
+`NOTICE` at the top of the repository). The files in this folder are third-party work
 under their own licences, shipped unmodified. Tessel's code does not link
 with them: it starts the worker and exchanges messages with it.
 
@@ -16,7 +17,7 @@ with them: it starts the worker and exchanges messages with it.
 | `default.woff2` | Liberation Sans 2.00.5, the font for lines whose own font is missing | SIL OFL 1.1, text in `OFL.txt` |
 | `cjk.woff2` | Noto Sans JP 2.004 Regular, cut down to Latin, kana, kanji and CJK punctuation; the fallback font instead of Liberation Sans when a script has Japanese text (issue #241). Not taken from the JASSUB package, see below | SIL OFL 1.1, text in `OFL-NotoSansJP.txt` |
 | `COPYRIGHT` | every copyright notice and licence text of the `.wasm` files, as upstream ships it | |
-| `tessel-worker.js` | Tessel's own (MIT), see below | MIT |
+| `tessel-worker.js` | Tessel's own, see below | GPL-3.0-or-later |
 
 The `.wasm` files are built from:
 

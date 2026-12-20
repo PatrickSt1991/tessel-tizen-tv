@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Patrick and the Tessel contributors. See NOTICE. */
 /* Back up and restore Tessel's own data as tessel-backup.json on a USB stick
  * (issue #115) or at the top of an SMB share (issue #132).
  *
