@@ -203,7 +203,7 @@ Two fallbacks, in order of preference:
    discovery needed — this also covers the case where the box is on a different
    subnet but still routable.
 2. **Pair with a code.** The original method, under *Pair with a code instead*
-   on this page. It relays through ntfy.sh, so both ends need working internet,
+   on this page. It relays through Tessel's send relay and ntfy.sh, so both ends need working internet,
    and the order matters: enter the TV's code here and press **Pair** *before*
    pressing **Pair with a code** on the TV.
 

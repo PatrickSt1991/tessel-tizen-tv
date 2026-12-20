@@ -20,6 +20,10 @@ var TranscodeServer = (function () {
 
     var STORE_KEY = 'vlctv_server_v1';
     var NTFY_BASE = 'https://ntfy.sh';
+    /* Where a server from now on also announces itself: the relay of
+     * js/url-drop.js (send-relay/worker.js), asked first.  ntfy.sh, where
+     * every server before that announces itself, is asked second. */
+    var RELAY_BASE = 'https://tessel-send.patrick-stel.workers.dev';
     var SVC_BASE  = 'http://127.0.0.1:8127';   // the smbproxy background service
     function getSvcBase() { return (typeof SMB !== 'undefined' && SMB.getBase) ? SMB.getBase() : SVC_BASE; }
     var RELAY_KEY = 'vlctv_relay_key_v1';      // random secret guarding the relay
@@ -854,11 +858,20 @@ var TranscodeServer = (function () {
 
     /* Pull the announcement and store it. cb(err, announce). */
     function pair(cb) {
-        var url = NTFY_BASE + '/' + encodeURIComponent(topic()) + '/json?poll=1';
-        log('pair GET ' + url);
-        xhrGet(url, function (err, text) {
+        var path = '/' + encodeURIComponent(topic()) + '/json?poll=1';
+        function ask(base, done) {
+            log('pair GET ' + base + path);
+            xhrGet(base + path, function (err, text) { done(err, err ? null : parseLatestAnnounce(text)); });
+        }
+        ask(RELAY_BASE, function (relayErr, found) {
+            if (found) return got(null, found);
+            ask(NTFY_BASE, function (ntfyErr, old) {
+                // An error only when neither could be asked.
+                got(relayErr && ntfyErr ? relayErr : null, old);
+            });
+        });
+        function got(err, ann) {
             if (err) return cb(err);
-            var ann = parseLatestAnnounce(text);
             if (!ann) return cb(new Error(I18n.t('srv.err.noAnnounce')));
             // No api field here: the ntfy announcement predates it, so the
             // first thing that needs to drive this server will probe for it.
@@ -866,7 +879,7 @@ var TranscodeServer = (function () {
             log('paired with ' + ann.name + ' @ ' + ann.url);
             refreshApiVersion();
             cb(null, ann);
-        });
+        }
     }
 
     /* ── Settings UI wiring ─────────────────────────────────────────────── */
@@ -1086,7 +1099,7 @@ var TranscodeServer = (function () {
             });
         });
         if (pairBtn) pairBtn.addEventListener('click', function onPair() {
-            if (typeof NetworkAccess !== 'undefined' && !NetworkAccess.check(NTFY_BASE, I18n.t('srv.pair'), onPair)) return;
+            if (typeof NetworkAccess !== 'undefined' && !NetworkAccess.check(RELAY_BASE, I18n.t('srv.pair'), onPair)) return;
             if (typeof UI !== 'undefined' && UI.toast) UI.toast(I18n.t('srv.pairSearching'));
             pair(function (err, ann) {
                 if (err) { if (UI && UI.toast) UI.toast(I18n.t('srv.pairFailed', err.message)); return; }

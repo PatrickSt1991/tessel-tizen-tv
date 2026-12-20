@@ -1,7 +1,13 @@
 // Package pair implements the TV handshake. It reuses the app's existing
-// ntfy.sh pairing-code transport (see the TV app's url-drop.js): the TV mints a
-// long code and shows it; here we publish this server's LAN URL + token to the
+// pairing-code transport (see the TV app's url-drop.js): the TV mints a long
+// code and shows it; here we publish this server's LAN URL + token to the
 // derived topic so the TV can discover and save it.
+//
+// The announcement goes to two places. Tessel's own relay (send-relay/ in the
+// repository) is where a TV from 1.58.1 looks first. ntfy.sh is where every TV
+// before that looks, and was the only place until ntfy.sh said, in December
+// 2026, that more of its anonymous use may be closed off. One of the two taking
+// it is enough for a pairing.
 //
 // A SEPARATE topic suffix ("-srv") is used so a server announcement never
 // collides with the "Get URL from device" play feature, which polls the bare
@@ -20,7 +26,11 @@ import (
 	"time"
 )
 
-const ntfyBase = "https://ntfy.sh"
+// Variables so the tests can point them at a server of their own.
+var (
+	relayBase = "https://tessel-send.patrick-stel.workers.dev"
+	ntfyBase  = "https://ntfy.sh"
+)
 
 // Announce is the JSON the TV receives and stores.
 type Announce struct {
@@ -42,9 +52,32 @@ func Publish(ctx context.Context, code, serverURL, token string) error {
 	ann := Announce{Type: "vlc-tv-transcode-server", URL: serverURL, Token: token, Name: Hostname()}
 	body, _ := json.Marshal(ann)
 
+	// Both at once: neither waits for the other, and a TV of either age finds it.
+	type result struct {
+		where string
+		err   error
+	}
+	results := make(chan result, 2)
+	go func() { results <- result{"the relay", post(ctx, relayBase, code, body)} }()
+	go func() { results <- result{"ntfy.sh", post(ctx, ntfyBase, code, body)} }()
+	var failed []string
+	for i := 0; i < 2; i++ {
+		r := <-results
+		if r.err != nil {
+			failed = append(failed, r.where+": "+r.err.Error())
+		}
+	}
+	if len(failed) == 2 {
+		return fmt.Errorf("could not publish the pairing (%s)", strings.Join(failed, "; "))
+	}
+	return nil
+}
+
+// post sends the announcement to one of the two places.
+func post(ctx context.Context, base, code string, body []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ntfyBase+"/"+topicFor(code), bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/"+topicFor(code), bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -57,7 +90,7 @@ func Publish(ctx context.Context, code, serverURL, token string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("ntfy returned %s", resp.Status)
+		return fmt.Errorf("answered %s", resp.Status)
 	}
 	return nil
 }
