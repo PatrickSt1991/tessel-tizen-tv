@@ -120,7 +120,10 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var NTFY = 'https://ntfy.sh';
+  /* The address goes to the TV over ntfy.sh, by way of a small relay
+     (send-relay/worker.js): ntfy.sh refuses what a web page on another site
+     posts to it directly (issue #256). */
+  var RELAY = 'https://tessel-send.REPLACE-ME.workers.dev';
   var LS_CODE = 'vlctv_drop_code';
 
   var fromHash = (location.hash || '').replace('#', '').trim();
@@ -144,10 +147,11 @@
     if (!code) { setStatus('Enter the pairing code first', 'bad'); $('code').focus(); return; }
     if (!url)  { setStatus('Paste a URL first', 'bad'); $('url').focus(); return; }
     persist(code); setStatus('Sending\u2026', ''); $('send').disabled = true;
-    fetch(NTFY + '/' + encodeURIComponent('vlctv-' + code), {
-      method: 'POST', body: url, headers: { 'Title': 'Tessel URL' }
-    })
-    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status);
+    fetch(RELAY + '/' + encodeURIComponent('vlctv-' + code), { method: 'POST', body: url })
+    .then(function (r) {
+      if (r.status === 400) throw new Error('that is not a full address or pairing code');
+      if (r.status === 429) throw new Error('too many at once, try again in a minute');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       setStatus('Sent \u2014 now press \u201CGet URL from device\u201D on the TV (\u201CFrom phone\u201D in Tessel Lite)', 'ok'); })
     .catch(function (e) { setStatus('Failed to send (' + e.message + ')', 'bad'); })
     .then(function () { $('send').disabled = false; });

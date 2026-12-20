@@ -9,6 +9,8 @@ on:
       - 'tests/tizen-lite/**'
       - 'scripts/**'
       - 'tests/scripts/**'
+      - 'send-relay/**'
+      - 'tests/send-relay/**'
       - 'transcode-server/internal/web/static/**'
       - '.github/workflows/tizen-app-tests.yml'
   push:
@@ -20,6 +22,8 @@ on:
       - 'tests/tizen-lite/**'
       - 'scripts/**'
       - 'tests/scripts/**'
+      - 'send-relay/**'
+      - 'tests/send-relay/**'
       - 'transcode-server/internal/web/static/**'
       - '.github/workflows/tizen-app-tests.yml'
 
@@ -36,4 +40,4 @@ jobs:
           node-version: '22'
 
       - name: Run subtitle tests
-        run: node --test tests/tizen-app/*.test.js tests/tizen-lite/*.test.js tests/scripts/*.test.js
+        run: node --test tests/tizen-app/*.test.js tests/tizen-lite/*.test.js tests/scripts/*.test.js tests/send-relay/*.test.mjs
