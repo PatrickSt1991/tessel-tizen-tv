@@ -91,7 +91,7 @@ Built on Samsung's AVPlay API.
 Tessel is free software under the **GNU General Public License, version 3 or later** ([LICENSE](LICENSE)), with the additional terms in [NOTICE](NOTICE). In short:
 
 - You may use, study, change and share it. If you pass it on, changed or not, it stays under the same licence and the source goes with it.
-- A version that is based on Tessel says so: it keeps the notices and shows *Based on Tessel by Patrick, https://github.com/PatrickSt1991/tessel-tizen-tv* where the app shows its version and in its README.
+- A version that is based on Tessel says so: it keeps the notices and shows *Based on Tessel by Patrick, https://github.com/PatrickSt1991/tessel-tizen-tv* where the app shows its version and in its README. That line as it is, with the name Tessel in it: "a player by Patrick" does not stand in for it.
 - A changed version that is published has a name and an icon of its own, and runs its own [send relay](send-relay/): the relay and the page at tessel.madebypatrick.nl are for the builds this project publishes.
 
 This holds from Tessel 1.58.2, Tessel Lite 1.1.2 and transcode server 1.12.1 on. The versions before those were published under the MIT License, whose text is kept in [LICENSES/MIT.txt](LICENSES/MIT.txt).
