@@ -9,11 +9,20 @@ import { handle } from '../../send-relay/worker.js';
 const PAGE = 'https://tessel.madebypatrick.nl';
 const HERE = 'https://tessel-send.example.workers.dev';
 
-function ntfy(status) {
+/* Answers in turn with the statuses given (the last one from then on);
+ * 0 stands for a request that fails or hangs. */
+function ntfy() {
+    const statuses = [].slice.call(arguments);
     const sent = [];
-    const send = async function (url, init) { sent.push({ url: url, init: init }); return new Response('{}', { status: status || 200 }); };
+    const send = async function (url, init) {
+        sent.push({ url: url, init: init });
+        const status = statuses.length > 1 ? statuses.shift() : (statuses[0] === undefined ? 200 : statuses[0]);
+        if (!status) throw new Error('no answer');
+        return new Response('{}', { status: status });
+    };
     return { sent: sent, send: send };
 }
+const noPause = function () { return Promise.resolve(); };
 function post(path, body, origin) {
     const headers = {};
     if (origin !== null) headers.Origin = origin || PAGE;
@@ -84,14 +93,38 @@ test('the browser\'s preflight is answered for the page only', async function ()
     assert.strictEqual((await handle(new Request(HERE + '/vlctv-k3j9x0a7bq', { headers: { Origin: PAGE } }), n.send)).status, 405);
 });
 
-test('ntfy.sh busy or down is said so, with the page still able to read the answer', async function () {
+test('ntfy.sh busy or hanging on the shared address is tried again', async function () {
+    let n = ntfy(429, 0, 200);
+    let res = await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send, {}, noPause);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(n.sent.length, 3);
+    assert.ok(n.sent[0].init.signal, 'each try is cut short if it hangs');
+});
+
+test('ntfy.sh busy or down for good is said so, with the page still able to read the answer', async function () {
     let n = ntfy(429);
-    let res = await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send);
+    let res = await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send, {}, noPause);
     assert.strictEqual(res.status, 429);
     assert.strictEqual(res.headers.get('Access-Control-Allow-Origin'), PAGE);
-    n = ntfy(403);
-    assert.strictEqual((await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send)).status, 502);
-    res = await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), async function () { throw new Error('down'); });
+    assert.strictEqual(n.sent.length, 4, 'after four tries');
+
+    n = ntfy(0);
+    res = await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send, {}, noPause);
     assert.strictEqual(res.status, 502);
     assert.strictEqual(res.headers.get('Access-Control-Allow-Origin'), PAGE);
+});
+
+test('a refusal is not tried again', async function () {
+    const n = ntfy(403);
+    assert.strictEqual((await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send, {}, noPause)).status, 502);
+    assert.strictEqual(n.sent.length, 1);
+});
+
+test('an ntfy.sh token, when one is set, goes with the request', async function () {
+    let n = ntfy();
+    await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send, { NTFY_TOKEN: 'tk_example' }, noPause);
+    assert.strictEqual(n.sent[0].init.headers.Authorization, 'Bearer tk_example');
+    n = ntfy();
+    await handle(post('/vlctv-k3j9x0a7bq', 'https://example.com/a.mp4'), n.send, {}, noPause);
+    assert.strictEqual(n.sent[0].init.headers.Authorization, undefined);
 });

@@ -52,7 +52,15 @@ npx wrangler deploy
 ```
 
 That prints the Worker's address (`https://tessel-send.<account>.workers.dev`).
-Put it in `RELAY` in `docs/index.html`. The Worker only answers the pages
+Put it in `RELAY` in `docs/index.html`.
+
+ntfy.sh counts requests per address it is called from, and a Worker calls from
+addresses it shares with every other Worker, some of which are over ntfy's
+limit at any moment. The relay tries a send up to four times, which got 18 of
+20 through when measured; the page asks to try again for the rest. To take the
+shared address out of it, make a free account on ntfy.sh, create an access
+token there and give it to the Worker: `npx wrangler secret put NTFY_TOKEN`.
+The requests then count against that account. The Worker only answers the pages
 listed in `ORIGINS` at the top of `worker.js`: add yours there if you host the
 device page under another name. The free Workers plan is far more than this
 needs.

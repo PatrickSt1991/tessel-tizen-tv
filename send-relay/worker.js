@@ -25,6 +25,20 @@ const TOPIC_RE   = /^vlctv-[A-Za-z0-9_-]{4,64}$/;
 const ADDRESS_RE = /^[a-z][a-z0-9+.-]*:\/\/\S+$/i;      // one address, no spaces or line breaks
 const MAX_BYTES  = 4096;
 
+/* ntfy.sh counts requests per address it is called from (60 in five minutes),
+ * and a Worker calls from addresses it shares with every other Worker: some
+ * of them are over that limit at any moment, and measured on the first day
+ * one send in three came back 429 or hung.  So a send is tried a few times,
+ * each try cut short if it hangs.  A second copy of the same address on the
+ * topic does no harm: the TV plays the last one.
+ *
+ * With an ntfy.sh access token in the secret NTFY_TOKEN (wrangler secret put
+ * NTFY_TOKEN) the requests count against that account instead of the shared
+ * address. */
+const TRIES      = 4;
+const TRY_MS     = 4000;
+const PAUSE_MS   = 250;
+
 function cors(origin) {
     return {
         'Access-Control-Allow-Origin':  origin,
@@ -40,7 +54,8 @@ function answer(status, text, origin) {
     return new Response(text, { status: status, headers: headers });
 }
 
-export async function handle(request, send) {
+export async function handle(request, send, env, pause) {
+    pause = pause || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     const origin  = request.headers.get('Origin') || '';
     const allowed = ORIGINS.indexOf(origin) >= 0 ? origin : '';
     const topic   = decodeURIComponent(new URL(request.url).pathname.slice(1));
@@ -57,21 +72,27 @@ export async function handle(request, send) {
     if (address.length > MAX_BYTES) return answer(413, 'address too long', allowed);
     if (!ADDRESS_RE.test(address))  return answer(400, 'not an address', allowed);
 
-    let res;
-    try {
-        res = await send(NTFY + '/' + encodeURIComponent(topic), {
-            method:  'POST',
-            body:    address,
-            headers: { 'Title': 'Tessel URL', 'Content-Type': 'text/plain; charset=utf-8' }
-        });
-    } catch (e) {
-        return answer(502, 'ntfy.sh could not be reached', allowed);
+    const headers = { 'Title': 'Tessel URL', 'Content-Type': 'text/plain; charset=utf-8' };
+    if (env && env.NTFY_TOKEN) headers.Authorization = 'Bearer ' + env.NTFY_TOKEN;
+
+    let status = 0;     // ntfy's last answer; 0 when it gave none
+    for (let i = 0; i < TRIES; i++) {
+        if (i) await pause(PAUSE_MS * i);
+        try {
+            const res = await send(NTFY + '/' + encodeURIComponent(topic), {
+                method: 'POST', body: address, headers: headers,
+                signal: AbortSignal.timeout(TRY_MS)
+            });
+            if (res.ok) return answer(200, 'sent', allowed);
+            status = res.status;
+            // Busy or broken may pass; anything else will be the same next time.
+            if (status !== 429 && status < 500) break;
+        } catch (e) { status = 0; }
     }
-    // ntfy's own answer is passed on as a status only: 200, or 429 when it is busy.
-    if (res.ok) return answer(200, 'sent', allowed);
-    return answer(res.status === 429 ? 429 : 502, 'ntfy.sh answered ' + res.status, allowed);
+    if (!status) return answer(502, 'ntfy.sh could not be reached', allowed);
+    return answer(status === 429 ? 429 : 502, 'ntfy.sh answered ' + status, allowed);
 }
 
 export default {
-    fetch(request) { return handle(request, fetch); }
+    fetch(request, env) { return handle(request, fetch, env); }
 };
