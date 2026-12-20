@@ -76,6 +76,19 @@ var LiteCore = (function () {
         return (plain ? 'http' : 'https') + '://ntfy.sh/' + encodeURIComponent('vlctv-' + code) + '/json?poll=1';
     }
 
+    /* Since ntfy.sh stopped taking an address from a web page (issue #256)
+     * the phone page sends it to a relay of our own (send-relay/worker.js),
+     * which keeps the last one and answers a poll the way ntfy.sh does.  It
+     * passes the address on to ntfy.sh too, but that does not always arrive.
+     * So: where to ask, in this order, until one has an address.  The relay
+     * answers on plain http as well, for the set from 2015. */
+    var DROP_RELAY = 'tessel-send.patrick-stel.workers.dev';
+    function dropPollUrls(code) {
+        var path = '/' + encodeURIComponent('vlctv-' + code) + '/json?poll=1';
+        return ['https://' + DROP_RELAY + path, 'http://' + DROP_RELAY + path,
+                dropPollUrl(code), dropPollUrl(code, true)];
+    }
+
     /* The poll answers with one JSON object per line; the last message is the
      * address sent most recently.  '' when nothing is waiting. */
     function parseDrop(text) {
@@ -114,6 +127,7 @@ var LiteCore = (function () {
         DROP_KEY: DROP_KEY,
         dropCode: dropCode,
         dropPollUrl: dropPollUrl,
+        dropPollUrls: dropPollUrls,
         parseDrop: parseDrop,
         formatTime: formatTime,
         percent: percent

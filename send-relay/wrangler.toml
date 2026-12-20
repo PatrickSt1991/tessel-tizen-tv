@@ -1,0 +1,13 @@
+name = "tessel-send"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# The last address sent to each pairing code (class Topic in worker.js).
+[[durable_objects.bindings]]
+name = "TOPICS"
+class_name = "Topic"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Topic"]

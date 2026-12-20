@@ -2,8 +2,8 @@
  *
  *   all    allow every connection
  *   own    allow servers and URLs the user added, on the LAN or the
- *          internet; block third-party services (ntfy.sh, used for
- *          cast-from-phone and code pairing)
+ *          internet; block third-party services (the send relay and
+ *          ntfy.sh, used for cast-from-phone and code pairing)
  *   none   block all network access: only file: URLs play, and the
  *          background service is not started
  *
@@ -20,7 +20,7 @@ var NetworkAccess = (function () {
     /* Levels, from most to least permissive. */
     var LEVELS = ['all', 'own', 'none'];
     /* Third-party hosts the app contacts without the user configuring them. */
-    var SERVICES = ['ntfy.sh'];
+    var SERVICES = ['ntfy.sh', 'tessel-send.patrick-stel.workers.dev'];     // the second: js/url-drop.js
 
     /* Return the host of url, or '' for file:, blob:, data: and relative
      * URLs (they never leave the TV). */

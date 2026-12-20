@@ -115,3 +115,12 @@ test('a poll with no message gives nothing', function () {
 test('the poll address can be asked for over plain http', function () {
     assert.strictEqual(Core.dropPollUrl('abc123defg', true), 'http://ntfy.sh/vlctv-abc123defg/json?poll=1');
 });
+
+test('the relay is asked before ntfy.sh, each over https and then plain http (issue #256)', function () {
+    assert.deepStrictEqual(Core.dropPollUrls('abc123defg'), [
+        'https://tessel-send.patrick-stel.workers.dev/vlctv-abc123defg/json?poll=1',
+        'http://tessel-send.patrick-stel.workers.dev/vlctv-abc123defg/json?poll=1',
+        'https://ntfy.sh/vlctv-abc123defg/json?poll=1',
+        'http://ntfy.sh/vlctv-abc123defg/json?poll=1'
+    ]);
+});
