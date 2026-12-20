@@ -99,6 +99,22 @@ test('forgetUnder() drops everything below a folder, subfolders included, and no
     assert.strictEqual(Object.keys(h.storage.json(h.WATCHED_KEY)).length, 2);
 });
 
+test('marking a file watched by hand finishes it, never played, started or started again', function () {
+    var h = history();
+    h.saveResumePos('half', 20 * MIN, 40 * MIN);
+    h.markWatched('again');
+    h.saveResumePos('again', 10 * MIN, 40 * MIN);
+    ['never', 'half', 'again'].forEach(function (u) {
+        assert.ok(!h.snapshot().state(u).finished, u + ' is not finished before');
+        h.markWatched(u);
+        var st = h.snapshot().state(u);
+        assert.ok(st.watched && st.finished && st.progress === null, u + ' is finished after');
+        assert.strictEqual(h.resumePosFor(u), 0);
+    });
+    assert.deepStrictEqual(h.storage.json(h.RESUME_KEY), {}, 'no position is left to continue from');
+    assert.strictEqual(h.storage.json(h.CLEARED_KEY), undefined, 'a finished file needs no note');
+});
+
 test('a snapshot tells watched, progress and finished apart', function () {
     var h = history();
     h.markWatched('done');
@@ -219,6 +235,15 @@ test('forgetting a USB file or folder works from either mount, old entries inclu
     assert.strictEqual(h.forgetUnder(B1), 1);
     assert.strictEqual(h.resumePosFor(A1 + 'E42.mkv'), 0);
     assert.ok(h.isWatched('file:///opt/media/USBDriveA1/Films/f.mkv'), 'another folder is untouched');
+});
+
+test('marking a USB file watched works from either mount', function () {
+    var h = history();
+    h.saveResumePos(A1 + 'E42.mkv', 10 * MIN, 40 * MIN);
+    h.markWatched(B1 + 'E42.mkv');
+    assert.ok(h.isWatched(A1 + 'E42.mkv'));
+    assert.strictEqual(h.resumePosFor(A1 + 'E42.mkv'), 0, 'the position saved from the other mount is gone');
+    assert.ok(h.snapshot().state(A1 + 'E42.mkv').finished);
 });
 
 test('a file that is not on a USB drive is stored under its uri, as before', function () {

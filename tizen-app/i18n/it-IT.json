@@ -27,6 +27,8 @@
   "hint.play": "riproduci",
   "hint.saveChannel": "salva / rimuovi",
   "hint.favorite": "fissa / sblocca cartella",
+  "hint.markWatched": "segna come visto",
+  "watched.fileMarked": "{0}: segnato come visto",
   "common.loading": "Caricamento…",
   "player.opening": "Apertura del flusso…",
   "player.error": "Errore di riproduzione",
