@@ -1994,6 +1994,19 @@
         var hintFav = document.getElementById('hint-fav');
         var hintForget = document.getElementById('hint-forget');
         var hintMark = document.getElementById('hint-mark');
+        /* ← forget watched and → mark watched act on the focused row alone,
+         * so their hints follow the cursor rather than the list: ← on a file
+         * with history or a folder that may hold some (forgetWatchedRow),
+         * → on a file that isn't finished (markWatchedRow). */
+        function showRowHints(li) {
+            var row = li && li.dataset ? li : null;
+            if (hintForget) hintForget.classList.toggle('hidden',
+                !(row && (row.dataset.seen || (row.dataset.history && row.dataset.dir === '1'))));
+            if (hintMark) hintMark.classList.toggle('hidden', !(row && row.dataset.unfinished));
+        }
+        UI.onFocus(function (el) {
+            showRowHints(el.closest && el.closest('#browse-list') ? el : null);
+        });
         var hintHide = document.getElementById('hint-hide');
         var hintRemove = document.getElementById('hint-remove');
         var hintPlay = document.getElementById('hint-play');
@@ -2012,9 +2025,7 @@
             if (hint) hint.classList.toggle('hidden', !ul.querySelector('li[data-channel]'));
             if (hintFav) hintFav.classList.toggle('hidden', !ul.querySelector('li[data-fav]'));
             if (hintRemove) hintRemove.classList.toggle('hidden', !ul.querySelector('li[data-recent]'));
-            // Also show it for folders, since files below them may have history.
-            if (hintForget) hintForget.classList.toggle('hidden', !ul.querySelector('li[data-seen], li[data-history][data-dir="1"]'));
-            if (hintMark) hintMark.classList.toggle('hidden', !ul.querySelector('li[data-unfinished]'));
+            showRowHints(ul.querySelector('li.focused'));
             if (hintHide) hintHide.classList.toggle('hidden', !ul.querySelector('li[data-dlna-server]'));
             if (filter) filter.classList.toggle('hidden', !ul.querySelector('li[data-playlist]'));
         }).observe(ul, { childList: true });
