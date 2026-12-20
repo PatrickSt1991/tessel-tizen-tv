@@ -249,3 +249,42 @@ test('a Recently Played entry moves with its subtitles and cover; duplicates bec
     assert.strictEqual(same.changed, false);
     assert.deepStrictEqual(same.list, items);
 });
+
+/* Issue #261: a drive the TV can't list is read through the background
+ * service, which answers on more than one address. */
+test('a file read through the service is one file on whichever address the service answered', function () {
+    var q = '/local/file?path=' + encodeURIComponent('/opt/media/USBDriveA1/Films/The Breakfast Club (1985).mkv');
+    var want = 'usb:/Films/The Breakfast Club (1985).mkv';
+    assert.strictEqual(UsbPaths.key('http://127.0.0.1:8127' + q), want);
+    assert.strictEqual(UsbPaths.key('http://localhost:8127' + q), want);
+    assert.strictEqual(UsbPaths.key('http://192.168.1.140:8127' + q), want);
+    // …and the same file as the drive it is on, mounted under another name.
+    assert.strictEqual(UsbPaths.key('http://localhost:8127/local/file?path=' +
+        encodeURIComponent('/opt/media/USBDriveB1/Films/The Breakfast Club (1985).mkv')), want);
+    assert.strictEqual(UsbPaths.servicePath('http://localhost:8127' + q), '/opt/media/USBDriveA1/Films/The Breakfast Club (1985).mkv');
+});
+
+test('the service\'s other addresses are written one way, and nobody else\'s are touched', function () {
+    assert.strictEqual(UsbPaths.key('http://localhost:8127/smb/stream?srv=1&path=%2Fa.mkv'),
+                       'http://127.0.0.1:8127/smb/stream?srv=1&path=%2Fa.mkv');
+    assert.strictEqual(UsbPaths.key('http://127.0.0.1:8127/smb/stream?srv=1&path=%2Fa.mkv'),
+                       'http://127.0.0.1:8127/smb/stream?srv=1&path=%2Fa.mkv');
+    // A path outside the USB mounts keeps its path, on one address.
+    assert.strictEqual(UsbPaths.key('http://localhost:8127/local/file?path=%2Fopt%2Fmedia%2Fdisk%2Fa.mkv'),
+                       'http://127.0.0.1:8127/local/file?path=%2Fopt%2Fmedia%2Fdisk%2Fa.mkv');
+    // Another box on the network that happens to use the port, another port, another host.
+    ['http://192.168.1.50:8127/video.mp4', 'http://localhost:8200/play?path=a.mkv',
+     'http://localhost.example.com:8127/a.mkv', 'https://example.com/a.m3u8'].forEach(function (u) {
+        assert.strictEqual(UsbPaths.key(u), u);
+        assert.strictEqual(UsbPaths.servicePath(u), '');
+    });
+    assert.strictEqual(UsbPaths.servicePath('http://localhost:8127/local/file?path=%E0%A4%A'), '', 'a damaged address');
+});
+
+test('two entries for one film under the service\'s two addresses fold into the newer one', function () {
+    var q = '/local/file?path=' + encodeURIComponent('/opt/media/USBDriveA1/a.mkv');
+    var map = {};
+    map['http://localhost:8127' + q] = { ts: 5 };
+    map['http://127.0.0.1:8127' + q] = { ts: 9 };
+    assert.deepStrictEqual(UsbPaths.foldKeys(map, function (v) { return v.ts; }), { 'usb:/a.mkv': { ts: 9 } });
+});
