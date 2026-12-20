@@ -24,6 +24,13 @@ var UrlDrop = (function () {
 
     var CODE_KEY   = 'urlDropCode';
     var NTFY_BASE  = 'https://ntfy.sh';
+    /* Where the phone page sends the address since ntfy.sh stopped taking
+     * it from a web page (issue #256): a small relay of our own
+     * (send-relay/worker.js), which keeps the last address per code and
+     * answers a poll the way ntfy.sh does.  ntfy.sh is still asked when the
+     * relay has nothing or can't be reached: an address sent there by hand
+     * (curl, the ntfy app) is found as before. */
+    var RELAY_BASE = 'https://tessel-send.patrick-stel.workers.dev';
     // GitHub Pages page users open on their phone (deploy docs/index.html).
     // Before 1.7.0 this was vlc-tizen.madebypatrick.nl, which still redirects
     // here (query and #code intact) for TVs running an older version.
@@ -87,13 +94,28 @@ var UrlDrop = (function () {
     }
 
     /* ── Adapters ─────────────────────────────────────────────────────── */
+    function pollNtfyShaped(base, cb) {
+        var url = base + '/' + encodeURIComponent(topic()) + '/json?poll=1';
+        log('GET ' + url);
+        xhrGet(url, function (err, text) {
+            if (err) return cb(err);
+            cb(null, parseNtfyLatest(text));
+        });
+    }
     var ntfyAdapter = {
+        fetchLatest: function (cb) { pollNtfyShaped(NTFY_BASE, cb); }
+    };
+    /* The relay first, then ntfy.sh.  An error only when neither answered:
+     * one of them down is not the feature down. */
+    var relayAdapter = {
         fetchLatest: function (cb) {
-            var url = NTFY_BASE + '/' + encodeURIComponent(topic()) + '/json?poll=1';
-            log('GET ' + url);
-            xhrGet(url, function (err, text) {
-                if (err) return cb(err);
-                cb(null, parseNtfyLatest(text));
+            pollNtfyShaped(RELAY_BASE, function (relayErr, url) {
+                if (!relayErr && url) return cb(null, url);
+                if (relayErr) log('relay: ' + (relayErr.message || relayErr) + ', asking ntfy.sh');
+                pollNtfyShaped(NTFY_BASE, function (ntfyErr, old) {
+                    if (ntfyErr && relayErr) return cb(relayErr);
+                    cb(null, ntfyErr ? null : old);
+                });
             });
         }
     };
@@ -115,7 +137,7 @@ var UrlDrop = (function () {
         }
     };
 
-    var adapter = ntfyAdapter;
+    var adapter = relayAdapter;
 
     function fetchLatest(cb) {
         try { adapter.fetchLatest(cb); }
@@ -130,6 +152,8 @@ var UrlDrop = (function () {
         phoneUrl:   phoneUrl,
         fetchLatest: fetchLatest,
         // The URL fetchLatest() contacts, for the Network access check.
-        service:    function () { return adapter === n8nAdapter ? N8N_FETCH_URL : NTFY_BASE; }
+        service:    function () { return adapter === n8nAdapter ? N8N_FETCH_URL : adapter === relayAdapter ? RELAY_BASE : NTFY_BASE; }
     };
 })();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = UrlDrop;

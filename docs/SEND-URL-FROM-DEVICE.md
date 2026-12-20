@@ -7,21 +7,30 @@ button, with no account and no app on the device.
 ## How it works
 
 A `.wgt` in the retail WebView can't listen on a socket, so the TV can never be
-a server. Instead the TV is a *client*: the device page sends the URL to a free
-public pub/sub topic on [ntfy.sh](https://ntfy.sh) (no account, no signup), and
-when you press **📲 Get URL from device** on the TV, it does a single GET of
-that topic and plays the most recent URL.
+a server. Instead the TV is a *client*: the device page sends the URL to a
+small relay, which keeps the last one per pairing code, and when you press
+**📲 Get URL from device** on the TV, it does a single GET there and plays it.
 
 ```
- device page (GitHub Pages)  ──POST──▶  send relay  ──POST──▶  ntfy.sh/vlctv-<code>  ◀──GET──  Tessel
+ device page (GitHub Pages)  ──POST──▶  send relay  ◀──GET──  Tessel
+                                            │
+                                            └──POST──▶  ntfy.sh/vlctv-<code>  ◀──GET──  older versions
 ```
 
-The relay in the middle is there because ntfy.sh refuses what a web page on
-another site posts to it (`403 blocked`, since December 2026, issue #256). It
-is a Cloudflare Worker of some sixty lines, `send-relay/worker.js`: it takes a
-pairing topic and one address from the device page and hands them to ntfy.sh,
-server to server. It stores nothing. The TV reads from ntfy.sh directly, so
-every installed version of the app works with it.
+The relay is a Cloudflare Worker, `send-relay/worker.js`. It keeps one address
+per code for twelve hours and nothing else, and it only takes an address from
+the device page.
+
+Until December 2026 there was no relay: the page posted to a public topic on
+[ntfy.sh](https://ntfy.sh) and the TV read it there. ntfy.sh then began to
+refuse what a web page on another site posts to it (`403 blocked`, issue
+#256). Tessel up to 1.57 and Tessel Lite 1.1.0 only know ntfy.sh, so the relay
+passes every address on to it as well, server to server. That copy does not
+always arrive (see "Host the relay"), which is the reason to update. Newer
+versions ask the relay first and ntfy.sh second, so an address sent to ntfy.sh
+by hand still plays:
+
+`curl -d "https://example.com/video.mp4" https://ntfy.sh/vlctv-<code>`
 
 Pairing: each TV mints a long random code once. It's shown in **Settings →
 Cast from another device**, together with a QR code. Scan the QR (or enter the
@@ -52,21 +61,21 @@ npx wrangler deploy
 ```
 
 That prints the Worker's address (`https://tessel-send.<account>.workers.dev`).
-Put it in `RELAY` in `docs/index.html`.
+It goes in three places: `RELAY` in `docs/index.html`, `RELAY_BASE` in
+`tizen-app/js/url-drop.js` (and the `SERVICES` list in `js/network-access.js`),
+and `DROP_RELAY` in `tizen-lite/js/core.js`. The Worker only takes an address
+from the pages listed in `ORIGINS` at the top of `worker.js`: add yours there
+if you host the device page under another name. The free Workers plan is far
+more than this needs.
 
-ntfy.sh counts requests per address it is called from, and a Worker calls from
-addresses it shares with every other Worker, some of which are over ntfy's
-limit at any moment. The relay tries a send up to four times, which got 18 of
-20 through when measured; the page asks to try again for the rest. To take the
-shared address out of it, make a free account on ntfy.sh, create an access
-token there and give it to the Worker: `npx wrangler secret put NTFY_TOKEN`.
-The requests then count against that account. The Worker only answers the pages
-listed in `ORIGINS` at the top of `worker.js`: add yours there if you host the
-device page under another name. The free Workers plan is far more than this
-needs.
-
-Without the page, an address can still be sent by hand:
-`curl -d "https://example.com/video.mp4" https://ntfy.sh/vlctv-<code>`.
+The copy to ntfy.sh, for the older versions: ntfy.sh counts requests per
+address it is called from, and a Worker calls from addresses it shares with
+every other Worker, some of which are over ntfy's limit at any moment. The
+relay tries up to four times, which got 18 of 20 through when measured. To
+take the shared address out of it, make a free account on ntfy.sh, create an
+access token there and give it to the Worker:
+`npx wrangler secret put NTFY_TOKEN`. The requests then count against that
+account.
 
 ## Use it
 
@@ -83,9 +92,9 @@ code is never sent to a third-party QR service.
 
 ## Privacy
 
-A public ntfy topic is readable by anyone who knows the code, which is why the
-code is long and random. Fine for public stream URLs — don't push anything
-secret through it.
+Whoever knows the code can read the address waiting for it, on the relay and
+on ntfy.sh alike, which is why the code is long and random. Fine for public
+stream URLs. Don't push anything secret through it.
 
 ## Own the pipe instead (optional)
 

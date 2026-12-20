@@ -137,18 +137,26 @@ var LiteApp = (function () {
         if (fetching) return;
         fetching = true;
         message('Looking for an address from your phone…');
-        var code = LiteCore.dropCode(localStorage);
-        getText(LiteCore.dropPollUrl(code), function (err, text) {
-            if (!err) return gotDrop(null, text);
-            // https did not work: an old set, or a network that gets in between
-            getText(LiteCore.dropPollUrl(code, true), gotDrop);
-        });
+        var urls = LiteCore.dropPollUrls(LiteCore.dropCode(localStorage));
+        var answered = false, firstErr = null;
+        // The relay, then ntfy.sh, each over https and then plain http (an old
+        // set, or a network that gets in between), until one has an address.
+        function ask(i) {
+            if (i >= urls.length) return gotDrop(answered ? null : firstErr, '');
+            getText(urls[i], function (err, text) {
+                if (err) { firstErr = firstErr || err; return ask(i + 1); }
+                answered = true;
+                if (LiteCore.parseDrop(text)) return gotDrop(null, text);
+                ask(i + 1);
+            });
+        }
+        ask(0);
     }
 
     function gotDrop(err, text) {
         fetching = false;
         if (playing) return;
-        if (err) return message('Could not reach ntfy.sh, which carries the address (' + err + ').');
+        if (err) return message('Could not reach the service that carries the address (' + err + ').');
         var sent = LiteCore.parseDrop(text);
         if (!sent) return message('Nothing has been sent yet. Open ' + PHONE_PAGE + ' on your phone.');
         var url = LiteCore.normalizeUrl(sent);

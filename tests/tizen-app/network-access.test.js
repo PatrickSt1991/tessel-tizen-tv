@@ -33,6 +33,9 @@ test('needs: the TV itself, a server of the user\'s, a third-party service', fun
     assert.strictEqual(n(NTFY), 'all');
     assert.strictEqual(n('https://sub.ntfy.sh/x'), 'all');
     assert.strictEqual(n('https://notntfy.sh/x'), 'own');
+    // The relay the phone page sends to (issue #256) is as much a service as ntfy.sh.
+    assert.strictEqual(n('https://tessel-send.patrick-stel.workers.dev/vlctv-abc/json?poll=1'), 'all');
+    assert.strictEqual(n('https://someone-else.workers.dev/x'), 'own');
 });
 
 test('each level lets through what it promises', function () {
