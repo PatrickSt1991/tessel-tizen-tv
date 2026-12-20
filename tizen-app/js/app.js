@@ -122,7 +122,9 @@
             var dir = ref.path.replace(/\/[^\/]*$/, '');
             return (srv && srv.host ? '\\\\' + srv.host + '\\' + srv.share : '') + dir.replace(/\//g, '\\');
         }
-        var usb = UsbPaths.split(u);
+        // A file on a drive that is read through the background service:
+        // the drive and folder, not the service's address (issue #261).
+        var usb = UsbPaths.split(u) || UsbPaths.split(UsbPaths.servicePath(u));
         if (usb) return 'USB' + usb.rest.replace(/\/[^\/]*$/, '');
         var m = /^([a-z]+):\/\/([^\/?#]*)([^?#]*)/i.exec(u);
         if (m && /^file$/i.test(m[1])) return m[3].replace(/\/[^\/]*$/, '');

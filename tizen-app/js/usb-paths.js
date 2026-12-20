@@ -38,12 +38,35 @@ var UsbPaths = (function () {
         var m = REAL.exec(p) || VIRTUAL.exec(p);
         return m ? { scheme: m[1] || '', mount: m[2], rest: m[3] || '' } : null;
     }
-    /* The path without its mount ('usb:/Shows/a.mkv'); any other path or
-     * URL unchanged.  A folder prefix keeps its trailing slash, so prefix
-     * matching works on keys as it does on paths. */
+    /* A drive the TV's own file API can't list is read through the app's
+     * background service (drive-service.js), and a file on it is then
+     * http://<the TV>:8127/local/file?path=<its path on the drive>.  The
+     * service answers on 127.0.0.1, on localhost and on the TV's address on
+     * the network, and the app uses the one that answered this time, so the
+     * same film was remembered under two addresses: twice in Recently
+     * Played and in Continue watching (issue #261). */
+    var SERVICE = /^http:\/\/(127\.0\.0\.1|localhost|\d+\.\d+\.\d+\.\d+):8127(\/.*)$/;
+    var LOOPBACK = 'http://127.0.0.1:8127';
+    /* The path on the drive that such an address names, '' for anything else. */
+    function servicePath(url) {
+        var m = SERVICE.exec(String(url || ''));
+        var q = m ? /^\/local\/file\?(?:[^#]*&)?path=([^&#]*)/.exec(m[2]) : null;
+        if (!q) return '';
+        try { return decodeURIComponent(q[1]); } catch (e) { return ''; }
+    }
+    /* The path without its mount ('usb:/Shows/a.mkv'), also for a file that
+     * is read through the service; any other path or URL unchanged, but for
+     * the service's address, which is always written the same way.  A
+     * folder prefix keeps its trailing slash, so prefix matching works on
+     * keys as it does on paths. */
     function key(path) {
-        var s = split(path);
-        return s ? 'usb:' + s.rest : path;
+        var s = split(path) || split(servicePath(path));
+        if (s) return 'usb:' + s.rest;
+        var m = SERVICE.exec(String(path || ''));
+        // The TV's address on the network is only taken for the service's
+        // where the path says so: another box may listen on 8127 too.
+        if (m && (m[1] === 'localhost' || /^\/local\/file\?/.test(m[2]))) return LOOPBACK + m[2];
+        return path;
     }
     /* A stored map with every key passed through key().  Maps written
      * before this module existed (or restored from an older backup) hold
@@ -249,7 +272,7 @@ var UsbPaths = (function () {
     }
 
     return {
-        split: split, key: key, foldKeys: foldKeys,
+        split: split, key: key, servicePath: servicePath, foldKeys: foldKeys,
         drives: drives, locate: locate, relocate: relocate, exists: exists,
         remount: remount, relocateItems: relocateItems
     };
