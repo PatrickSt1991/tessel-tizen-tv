@@ -585,6 +585,9 @@ var Player = (function () {
     var containerLayout = null;    // the open MKV's layout, for its fonts
     var containerFonts  = null;    // those fonts once read; [] when it has none
     var containerFontsToken = 0;
+    var containerFontsSince = 0;   // when their read began
+    var containerFontsWaiter = null;   // a takeover that is waiting for them
+    var FONT_WAIT_MS = 4000;       // how long a takeover waits for the file's fonts
     var ASS_RESEND_MS = 2000;      // an MKV track still being read: its text is sent again this often
     var ASS_FIRST_RESEND_MS = 500; // and the first time sooner: it may have started on a handful of lines
 
@@ -678,21 +681,47 @@ var Player = (function () {
         AssRender.setRect(r);
     }
     /* The fonts the open MKV carries, read once per file and handed to the
-     * renderer, also when they arrive after it started. */
+     * renderer, also when they arrive after it started.
+     *
+     * The read begins with the header, not with the renderer: a file with
+     * an ASS track is about to need them, and read only once the renderer
+     * was up they came in two to seven seconds late from a USB hard disk.
+     * Until then every sign stood in the fallback font, and the picture of
+     * the subtitles froze while a dozen fonts were added one by one
+     * (issue #241). */
+    function containerFontsWanted() {
+        if (assSub) return true;
+        if (typeof AssRender === 'undefined' || !AssRender.wanted()) return false;
+        return containerTracks.some(function (t) {
+            return MkvSubs.isSubtitleTrack(t) && /ASS|SSA/.test(t.codec || '');
+        });
+    }
+    /* A read that is still going and may yet be in time: the renderer is
+     * better started with the fonts than given them afterwards. */
+    function containerFontsOnTheWay() {
+        return !containerFonts && !!containerLayout &&
+               containerFontsToken === lastContainerListToken &&
+               Date.now() - containerFontsSince < FONT_WAIT_MS;
+    }
     function loadContainerFonts() {
-        if (!assSub || !containerLayout || !subsSource) return;
+        if (!containerLayout || !subsSource) return;
         if (containerFonts || containerFontsToken === lastContainerListToken) return;
         if (typeof MkvSubs === 'undefined' || !MkvSubs.readFonts) return;
+        if (!containerFontsWanted()) return;
         var token = containerFontsToken = lastContainerListToken;
+        containerFontsSince = Date.now();
         MkvSubs.readFonts(subsSource.file || subsSource.uri, containerLayout, function (err, fonts) {
             if (token !== lastContainerListToken) return;      // another file opened
             containerFonts = fonts || [];
+            var waiter = containerFontsWaiter;
+            containerFontsWaiter = null;
             if (typeof Debug !== 'undefined')
                 Debug.player('MKV fonts: ' + containerFonts.length + ' read' +
                              (err ? ' (' + (err.message || err) + ')' : '') +
                              (containerFonts.length ? ': ' + containerFonts.map(function (f) { return f.name; }).join(', ') : ''));
             if (assSub && containerFonts.length)
                 AssRender.addFonts(containerFonts.map(function (f) { return f.data; }));
+            if (waiter) waiter();
         });
     }
     /* The setting changed while a track is showing: show it the other way. */
@@ -1256,6 +1285,7 @@ var Player = (function () {
         containerTracks = [];
         containerLayout = null;
         containerFonts = null;
+        containerFontsWaiter = null;
         var token = ++lastContainerListToken;
         if (!looksLikeMatroska(uri)) return;
         if (typeof MkvSubs === 'undefined' || !MkvSubs.listTracks) return;
@@ -1578,6 +1608,27 @@ var Player = (function () {
             emit('onsubsupdated');
         }
         var early = false;      // a quiet read that took over before it was whole
+        var readOver = false, cuesTotal = 0;
+        /* libass takes a track over from the decoder with the first lines
+         * read, but not ahead of the file's fonts while those are on their
+         * way: the decoder's plain lines for a moment longer beat signs in
+         * the wrong font. */
+        function takeOverEarly() {
+            if (token !== trackExtractToken || !background || early) return;
+            if (readOver) return;
+            // Nothing on screen depends on it yet, unless libass is to draw it.
+            if (!assWanted(entry) || currentExternalSub || !avNativeSubsAllowed) return;
+            if (containerFontsOnTheWay()) { containerFontsWaiter = takeOverEarly; return; }
+            early = true;
+            /* From here on it is a read like one the viewer asked
+             * for: picking another track leaves it marked partial. */
+            activeTrackEntry      = entry;
+            activeTrackBackground = false;
+            takeOver();
+            if (typeof Debug !== 'undefined')
+                Debug.player('embedded sub: track ' + num + ' is ASS, full typesetting takes over ' +
+                             'while it is read (' + entry.cues.length + ' of ' + cuesTotal + ' cues so far)');
+        }
 
         activeTrackExtraction = MkvSubs.extractTrack(subsSource.file || subsSource.uri, num, {
             cues:      entry.cues,
@@ -1586,17 +1637,9 @@ var Player = (function () {
             onCues: function (have, total) {
                 if (token !== trackExtractToken) return;
                 if (background && !early) {
-                    // Nothing on screen depends on it yet, unless libass is to draw it.
-                    if (!assWanted(entry) || currentExternalSub || !avNativeSubsAllowed) return;
-                    early = true;
-                    /* From here on it is a read like one the viewer asked
-                     * for: picking another track leaves it marked partial. */
-                    activeTrackEntry      = entry;
-                    activeTrackBackground = false;
-                    takeOver();
-                    if (typeof Debug !== 'undefined')
-                        Debug.player('embedded sub: track ' + num + ' is ASS, full typesetting takes over ' +
-                                     'while it is read (' + have + ' of ' + total + ' cues so far)');
+                    cuesTotal = total;
+                    takeOverEarly();
+                    if (!early) return;
                 }
                 entry._cueCount = have;
                 entry.progress  = total ? Math.round(have * 100 / total) : 0;
@@ -1609,6 +1652,7 @@ var Player = (function () {
             }
         }, function (err, res) {
             if (token !== trackExtractToken) return;
+            readOver = true;
             activeTrackExtraction = null;
             activeTrackEntry      = null;
             entry._cueCount       = entry.cues.length;
@@ -1978,6 +2022,7 @@ var Player = (function () {
         containerSubTracks = [];        // previous file's header list
         containerLayout = null;
         containerFonts = null;
+        containerFontsWaiter = null;
         ++lastContainerListToken;       // and any header read still in flight
         playerSubtitles = (opts.subtitles) ? opts.subtitles.slice() : [];
         h5Subtitles = playerSubtitles;
