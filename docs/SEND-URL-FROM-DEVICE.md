@@ -78,6 +78,16 @@ from the pages listed in `ORIGINS` at the top of `worker.js`: add yours there
 if you host the device page under another name. The free Workers plan is far
 more than this needs.
 
+After that first time the Worker is deployed by GitHub: a merge to main that
+changes `send-relay/` runs `.github/workflows/deploy-send-relay.yml`, which
+tests the relay, deploys it and checks that the deployed one answers. It needs
+two repository secrets (Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN`: in the Cloudflare dashboard, My Profile → API Tokens
+  → Create Token → the "Edit Cloudflare Workers" template.
+- `CLOUDFLARE_ACCOUNT_ID`: shown on the Workers overview page, and by
+  `npx wrangler whoami`.
+
 The copy to ntfy.sh, for the older versions: ntfy.sh counts requests per
 address it is called from, and a Worker calls from addresses it shares with
 every other Worker, some of which are over ntfy's limit at any moment. The
