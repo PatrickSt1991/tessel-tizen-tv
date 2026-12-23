@@ -21,6 +21,12 @@ var Settings = (function () {
         // Taken when a file has nothing in subtitleLang (issue #241): Portuguese
         // first, English when there is no Portuguese.  'off' = no second choice.
         subtitleLang2:    'off',
+        // A subtitle file next to the video, against the file's own tracks:
+        // 'lang' picks by language alone (a file with no language in its
+        // name matches nothing); 'first' takes a subtitle file before the
+        // video's own subtitles, and one with no language in its name
+        // counts as the preferred language.
+        subtitleFiles:    'lang',
         repeatMode:       'off',       // 'off' | 'one' | 'all'
         // Play the next file in the folder when one finishes.  On since
         // 1.18 (issue #126): a music player that stops after each song
@@ -359,6 +365,17 @@ var LanguageList = (function () {
      * into it when no file carries the video's own name.  Their names say
      * nothing reliable about being "the" subtitle, so: the only one there
      * is, else the first whose name or tag says the app's language. */
+    /* The subtitle file made for this video that names no language
+     * (Film.srt beside Film.mkv), when there is one: with Settings →
+     * Subtitle files set to "first" it stands in for the preferred
+     * language.  A loose match (another video's name) does not count. */
+    function untaggedSidecar(subs) {
+        subs = subs || [];
+        for (var i = 0; i < subs.length; i++)
+            if (subs[i] && !subs[i].lang && !subs[i].loose) return subs[i];
+        return null;
+    }
+
     function pickAutoSubtitle(subs, uiLang) {
         subs = subs || [];
         if (!subs.length) return null;
@@ -382,6 +399,7 @@ var LanguageList = (function () {
     }
 
     return {
+        untaggedSidecar: untaggedSidecar,
         forAudio:    function () { return i18nList(langs); },
         forSubtitle: function () {
             return i18nList([{ code: 'off', name: 'Off (no subtitles)', nameKey: 'lang.off' }].concat(langs));

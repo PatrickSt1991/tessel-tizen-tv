@@ -237,7 +237,7 @@ var Player = (function () {
      * TV — by the rule in LanguageList.pickAutoSubtitle (issue #165); tracks
      * read out of the container are not sidecars and stay with the
      * embedded-default rule in app.js. */
-    function pickBestExternalSubtitle(prefLang) {
+    function pickBestExternalSubtitle(prefLang, among) {
         if (prefLang === 'off' || !playerSubtitles.length) return null;
         if (!prefLang) {
             if (typeof LanguageList === 'undefined' || !LanguageList.pickAutoSubtitle) return null;
@@ -245,10 +245,11 @@ var Player = (function () {
             return LanguageList.pickAutoSubtitle(sidecars, uiLanguage());
         }
         var want = prefLang.toLowerCase();
+        var list = among || playerSubtitles;
         var best = null;
         var bestScore = 0;
-        for (var i = 0; i < playerSubtitles.length; i++) {
-            var s = playerSubtitles[i];
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i];
             // Same scorer the CC menu and the audio picker use: language tag,
             // ISO 639-2 spelling, English name or endonym (settings.js).
             var sc = (typeof LanguageList !== 'undefined')
@@ -264,7 +265,19 @@ var Player = (function () {
     function pickPreferredExternalSubtitle() {
         if (typeof Settings === 'undefined') return null;
         var pref = Settings.get('subtitleLang');
-        var sub  = pickBestExternalSubtitle(pref);
+        var sub  = null;
+        // Subtitle files first, in the order applySubtitlePreferences in
+        // app.js keeps: a file in the preferred language, then Film.srt
+        // with no language in its name, and only then everything, the
+        // tracks read out of the container included.  Scoring those
+        // together with the files let an MP4's own Polish track start
+        // ahead of an untagged Film.srt, and app.js then switched to the file.
+        if (pref && pref !== 'off' && Settings.get('subtitleFiles') === 'first' &&
+            typeof LanguageList !== 'undefined' && LanguageList.untaggedSidecar) {
+            var files = playerSubtitles.filter(function (s) { return !s._extracted; });
+            sub = pickBestExternalSubtitle(pref, files) || LanguageList.untaggedSidecar(files);
+        }
+        if (!sub) sub = pickBestExternalSubtitle(pref);
         var second = Settings.get('subtitleLang2');
         if (!sub && pref && pref !== 'off' && second && second !== 'off' && second !== pref)
             sub = pickBestExternalSubtitle(second);
