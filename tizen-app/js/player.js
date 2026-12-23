@@ -1957,7 +1957,7 @@ var Player = (function () {
                         var hintedLang = languageHints[i] && languageHints[i].lang;
                         var entry = {
                             name: I18n.t('subs.embedded', i + 1, label),
-                            lang: hintedLang || s.lang || '',
+                            lang: subtitleLang(s.lang, hintedLang),
                             ext: 'srt',
                             _extracted: true,
                             _incremental: true,
@@ -2430,8 +2430,20 @@ var Player = (function () {
         };
     }
 
-    // AVPlay sometimes exposes better language tags than the MP4 metadata
-    // parser sees. Use these only as labels for extracted tracks.
+    /* A subtitle track's language: what the file says, and what AVPlay
+     * says only when the file names none.  A 2020 set (Tizen 5.5) cuts
+     * the code to two letters and pads it: "pol" comes back as "po  ",
+     * which is no language, so a Polish track never matched Polish.
+     * "und" is cut to "un  " the same way and says nothing either. */
+    function subtitleLang(fromFile, fromTv) {
+        var file = String(fromFile || '').replace(/^\s+|\s+$/g, '');
+        if (file && file.toLowerCase() !== 'und') return file;
+        var tv = String(fromTv || '').replace(/^\s+|\s+$/g, '');
+        return tv && !/^und?$/i.test(tv) ? tv : file;
+    }
+
+    // AVPlay can know a language the MP4 metadata does not name; see
+    // subtitleLang for which of the two counts.
     function getAvSubtitleLanguageHints() {
         var hints = [];
         try {
@@ -2477,9 +2489,7 @@ var Player = (function () {
             if (!hint) continue;
 
             sub._nativeTextIndex = hint.index;
-            if (hint.lang && sub.lang !== hint.lang) {
-                sub.lang = hint.lang;
-            }
+            sub.lang = subtitleLang(sub.lang, hint.lang);
         }
     }
 
@@ -2635,6 +2645,10 @@ var Player = (function () {
                     out.subtitle.push(containerRows[ri]);
                 }
             } else if (showEmbed) {
+                /* The header lists the same tracks: its language counts, and
+                 * names the row the way the longer list above does. */
+                var sameList   = containerSubTracks.length === avTextTracks.length;
+                var nativeRows = [], nativeGot = [];
                 for (var ni = 0; ni < avTextTracks.length; ni++) {
                     var nt  = avTextTracks[ni];
                     /* Same ordinal in the container's own list, where we have
@@ -2642,11 +2656,14 @@ var Player = (function () {
                      * if the firmware turns the selection down. */
                     var cnt = containerSubTracks[ni];
                     var ext = cnt ? onDemandEntryFor(cnt.number) : null;
-                    out.subtitle.push({
+                    var ntLang = sameList ? subtitleLang(cnt.lang, nt.lang)
+                                          : (nt.lang || (cnt && cnt.lang) || '');
+                    nativeGot.push(ext);
+                    nativeRows.push({
                         index:  'embed:' + nt.index,
-                        name:   ext ? subEntryName(ext) : I18n.t('subs.embeddedTag', nt.label),
-                        baseName: nt.label,
-                        lang:   nt.lang || (cnt && cnt.lang) || '',
+                        baseName: sameList && cnt.lang && cnt.lang === ntLang && ntLang !== 'und'
+                                ? containerSubLabel(cnt) : nt.label,
+                        lang:   ntLang,
                         type:   'AVPLAY_EMBED',
                         mkvTrack:    cnt ? cnt.number : 0,
                         extractable: cnt ? containerSubExtractable(cnt) : false,
@@ -2658,6 +2675,12 @@ var Player = (function () {
                                     : (!currentExternalSub && avNativeSubsAllowed &&
                                        nt.index === activeTextIdx)
                     });
+                }
+                if (sameList) disambiguateLabels(nativeRows, containerSubTracks);
+                for (var nr = 0; nr < nativeRows.length; nr++) {
+                    nativeRows[nr].name = nativeGot[nr] ? subEntryName(nativeGot[nr])
+                                                        : I18n.t('subs.embeddedTag', nativeRows[nr].baseName);
+                    out.subtitle.push(nativeRows[nr]);
                 }
             }
 
@@ -3273,7 +3296,9 @@ var Player = (function () {
                            serverAudioRows: serverAudioRows,
                            // The subtitle handover, driven with stand-ins (issue #241).
                            open: open, stop: stop, setListener: setListener,
-                           setSubtitleTrack: setSubtitleTrack };
+                           setSubtitleTrack: setSubtitleTrack,
+                           // The menu's rows, for the language of a track.
+                           getTracks: getTracks };
     }
 
     return {
