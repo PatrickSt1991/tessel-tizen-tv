@@ -846,6 +846,7 @@ function smbName(path) {
  * disposition the FILE_OPEN default (a file being written is created or
  * overwritten: FILE_OVERWRITE_IF). */
 var ACCESS_WRITE_FILE = 0x00100183;   // READ_DATA|WRITE_DATA|READ_ATTR|WRITE_ATTR|SYNCHRONIZE
+var DISPOSITION_CREATE = 2;           // fails when the name is taken
 var DISPOSITION_OVERWRITE_IF = 5;
 SmbConnection.prototype.open = function (path, isDir, cb, access, disposition, extraOptions) {
     var name = utf16le(smbName(path));
@@ -1024,7 +1025,7 @@ SmbConnection.prototype.write = function (fileId, offset, data, cb) {
 /* The whole of `data` as the file at `path`, created or overwritten, then
  * looked up again: cb(err, size on the share).  Written in pieces no
  * larger than the server's MaxWriteSize, each one waited for. */
-SmbConnection.prototype.putFile = function (path, data, cb) {
+SmbConnection.prototype.putFile = function (path, data, cb, onlyNew) {
     var self = this;
     this.open(path, false, function (err, file) {
         if (err) return cb(err);
@@ -1047,7 +1048,7 @@ SmbConnection.prototype.putFile = function (path, data, cb) {
             });
         }
         next();
-    }, ACCESS_WRITE_FILE, DISPOSITION_OVERWRITE_IF);
+    }, ACCESS_WRITE_FILE, onlyNew ? DISPOSITION_CREATE : DISPOSITION_OVERWRITE_IF);
 };
 
 /* ── share list: NetrShareEnum over the srvsvc pipe ─────────────────────────
@@ -1974,7 +1975,11 @@ var WRITE_MAX_BYTES = 8 * 1024 * 1024;   // a backup is kilobytes; a debug log a
 /* POST /smb/write?srv=<id> { path, text } — the text, UTF-8, as the file at
  * path on the share, created or overwritten (issue #132: a USB stick
  * doesn't keep what the TV writes on it; a share does). */
-function handleWrite(req, res, query) {
+/* onlyNew (POST /smb/new): a file that isn't there yet.  The server itself
+ * refuses a name that is taken, so nothing is ever written over; the answer
+ * then says exists.  A route of its own rather than a flag: a service from
+ * before it answers 404 instead of overwriting. */
+function handleWrite(req, res, query, onlyNew) {
     var creds = credsFor(query);
     if (!creds) return sendJson(res, 409, { ok: false, error: 'not connected' });
     var raw = '', over = false;
@@ -1988,10 +1993,14 @@ function handleWrite(req, res, query) {
         getConn(creds, function (err, c) {
             if (err) return sendJson(res, 502, { ok: false, error: err.message });
             c.putFile(q.path, data, function (e2, size) {
-                if (e2) { log('SMB_WRITE_FAIL', { path: q.path, error: e2.message }); return sendJson(res, 502, { ok: false, error: e2.message }); }
+                if (e2) {
+                    log('SMB_WRITE_FAIL', { path: q.path, error: e2.message });
+                    return sendJson(res, 502, { ok: false, error: e2.message,
+                                                exists: !!onlyNew && /STATUS_OBJECT_NAME_COLLISION/.test(e2.message) });
+                }
                 log('SMB_WRITE_OK', { path: q.path, bytes: data.length, size: size });
                 sendJson(res, 200, { ok: true, path: q.path, size: size });
-            });
+            }, !!onlyNew);
         });
     });
 }
@@ -3438,6 +3447,7 @@ var server = http.createServer(function (req, res) {
     if (u.pathname === '/smb/shares' && req.method === 'POST')  return handleShares(req, res);
     if (u.pathname === '/smb/list')        return handleList(req, res, u.query);
     if (u.pathname === '/smb/write' && req.method === 'POST') return handleWrite(req, res, u.query);
+    if (u.pathname === '/smb/new' && req.method === 'POST')   return handleWrite(req, res, u.query, true);
     if (u.pathname === '/smb/fileops' && req.method === 'POST') return handleFileOps(req, res);
     if (u.pathname === '/smb/delete' && req.method === 'POST') return handleDelete(req, res, u.query);
     if (u.pathname === '/smb/rename' && req.method === 'POST') return handleRename(req, res, u.query);

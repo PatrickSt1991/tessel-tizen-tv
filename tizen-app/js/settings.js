@@ -27,6 +27,12 @@ var Settings = (function () {
         // video's own subtitles, and one with no language in its name
         // counts as the preferred language.
         subtitleFiles:    'lang',
+        // The viewer's own OpenSubtitles.com API key (online-subs.js).
+        // Empty: no "Find subtitles online" and nothing is asked.
+        openSubtitlesKey: '',
+        // Keep what was downloaded as a new file next to the video, on a
+        // share.  Off: shown for this viewing only.
+        saveSubtitles:    true,
         repeatMode:       'off',       // 'off' | 'one' | 'all'
         // Play the next file in the folder when one finishes.  On since
         // 1.18 (issue #126): a music player that stops after each song

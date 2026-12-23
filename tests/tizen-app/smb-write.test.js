@@ -117,3 +117,17 @@ test('a share that refuses the file, or a write that fails, is an error with the
         });
     });
 });
+
+test('a file asked for as new is created, never opened over an existing one', function (t, done) {
+    var c = fakeConn({ sizes: [0, 5] });
+    c.putFile('/Film.OpenSubtitles.pl.srt', Buffer.from('hello'), function (err, size) {
+        assert.ifError(err);
+        assert.strictEqual(size, 5);
+        assert.strictEqual(c.sent[0].body.readUInt32LE(36), 2, 'CreateDisposition = FILE_CREATE');
+        var d = fakeConn({ sizes: [0, 5] });
+        d.putFile('/tessel-backup.json', Buffer.from('hello'), function () {
+            assert.strictEqual(d.sent[0].body.readUInt32LE(36), 5, 'a backup still replaces the last one');
+            done();
+        });
+    }, true);
+});

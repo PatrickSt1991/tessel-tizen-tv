@@ -682,6 +682,24 @@ var SMB = (function () {
             });
         });
     }
+    /* A text file that isn't on the share yet; one of that name is left
+     * alone and cb gets an error with `exists` set. */
+    function writeNew(id, path, text, cb) {
+        ensureConnected(id, function (err) {
+            if (err) return cb(err);
+            postJson(BASE + '/smb/new' + (id ? '?srv=' + encodeURIComponent(id) : ''),
+                     { path: path, text: text }, function (e2, res) {
+                if (e2) return cb(e2);
+                if (!res.ok) {
+                    var e = new Error(res.error || 'write failed');
+                    e.exists = !!res.exists;
+                    return cb(e);
+                }
+                dbg('new file ' + path + (id ? ' [' + id + ']' : '') + ': ' + res.size + ' bytes on the share');
+                cb(null, res.size);
+            });
+        });
+    }
     function readText(id, path, cb) {
         ensureConnected(id, function (err) {
             if (err) return cb(err);
@@ -1690,6 +1708,8 @@ var SMB = (function () {
         // Used by backup.js: a share as the place a backup goes (issue #132).
         serverLabel:     serverLabel,
         writeText:       writeText,
+        // Used by app.js: a subtitle found online, saved next to its video.
+        writeNew:        writeNew,
         readText:        readText,
         // Used by watch-sync.js: a played URI as a file on a share, and back.
         historyRef:      historyRef,

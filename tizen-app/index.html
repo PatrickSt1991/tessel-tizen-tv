@@ -495,6 +495,12 @@
                 <div class="settings-label" data-i18n="settings.subtitleFiles">Subtitle files next to the video</div>
                 <div class="settings-value" id="setting-subtitle-files-value">By language</div>
             </button>
+            <label class="settings-row settings-row-input" data-help="settings.desc.osubKey"><span class="settings-label" data-i18n="settings.osubKey">OpenSubtitles.com API key (find subtitles online)</span><input id="osub-key" type="text" autocomplete="off" spellcheck="false"></label>
+            <button id="osub-save" class="settings-row" data-help="settings.desc.osubKey"><span class="settings-label" data-i18n="settings.osubSave">Save and test the OpenSubtitles key</span><span class="settings-value" id="osub-state"></span></button>
+            <button class="settings-row" data-action="setting-save-subs" data-help="settings.desc.saveSubs">
+                <div class="settings-label" data-i18n="settings.saveSubs">Save found subtitles next to the video</div>
+                <div class="settings-value" id="setting-save-subs-value">On</div>
+            </button>
             <button class="settings-row" data-action="setting-subtitle-size" data-help="settings.desc.subSize">
                 <div class="settings-label" data-i18n="settings.subSize">Subtitle size</div>
                 <div class="settings-value" id="setting-subtitle-size-value">Medium</div>
@@ -735,6 +741,7 @@
 <script src="js/watch-sync.js"></script>
 <script src="js/media-info.js"></script>
 <script src="js/tmdb.js"></script>
+<script src="js/online-subs.js"></script>
 <script src="js/media-meta.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/clock.js"></script>

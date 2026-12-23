@@ -778,6 +778,7 @@
         watchPlaylistList();
         MediaMeta.init();
         wireTmdbKey();
+        wireOsubKey();
 
         // Preset URL chips
         document.querySelectorAll('.preset').forEach(function (el) {
@@ -1079,6 +1080,7 @@
             case 'setting-subtitle-lang': openLangPicker('subtitleLang', I18n.t('settings.subtitleLang'), LanguageList.forSubtitle()); break;
             case 'setting-subtitle-lang2': openLangPicker('subtitleLang2', I18n.t('settings.subtitleLang2'), LanguageList.forSubtitle2()); break;
             case 'setting-subtitle-files': openSubtitleFilesPicker(); break;
+            case 'setting-save-subs':     openSaveSubsPicker(); break;
             case 'setting-repeat-mode':   openRepeatPicker(); break;
             case 'setting-auto-play':     openAutoPlayPicker(); break;
             case 'setting-resume-mode':   openResumeModePicker(); break;
@@ -3706,7 +3708,7 @@
      * in the element for a screen reader; the stylesheet draws the switch
      * over it.  By name, not by the word: Repeat mode also reads "Off" and
      * has three values. */
-    var SWITCH_VALUES = ['setting-auto-play-value', 'setting-shared-history-value', 'setting-recent-value',
+    var SWITCH_VALUES = ['setting-auto-play-value', 'setting-save-subs-value', 'setting-shared-history-value', 'setting-recent-value',
                          'setting-shuffle-value', 'setting-show-hidden-value', 'setting-file-ops-value', 'setting-folder-play-value',
                          'setting-key-hints-value', 'setting-skip-chapters-value', 'setting-show-meta-value', 'setting-show-support-value'];
     function drawSettingsSwitches() {
@@ -3779,10 +3781,12 @@
         document.getElementById('setting-show-hidden-value').textContent   = I18n.t(Settings.get('showHidden') ? 'common.on' : 'common.off');
         document.getElementById('setting-file-ops-value').textContent      = I18n.t(Settings.get('fileOps') ? 'common.on' : 'common.off');
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
+        document.getElementById('setting-save-subs-value').textContent     = I18n.t(Settings.get('saveSubtitles') ? 'common.on' : 'common.off');
         document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
         document.getElementById('setting-skip-chapters-value').textContent = I18n.t(Settings.get('skipChapters') ? 'common.on' : 'common.off');
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         tmdbKeyState();
+        osubKeyState();
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-time-format-value').textContent   = timeFormatName(Settings.get('timeFormat'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
@@ -4187,6 +4191,38 @@
             });
         });
     }
+    /* The viewer's OpenSubtitles.com API key, the same way. */
+    function osubKeyState() {
+        var el = document.getElementById('osub-state');
+        if (el) el.textContent = I18n.t(Settings.get('openSubtitlesKey') ? 'tmdb.set' : 'tmdb.notSet');
+    }
+    function wireOsubKey() {
+        var input = document.getElementById('osub-key'), save = document.getElementById('osub-save');
+        if (!input || !save) return;
+        input.value = Settings.get('openSubtitlesKey') || '';
+        osubKeyState();
+        save.addEventListener('click', function () {
+            var k = input.value.replace(/\s+/g, '');
+            input.value = k;
+            Settings.set('openSubtitlesKey', k);
+            osubKeyState();
+            if (!k) { UI.toast(I18n.t('osub.removed')); return; }
+            if (!OnlineSubs.enabled()) { UI.toast(I18n.t('osub.blocked')); return; }
+            UI.toast(I18n.t('osub.testing'));
+            OnlineSubs.test(k, function (err) { UI.toast(err ? osubError(err) : I18n.t('osub.works')); });
+        });
+    }
+    function openSaveSubsPicker() {
+        pickerSetting = 'saveSubtitles';
+        openPicker(I18n.t('settings.saveSubs'), [
+            { code: 'on',  name: I18n.t('common.on') },
+            { code: 'off', name: I18n.t('common.off') }
+        ], Settings.get('saveSubtitles') ? 'on' : 'off', function (val) {
+            Settings.set('saveSubtitles', val === 'on');
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.saveSubs'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
     /* Pictures and details from the files next to a video (issue #203). */
     function openShowMetaPicker() {
         pickerSetting = 'showMeta';
@@ -4561,6 +4597,7 @@
             });
             sUL.appendChild(li);
         });
+        addOnlineSubsRow(sUL);
         renderStyleRows();
 
         document.getElementById('track-menu').classList.remove('hidden');
@@ -4582,6 +4619,119 @@
                     document.querySelector('#track-menu button');
         if (first) UI.focusOn(first);
     }
+    /* ── Subtitles from the internet (online-subs.js) ─────────────────
+     *
+     * A last row under the subtitle tracks, with a key entered only: a
+     * search for the video that is playing, a list to pick from, and the
+     * pick is shown at once and kept as a new file next to the video. */
+
+    /* What is playing, for a search: null for what has no file behind it
+     * (a channel, a stream).  ref: where it lies on a share, if it does. */
+    function onlineSubsSource() {
+        var item = state.playlist[state.playlistIndex];
+        if (!item || item.uri !== state.playingUri || state.playingIsAudio) return null;
+        var ref = SMB.historyRef(item.uri);
+        if (ref) {
+            var cut = ref.path.lastIndexOf('/');
+            // The share's own bytes, whatever a transcode server makes of them.
+            return { item: item, ref: ref, name: ref.path.slice(cut + 1), folder: ref.path.slice(0, cut),
+                     source: SMB.streamUrl(ref.path, ref.srv) };
+        }
+        var name = item.title || '';
+        if (!item.file && FileTypes.kind(name) !== 'video') return null;
+        return { item: item, ref: null, name: name, folder: '', source: item.file || item.uri };
+    }
+    function onlineSubsLangs() {
+        var out = [];
+        [Settings.get('subtitleLang'), Settings.get('subtitleLang2'),
+         String(I18n.current() || 'en').toLowerCase().split('-')[0]].forEach(function (l, i) {
+            // The app's own language only when Settings names none.
+            if (l && l !== 'off' && out.indexOf(l) < 0 && (i < 2 || !out.length)) out.push(l);
+        });
+        return out;
+    }
+    function addOnlineSubsRow(ul) {
+        if (typeof OnlineSubs === 'undefined' || !OnlineSubs.enabled() || !onlineSubsSource()) return;
+        var li = document.createElement('li');
+        li.className = 'online-subs';
+        li.textContent = I18n.t('osub.find');
+        li.addEventListener('click', function () { findOnlineSubs(onlineSubsLangs()); });
+        ul.appendChild(li);
+    }
+    function osubError(err) {
+        if (err.kind === 'quota') {
+            var at = new Date(err.reset);
+            return I18n.t('osub.quota', isNaN(at) ? err.reset : ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2));
+        }
+        return err.kind === 'key'   ? I18n.t('osub.refused')
+             : err.kind === 'login' ? I18n.t('osub.login')
+             : err.kind === 'busy'  ? I18n.t('osub.busy')
+             : I18n.t('osub.unreachable', err.message || String(err));
+    }
+    var osubSearch = 0;          // the search under way; an older one's answer is dropped
+    function findOnlineSubs(codes) {
+        var src = onlineSubsSource();
+        if (!src) return;
+        var mine = ++osubSearch;
+        UI.toast(I18n.t('osub.searching'));
+        OnlineSubs.search(src, codes, function (err, rows) {
+            // Only for who is still waiting for it: same video, menu still up.
+            if (mine !== osubSearch || state.playingUri !== src.item.uri ||
+                document.getElementById('track-menu').classList.contains('hidden')) return;
+            if (err) { UI.toast(osubError(err)); return; }
+            openPicker(I18n.t(rows.length ? 'osub.pick' : 'osub.none'), rows.map(function (r) {
+                return { code: r, name: onlineSubLabel(r) };
+            }).concat([{ code: 'lang', name: I18n.t('osub.otherLang') }]), null, function (pick) {
+                // The picker closes once this returns; what comes next waits for that.
+                setTimeout(function () {
+                    if (pick === 'lang') pickOnlineSubsLang(); else takeOnlineSub(src, pick);
+                }, 0);
+            });
+        });
+    }
+    function onlineSubLabel(r) {
+        var bits = [LanguageList.nameFor(r.lang) + (/-/.test(r.apiLang) ? ' (' + r.apiLang.split('-')[1].toUpperCase() + ')' : ''), r.release || '?'];
+        // Another film than the name says: which one.
+        if (!r.exact && r.fit < 2 && r.film) bits.splice(1, 0, r.film);
+        if (r.sdh)     bits.push('SDH');
+        if (r.forced)  bits.push(I18n.t('osub.forced'));
+        if (r.machine) bits.push(I18n.t('osub.machine'));
+        bits.push('↓ ' + r.downloads);
+        return (r.exact ? '✓ ' : '') + bits.join(' · ');
+    }
+    function pickOnlineSubsLang() {
+        openPicker(I18n.t('osub.otherLang'), LanguageList.forAudio().filter(function (l) { return !!l.code; }),
+                   null, function (code) { setTimeout(function () { findOnlineSubs([code]); }, 0); });
+    }
+    function takeOnlineSub(src, row) {
+        UI.toast(I18n.t('osub.downloading'));
+        OnlineSubs.download(row.id, function (err, got) {
+            if (err) { UI.toast(osubError(err)); return; }
+            var left = got.remaining === null || got.remaining < 0 ? '' : ' ' + I18n.t('osub.left', got.remaining);
+            var sub = { name: OnlineSubs.fileName(src.name, row.lang, 1), lang: row.lang, ext: 'srt', text: got.text };
+            function show(msg) {
+                // With the item too: it is there when the file is opened again.
+                (src.item.subtitles = src.item.subtitles || []).push(sub);
+                UI.toast(msg + left);
+                if (state.playingUri === src.item.uri) Player.addSubtitle(sub);
+            }
+            if (!src.ref || !Settings.get('saveSubtitles')) { show(I18n.t('osub.shown')); return; }
+            saveOnlineSub(src, row.lang, got.text, 1, function (e2, name) {
+                if (!e2) sub.name = name;
+                show(e2 ? I18n.t('osub.notSaved', e2.message) : I18n.t('osub.saved', name));
+            });
+        });
+    }
+    /* A name that is taken is never written over: the next one is tried. */
+    var OSUB_MAX_NAMES = 20;
+    function saveOnlineSub(src, lang, text, nth, cb) {
+        var name = OnlineSubs.fileName(src.name, lang, nth);
+        SMB.writeNew(src.ref.srv, src.folder + '/' + name, text, function (err) {
+            if (err && err.exists && nth < OSUB_MAX_NAMES) saveOnlineSub(src, lang, text, nth + 1, cb);
+            else cb(err, name);
+        });
+    }
+
     /* Picking a track leaves the menu open, so audio and subtitles can be
      * set in one visit; Back or Close dismisses it. */
     function markActiveTrack(li) {

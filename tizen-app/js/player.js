@@ -2935,6 +2935,17 @@ var Player = (function () {
      *
      * Returns how the track is being rendered: 'native', 'external',
      * 'cached', 'extracting', 'off', or null when nothing could take it. */
+    /* A subtitle that turned up while the file plays (online-subs.js), put
+     * in the list and shown.  Returns what setSubtitleTrack does. */
+    function addSubtitle(sub) {
+        playerSubtitles.push(sub);
+        h5Subtitles = playerSubtitles;
+        var k = playerSubtitles.length - 1;
+        var how = setSubtitleTrack(backend === BACKEND_AVPLAY ? 'ext:' + k : k);
+        emit('onsubsupdated');
+        return how;
+    }
+
     function setSubtitleTrack(sel) {
         var row   = (sel && typeof sel === 'object') ? sel : null;
         var index = row ? row.index : sel;
@@ -3298,7 +3309,7 @@ var Player = (function () {
                            open: open, stop: stop, setListener: setListener,
                            setSubtitleTrack: setSubtitleTrack,
                            // The menu's rows, for the language of a track.
-                           getTracks: getTracks };
+                           getTracks: getTracks, addSubtitle: addSubtitle };
     }
 
     return {
@@ -3316,6 +3327,7 @@ var Player = (function () {
         describe:           describe,
         state:              state,
         getTracks:          getTracks,
+        addSubtitle:        addSubtitle,
         setAudioTrack:      setAudioTrack,
         setSubtitleTrack:   setSubtitleTrack,
         setDisplayRect:     setDisplayRect,
