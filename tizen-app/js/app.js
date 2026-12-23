@@ -650,6 +650,7 @@
             var text = typeof msg === 'string' ? msg
                        : (msg && msg.message ? msg.message : JSON.stringify(msg));
             if (typeof Debug !== 'undefined') Debug.error('player onerror: ' + text);
+            probeHlsAfterError();
             if (retryThroughServer('player error: ' + text)) return;
             // If the failing URL is an SMB or WebDAV proxy stream, drain the
             // service's ring-buffer log to the PC listener so we can diagnose
@@ -941,6 +942,7 @@
         if (Playlist.isPlaylistUrl(url)) {
             openPlaylist({
                 title:   title,
+                url:     url,
                 read:    function (cb) { fetchBytes(url, cb); },
                 resolve: function (ref) { return Playlist.resolveUrl(ref, url); },
                 playAsStream: function () { playStreamUrl(url, title); },
@@ -1833,6 +1835,44 @@
      * out in one go. */
     var MAX_PLAYLIST_BYTES = 8 * 1024 * 1024;
 
+    /* An HLS manifest read from a web address, on its way to the player
+     * (issue #255): what it lists goes to the debug log, and the player is
+     * told how high it goes, which decides whether the UHD decoder is asked
+     * for.  When the TV then refuses the stream, probeHlsAfterError reads
+     * the playlists behind the first quality and the first audio rendition
+     * and logs what their segments are.  Only then: a stream that plays
+     * gets no extra requests. */
+    var hlsSeen = null;             // { url, info, probed }
+    function noteHlsManifest(url, text) {
+        hlsSeen = null;
+        Player.hintStream(null);
+        if (!url || !text) return;
+        var info = Playlist.hlsInfo(text);
+        hlsSeen = { url: url, info: info, probed: false };
+        Player.hintStream(url, { maxHeight: info.maxHeight });
+        if (typeof Debug !== 'undefined') Playlist.hlsSummary(info).forEach(function (l) { Debug.player(l); });
+    }
+    function probeHlsAfterError() {
+        var seen = hlsSeen;
+        if (!seen || seen.probed || (seen.url !== state.playingUri && seen.url !== state.openedUrl)) return;
+        seen.probed = true;
+        var lowest = seen.info.variants.slice().sort(function (a, b) { return a.bandwidth - b.bandwidth; })[0];
+        var probes = [];
+        if (lowest) probes.push({ what: 'lowest variant (' + Math.round(lowest.bandwidth / 1000) + ' kbit/s)', ref: lowest.uri });
+        if (seen.info.audio[0]) probes.push({ what: 'first audio rendition', ref: seen.info.audio[0].uri });
+        probes.forEach(function (p) {
+            var at = Playlist.resolveUrl(p.ref, seen.url);
+            if (!at) return;
+            fetchBytes(at, function (err, bytes) {
+                if (typeof Debug === 'undefined') return;
+                if (err) { Debug.player('HLS ' + p.what + ': could not be read (' + (err.message || err) + ')'); return; }
+                var t = TextDecode.decode(bytes);
+                if (t.binary) { Debug.player('HLS ' + p.what + ': not a playlist'); return; }
+                Playlist.hlsSummary(Playlist.hlsInfo(t.text)).forEach(function (l) { Debug.player('HLS ' + p.what + ': ' + l); });
+            });
+        });
+    }
+
     function openPlaylist(src) {
         state.listBack = null;
         UI.showView('view-browse'); state.view = 'browse'; state.browseAtRoot = false;
@@ -1848,9 +1888,9 @@
         src.read(function (err, bytes) {
             // Left meanwhile: BACK clears listBack, other lists replace it.
             if (seq !== playlistSeq || state.view !== 'browse' || state.listBack !== src.back) return;
-            var parsed = null;
+            var parsed = null, d = null;
             if (!err) {
-                var d = TextDecode.decode(bytes);
+                d = TextDecode.decode(bytes);
                 if (!d.binary) parsed = Playlist.parse(d.text);
             }
             if (!parsed || parsed.hls) {
@@ -1858,6 +1898,7 @@
                     Debug.player('playlist ' + src.title + ': ' + (parsed ? 'HLS manifest' :
                                  'unreadable (' + (err && err.message || 'binary') + ')') + ' → playing as a stream');
                 state.listBack = null;
+                noteHlsManifest(parsed && src.url, d && d.text);
                 src.playAsStream();
                 return;
             }

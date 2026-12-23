@@ -1103,23 +1103,47 @@ var Player = (function () {
         if (avPollTimer) { clearInterval(avPollTimer); avPollTimer = null; }
     }
 
-    /* A stream that changes quality as it goes (HLS, DASH, Smooth) and has 2160p in
-     * it needs the TV's UHD decoder, and AVPlay has to be told before
-     * prepare: it otherwise takes the Full HD one and turns the stream down
-     * with PLAYER_ERROR_NOT_SUPPORTED_FILE, while 1080p from the same
-     * service plays (issue #255).  Asked on a TV with a UHD panel only; a
-     * stream that stays at 1080p plays the same with it. */
+    /* A stream that changes quality as it goes (HLS, DASH, Smooth) and has
+     * 2160p in it needs the TV's UHD decoder, and AVPlay has to be told
+     * before prepare (issue #255).  From Tizen 5.0 that is ADAPTIVE_INFO
+     * with FIXED_MAX_RESOLUTION; SET_MODE_4K, the older way, is deprecated
+     * there, so each is tried in the order that fits the TV.
+     *
+     * Whether to ask: the app passes on what the manifest lists when it
+     * read it (hintStream).  A manifest that stops at 1080p needs nothing.
+     * One that goes above it is asked for unless the TV says it has no UHD
+     * panel; the panel question may be refused (it wants a privilege the
+     * app does not hold), which counts as not known.  With no manifest read,
+     * only a TV that says it has a UHD panel is asked.  Every outcome goes
+     * to the debug log: the first fix was silent when it did nothing. */
+    var streamHint = null;          // { url, maxHeight } of the manifest the app read last
+    function hintStream(url, hint) { streamHint = hint ? { url: url, maxHeight: hint.maxHeight || 0 } : null; }
+    function tizenMajor() {
+        var m = /Tizen (\d+)/.exec(typeof navigator !== 'undefined' && navigator.userAgent || '');
+        return m ? +m[1] : 0;
+    }
     function avAskUhdDecoder(url) {
         var type = sniffStreamType(url);
         if (type !== 'HLS' && type !== 'DASH' && type !== 'SMOOTH') return;
-        var uhd = false;
-        try { uhd = !!webapis.productinfo.isUdPanelSupported(); } catch (e) {}
-        if (!uhd) return;
-        try {
-            av().setStreamingProperty('SET_MODE_4K', 'TRUE');
-            if (typeof Debug !== 'undefined') Debug.player('AV SET_MODE_4K asked (' + type + ', UHD panel)');
-        } catch (e) {
-            if (typeof Debug !== 'undefined') Debug.player('AV SET_MODE_4K refused: ' + (e && e.message || e));
+        function note(s) { if (typeof Debug !== 'undefined') Debug.player('AV UHD decoder ' + s); }
+        var top = streamHint && streamHint.url === url ? streamHint.maxHeight : 0;
+        var listed = top ? 'manifest up to ' + top + 'p' : 'manifest not read';
+        if (top && top <= 1080) { note('not asked (' + type + ', ' + listed + ')'); return; }
+        var panel;
+        try { panel = webapis.productinfo.isUdPanelSupported() ? 'yes' : 'no'; }
+        catch (e) { panel = 'not known: ' + (e && (e.name || e.message) || e); }
+        var why = type + ', ' + listed + ', UHD panel ' + panel;
+        if (panel === 'no' || (!top && panel !== 'yes')) { note('not asked (' + why + ')'); return; }
+        var ways = [['ADAPTIVE_INFO', 'FIXED_MAX_RESOLUTION=3840X2160'], ['SET_MODE_4K', 'TRUE']];
+        if (tizenMajor() < 5) ways.reverse();
+        for (var i = 0; i < ways.length; i++) {
+            try {
+                av().setStreamingProperty(ways[i][0], ways[i][1]);
+                note('asked with ' + ways[i][0] + ' (' + why + ')');
+                return;
+            } catch (e2) {
+                note(ways[i][0] + ' refused: ' + (e2 && (e2.message || e2.name) || e2));
+            }
         }
     }
 
@@ -3241,6 +3265,7 @@ var Player = (function () {
 
     return {
         setListener:        setListener,
+        hintStream:         hintStream,
         open:               open,
         play:               play,
         pause:              pause,
