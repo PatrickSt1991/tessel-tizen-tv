@@ -122,8 +122,32 @@ test('after its history is forgotten, redraw shows the file as new', function ()
     assert.strictEqual(t.row('Dune').dataset.history, 'dlna', 'the other file keeps its own');
 });
 
+test('only a file that is not finished is one → can mark watched, and it names the file to mark', function () {
+    var t = open(someHistory());
+    assert.strictEqual(t.row('Arrival').dataset.unfinished, undefined, 'a watched file is finished already');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.row('Dune').dataset)),
+        { dir: '0', seen: '1', history: 'dlna', name: 'Dune', unfinished: 'dlna', uri: URL_OF.half });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.row('Solaris').dataset)),
+        { dir: '0', unfinished: 'dlna', name: 'Solaris', uri: URL_OF.fresh });
+    assert.strictEqual(t.row('Sci Fi').dataset.unfinished, undefined, 'a folder is not marked');
+});
+
+test('after it is marked watched, redraw shows the file with a check', function () {
+    var h = someHistory(), t = open(h);
+    h.markWatched(URL_OF.half);
+    t.D.redraw('Dune');
+    assert.strictEqual(t.browses(), 2);
+    assert.match(t.row('Dune').innerHTML, /✓/);
+    assert.doesNotMatch(t.row('Dune').innerHTML, /class="progress"/);
+    assert.deepStrictEqual(t.row('Dune').classes, ['watched-item']);
+    assert.strictEqual(t.row('Dune').dataset.unfinished, undefined);
+    assert.strictEqual(t.row('Dune').dataset.history, 'dlna', '← can forget it again');
+    assert.strictEqual(t.row('Solaris').dataset.unfinished, 'dlna', 'the other file keeps its own');
+});
+
 test('without WatchHistory the folder is listed as before', function () {
     var t = open(null);
     assert.match(t.row('Arrival').innerHTML, /<span class="icon">🎬<\/span><span class="name">Arrival<\/span>/);
     assert.strictEqual(t.row('Arrival').dataset.history, undefined);
+    assert.strictEqual(t.row('Arrival').dataset.unfinished, undefined);
 });

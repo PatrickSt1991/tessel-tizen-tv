@@ -447,6 +447,8 @@ var DLNA = (function () {
             // ← forgets what was watched; app.js reads what to forget off
             // the row.
             if (seen && seen.lastTs) { li.dataset.seen = '1'; li.dataset.history = 'dlna'; li.dataset.name = e.title; }
+            // → marks a file that isn't finished as watched.
+            if (seen && !seen.finished) { li.dataset.unfinished = 'dlna'; li.dataset.name = e.title; }
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
             if (focusTitle && e.title === focusTitle) focus = li;

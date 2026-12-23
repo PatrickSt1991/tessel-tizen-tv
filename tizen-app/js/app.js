@@ -1213,7 +1213,9 @@
         });
     }
 
-    function listInto(dir, focusUri) {
+    /* List dir, with the cursor on focusUri.  stay keeps it there even if
+     * that file is finished: → has just marked it watched. */
+    function listInto(dir, focusUri, stay) {
         if (!dir) return;
         state.browseDir = dir;
         state.listBack  = null;
@@ -1282,7 +1284,7 @@
             // shown unless it is finished; otherwise focus the file to
             // continue with.
             var hist = WatchHistory.snapshot();
-            if (!focusUri || hist.state(focusUri).finished)
+            if (!focusUri || (!stay && hist.state(focusUri).finished))
                 focusUri = hist.continueAt(playlist.map(function (p) { return p.uri; })) || focusUri;
 
             var focus = null, rows = [];   // rows whose duration is still unknown
@@ -1295,6 +1297,7 @@
                 if (watched) li.classList.add('watched-item');
                 if (seen && seen.lastTs) li.dataset.seen = '1';   // enables the ← hint
                 if (e.isDir || e.playable) { li.dataset.history = '1'; li.dataset.name = e.name; }   // marks rows ← can forget
+                if (e.playable && !seen.finished) li.dataset.unfinished = '1';   // and rows → can mark watched
                 if (e.kind === 'other') li.classList.add('unopenable');
                 var progress = progressBar(seen);
                 var subBadge = (e.subtitles && e.subtitles.length)
@@ -1620,6 +1623,24 @@
             WatchSync.push(below[0]);
             redraw();
         });
+        return true;
+    }
+    /* → on a file in a USB, SMB or DLNA folder listing that isn't finished
+     * (unwatched, or started): mark it watched, as playing it to the end
+     * does, the mirror of ← above.  Return false unless the focused row
+     * comes from listInto, smb.js or dlna.js (data-unfinished). */
+    function markWatchedRow() {
+        var li = document.querySelector('#browse-list li.focused');
+        if (!li || !li.dataset.unfinished || !li.dataset.uri) return false;
+        var onShare = li.dataset.unfinished === 'smb', onDlna = li.dataset.unfinished === 'dlna';
+        if (!onShare && !onDlna && (state.view !== 'browse' || !state.browseDir)) return false;
+        var dir = state.browseDir, uri = li.dataset.uri, name = li.dataset.name;
+        WatchHistory.markWatched(uri);
+        UI.toast(I18n.t('watched.fileMarked', name));
+        WatchSync.push(uri);
+        if (onShare) SMB.redraw(name);
+        else if (onDlna) DLNA.redraw(name);
+        else listInto(dir, uri, true);
         return true;
     }
     /* → on a row of Recently Played takes it off the list (issue #226). */
@@ -1978,6 +1999,20 @@
         var hint = document.getElementById('hint-save');
         var hintFav = document.getElementById('hint-fav');
         var hintForget = document.getElementById('hint-forget');
+        var hintMark = document.getElementById('hint-mark');
+        /* ← forget watched and → mark watched act on the focused row alone,
+         * so their hints follow the cursor rather than the list: ← on a file
+         * with history or a folder that may hold some (forgetWatchedRow),
+         * → on a file that isn't finished (markWatchedRow). */
+        function showRowHints(li) {
+            var row = li && li.dataset ? li : null;
+            if (hintForget) hintForget.classList.toggle('hidden',
+                !(row && (row.dataset.seen || (row.dataset.history && row.dataset.dir === '1'))));
+            if (hintMark) hintMark.classList.toggle('hidden', !(row && row.dataset.unfinished));
+        }
+        UI.onFocus(function (el) {
+            showRowHints(el.closest && el.closest('#browse-list') ? el : null);
+        });
         var hintHide = document.getElementById('hint-hide');
         var hintRemove = document.getElementById('hint-remove');
         var hintPlay = document.getElementById('hint-play');
@@ -1996,8 +2031,7 @@
             if (hint) hint.classList.toggle('hidden', !ul.querySelector('li[data-channel]'));
             if (hintFav) hintFav.classList.toggle('hidden', !ul.querySelector('li[data-fav]'));
             if (hintRemove) hintRemove.classList.toggle('hidden', !ul.querySelector('li[data-recent]'));
-            // Also show it for folders, since files below them may have history.
-            if (hintForget) hintForget.classList.toggle('hidden', !ul.querySelector('li[data-seen], li[data-history][data-dir="1"]'));
+            showRowHints(ul.querySelector('li.focused'));
             if (hintHide) hintHide.classList.toggle('hidden', !ul.querySelector('li[data-dlna-server]'));
             if (filter) filter.classList.toggle('hidden', !ul.querySelector('li[data-playlist]'));
         }).observe(ul, { childList: true });
@@ -4552,7 +4586,7 @@
                 }
                 if (caretCanMove(+1)) return false;
                 if (state.view === 'settings' && !pickerOpen && settingsSideways(+1)) return true;
-                if (browseShowing() && !pickerOpen && (removeRecentRow() || toggleSavedChannel() || toggleFavoriteRow())) return true;
+                if (browseShowing() && !pickerOpen && (removeRecentRow() || toggleSavedChannel() || toggleFavoriteRow() || markWatchedRow())) return true;
                 UI.moveFocus('right'); return true;
             case K.ENTER:
                 // In player view: OK activates the focused OSD button if the OSD

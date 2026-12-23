@@ -1020,6 +1020,8 @@ var SMB = (function () {
                     li.dataset.name = e.name;
                     li.dataset.path = join(path, e.name);
                 }
+                // → marks a file that isn't finished as watched.
+                if (seen && !seen.finished) li.dataset.unfinished = 'smb';
                 li.innerHTML =
                     (seen && seen.watched
                         ? '<span class="icon" title="' + esc(I18n.t('browse.watched')) + '">✓</span>'
