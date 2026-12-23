@@ -1146,7 +1146,11 @@ var SMB = (function () {
                 }
                 // OK held on the row offers Rename and Delete (app.js), when
                 // Settings → Manage files on shares is on.
-                li.dataset.smbEntry = JSON.stringify({ srv: current || '', dir: path || '', path: join(path, e.name), name: e.name, isDir: !!e.isDir });
+                // A film's own subtitle files are renamed with it.
+                var held = { srv: current || '', dir: path || '', path: join(path, e.name), name: e.name, isDir: !!e.isDir };
+                var own = !e.isDir && SubMatch.ownSubs ? SubMatch.ownSubs(e.name, sidecars) : [];
+                if (own.length) held.subs = own;
+                li.dataset.smbEntry = JSON.stringify(held);
                 if (focusName && e.name === focusName) focus = li;
                 if (!e.isDir && isPlayable(e.name)) li.dataset.uri = playableUrl(join(path, e.name), current);
                 if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);

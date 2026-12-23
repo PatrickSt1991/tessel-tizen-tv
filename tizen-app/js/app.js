@@ -142,7 +142,10 @@
             });
             (e.subtitles || []).forEach(function (sub) {
                 var u = sub ? movedStream(sub.uri) : null;
-                if (u) { sub.uri = u; changed = true; }
+                if (!u) return;
+                sub.uri = u;
+                if (!isDir && sub.name === base(from)) sub.name = base(to);
+                changed = true;
             });
         });
         if (changed) setRecent(list);
@@ -153,6 +156,31 @@
             if (SMB.refAt(ref, srv, from, false)) Favorites.repath(f.id, to, f.name === base(from) ? base(to) : f.name);
             else if (SMB.refAt(ref, srv, from, true)) Favorites.repath(f.id, under(ref.path), f.name);
         });
+    }
+    /* The subtitle files that carry a renamed film's name (d.subs, from
+     * the row) get its new name too, one after the other: Film.en.srt
+     * becomes New.en.srt.  One that can't be renamed (a file of that name
+     * is there already) is left as it was and the rest go on.
+     * done(renamed, failed): [{ from, to }] and [{ name, error }]. */
+    function renameSubsOnShare(d, newName, done) {
+        var todo = [], renamed = [], failed = [];
+        (d.subs || []).forEach(function (name) {
+            var to = typeof SubMatch !== 'undefined' ? SubMatch.renamedSub(d.name, newName, name) : null;
+            if (to) todo.push({ from: name, to: to });
+        });
+        var folder = String(d.dir || '').replace(/\/+$/, '');
+        (function next() {
+            var job = todo.shift();
+            if (!job) return done(renamed, failed);
+            SMB.renameEntry(folder + '/' + job.from, false, job.to, function (err, newPath) {
+                if (err) failed.push({ name: job.from, error: err.message });
+                else {
+                    renamed.push(job);
+                    followRenameOnShare(d.srv, folder + '/' + job.from, newPath || folder + '/' + job.to, false);
+                }
+                next();
+            });
+        })();
     }
     function refreshRecent() {
         if (typeof SMB === 'undefined' || !SMB.historyKey) return;
@@ -480,12 +508,18 @@
             if (!newName || newName === d.name) return;
             if (/[\\\/:*?"<>|]/.test(newName)) { UI.toast(I18n.t('fileOps.badName')); return; }
             SMB.renameEntry(d.path, d.isDir, newName, function (err, newPath) {
-                if (err) UI.toast(I18n.t('fileOps.renameFailed', d.name, err.message));
-                else {
-                    UI.toast(I18n.t('fileOps.renamed', d.name, newName));
-                    if (newPath) followRenameOnShare(d.srv, d.path, newPath, d.isDir);
+                if (err) {
+                    UI.toast(I18n.t('fileOps.renameFailed', d.name, err.message));
+                    SMB.redrawIf(d.srv, d.dir, d.name);
+                    return;
                 }
-                SMB.redrawIf(d.srv, d.dir, err ? d.name : newName);
+                if (newPath) followRenameOnShare(d.srv, d.path, newPath, d.isDir);
+                renameSubsOnShare(d, newName, function (renamed, failed) {
+                    if (failed.length) UI.toast(I18n.t('fileOps.renamedSubFailed', d.name, newName, failed[0].name, failed[0].error));
+                    else if (renamed.length) UI.toast(I18n.t('fileOps.renamedSubs', d.name, newName, renamed.length));
+                    else UI.toast(I18n.t('fileOps.renamed', d.name, newName));
+                    SMB.redrawIf(d.srv, d.dir, newName);
+                });
             });
         });
     }

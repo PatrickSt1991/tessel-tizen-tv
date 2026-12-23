@@ -14,6 +14,7 @@ var fs     = require('fs');
 var vm     = require('vm');
 var path   = require('path');
 var Favorites = require('../../tizen-app/js/favorites.js');
+var SubMatch  = require('../../tizen-app/js/sub-match.js');
 
 var JS = path.join(__dirname, '../../tizen-app/js/');
 function slice(file, from, to) {
@@ -37,6 +38,7 @@ function app(recent, favs, paired) {
     var memory = {};
     var sb = {
         recent: JSON.parse(JSON.stringify(recent || [])),
+        SubMatch: SubMatch,
         Favorites: Favorites.create({
             getItem: function (k) { return k in memory ? memory[k] : null; },
             setItem: function (k, v) { memory[k] = String(v); }
@@ -48,17 +50,30 @@ function app(recent, favs, paired) {
                 return m ? { srv: m[2] || '', path: decodeURIComponent(m[1]) } : null;
             },
             historyKey: function (srv, p) { return paired ? box(p) : stream(p, srv); },
-            streamUrl:  stream
+            streamUrl:  stream,
+            // The share: a rename is refused when the name is in `taken`.
+            renameEntry: function (p, isDir, newName, cb) {
+                asked.push([p, newName]);
+                if ((sb.taken || []).indexOf(newName) >= 0) return cb(new Error('something with that name is already there'));
+                cb(null, p.replace(/[^\/]*$/, '') + newName);
+            }
         }
     };
+    var asked = [];
     (favs || []).forEach(function (f) { sb.Favorites.add(f); });
     vm.runInNewContext(
         'var saved = 0;\nfunction getRecent() { return recent; }\nfunction setRecent(l) { recent = l; saved++; }\n' +
         REF_AT + 'SMB.refAt = refAt;\n' + APP +
-        'this.drop = dropDeletedFromShare; this.follow = followRenameOnShare;\n' +
+        'this.drop = dropDeletedFromShare; this.follow = followRenameOnShare; this.subs = renameSubsOnShare;\n' +
         'this.state = function () { return { recent: recent, saved: saved }; };', sb);
     return {
         drop: sb.drop, follow: sb.follow,
+        asked: asked, taken: function (names) { sb.taken = names; },
+        subs: function (d, newName) {
+            var out = null;
+            sb.subs(d, newName, function (renamed, failed) { out = JSON.parse(JSON.stringify({ renamed: renamed, failed: failed })); });
+            return out;
+        },
         recent: function () { return JSON.parse(JSON.stringify(sb.state().recent)); },
         saved:  function () { return sb.state().saved; },
         favs:   function () { return sb.Favorites.list().map(function (f) { return [f.srv, f.path, f.name]; }); }
@@ -183,4 +198,41 @@ test('a renamed folder is found again by Favorites: itself under its new name, t
     a.follow('', '/S1', '/Sezon 1', true);
     assert.deepStrictEqual(a.favs(), [['', '/Sezon 1', 'Sezon 1'], ['', '/Sezon 1/Extras', 'Extras'],
                                       ['', '/S10', 'S10'], ['k3x9', '/S1', 'S1']]);
+});
+
+/* ── a renamed film's own subtitle files ──────────────────────────────── */
+
+function film(subs) {
+    return { srv: '', dir: '/Films', path: '/Films/Film.mkv', name: 'Film.mkv', isDir: false, subs: subs };
+}
+
+test('the subtitle files carrying a film\'s name are renamed with it, and Recently Played opens them under the new name', function () {
+    var a = app([{ uri: stream('/Films/Film.mkv'), title: 'Film.mkv',
+                   subtitles: [{ name: 'Film.srt', uri: stream('/Films/Film.srt') }, { name: 'Film.en.srt', uri: stream('/Films/Film.en.srt') },
+                               { name: 'English.srt', uri: stream('/Films/English.srt'), loose: true }] }]);
+    a.follow('', '/Films/Film.mkv', '/Films/New.mkv', false);
+    var r = a.subs(film(['Film.srt', 'Film.en.srt']), 'New.mkv');
+    assert.deepStrictEqual(a.asked, [['/Films/Film.srt', 'New.srt'], ['/Films/Film.en.srt', 'New.en.srt']]);
+    assert.deepStrictEqual(r, { renamed: [{ from: 'Film.srt', to: 'New.srt' }, { from: 'Film.en.srt', to: 'New.en.srt' }], failed: [] });
+    assert.deepStrictEqual(a.recent(), [{ uri: stream('/Films/New.mkv'), title: 'New.mkv',
+        subtitles: [{ name: 'New.srt', uri: stream('/Films/New.srt') }, { name: 'New.en.srt', uri: stream('/Films/New.en.srt') },
+                    { name: 'English.srt', uri: stream('/Films/English.srt'), loose: true }] }]);
+});
+
+test('a subtitle file that can\'t be renamed is left as it was, and the others still go', function () {
+    var a = app([{ uri: stream('/Films/New.mkv'), title: 'New.mkv',
+                   subtitles: [{ name: 'Film.srt', uri: stream('/Films/Film.srt') }, { name: 'Film.en.srt', uri: stream('/Films/Film.en.srt') }] }]);
+    a.taken(['New.srt']);
+    var r = a.subs(film(['Film.srt', 'Film.en.srt']), 'New.mkv');
+    assert.deepStrictEqual(r, { renamed: [{ from: 'Film.en.srt', to: 'New.en.srt' }],
+                                failed: [{ name: 'Film.srt', error: 'something with that name is already there' }] });
+    assert.deepStrictEqual(a.recent()[0].subtitles, [{ name: 'Film.srt', uri: stream('/Films/Film.srt') },
+                                                     { name: 'New.en.srt', uri: stream('/Films/New.en.srt') }]);
+});
+
+test('no subtitle file is renamed when the film has none, or only its extension changed', function () {
+    var a = app([]);
+    assert.deepStrictEqual(a.subs(film(undefined), 'New.mkv'), { renamed: [], failed: [] });
+    assert.deepStrictEqual(a.subs(film(['Film.srt']), 'Film.mp4'), { renamed: [], failed: [] });
+    assert.deepStrictEqual(a.asked, []);
 });
