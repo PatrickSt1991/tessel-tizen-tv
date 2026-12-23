@@ -22,7 +22,7 @@ var OnlineSubs = (function () {
     var HASH_BLOCK = 65536;
     var MAX_ROWS   = 60;
     var MAX_OTHERS = 12;                  // per language, when none is for this film
-    var MAX_BYTES  = 8 * 1024 * 1024;
+    var MAX_BYTES  = 1024 * 1024;         // a film's SRT is a few hundred KB at most
     // What the service calls the languages Tessel has one code for.
     var API_LANGS  = { pt: ['pt-br', 'pt-pt'], zh: ['zh-cn', 'zh-tw'] };
 
@@ -198,6 +198,7 @@ var OnlineSubs = (function () {
         }
         return e;
     }
+    /* Returns { cancel }: ends the request, and cb is not called. */
     function request(method, path, body, cb, useKey) {
         var x = new XMLHttpRequest(), done = false;
         function finish(err, json) { if (done) return; done = true; if (err) log(method + ' ' + path.split('?')[0] + ': ' + err.message); cb(err, json); }
@@ -219,6 +220,7 @@ var OnlineSubs = (function () {
             x.ontimeout = function () { finish(failure(0, { message: 'timeout' })); };
             x.send(body ? JSON.stringify(body) : null);
         } catch (e) { finish(failure(0, { message: e.message })); }
+        return { cancel: function () { if (done) return; done = true; try { x.abort(); } catch (e) {} } };
     }
     function userAgent() {
         var v = '';
@@ -227,15 +229,18 @@ var OnlineSubs = (function () {
     }
 
     /* cb(err, rows).  src: { name, folder, source }, source being what
-     * hashOf reads; codes: Tessel's language codes, the wanted one first. */
+     * hashOf reads; codes: Tessel's language codes, the wanted one first.
+     * Returns { cancel }: its requests end there and cb is not called. */
     function search(src, codes, cb) {
+        var cancelled = false, running = [];
         hashOf(src.source, function (hash) {
+            if (cancelled) return;
             log('search ' + codes.join(',') + (hash ? ' with' : ' without') + ' a fingerprint');
             // A language at a time: an answer holds fifty, and the English
             // ones would leave no room for the others.
             var left = codes.length, lists = [], failed = null, answered = false;
             codes.forEach(function (code, i) {
-                inLanguage(src, hash, code, function (err, rows) {
+                running[i] = inLanguage(src, hash, code, function (err, rows) {
                     lists[i] = rows || [];
                     if (err) failed = failed || err; else answered = true;
                     // "Nothing found" is an answer; only when none came is it a failure.
@@ -243,6 +248,10 @@ var OnlineSubs = (function () {
                 });
             });
         });
+        return { cancel: function () {
+            cancelled = true;
+            running.forEach(function (r) { r.cancel(); });
+        } };
     }
     /* cb(err, rows) for one language: by title and year, then by the title
      * alone, then by the whole name, until something is for this film.
@@ -250,13 +259,13 @@ var OnlineSubs = (function () {
      * be a translated title, which the service knows and Tessel does not. */
     function inLanguage(src, hash, code, cb) {
         var g = guessOf(src.name, src.folder), tried = {}, others = [];
-        var ways = ['year', 'title', 'name'];
+        var ways = ['year', 'title', 'name'], now = null;
         (function next() {
             var q = null;
             while (ways.length && (!q || tried[q])) q = queryString(paramsFor(src.name, src.folder, hash, [code], ways.shift()));
             if (!q || tried[q]) { cb(null, others); return; }
             tried[q] = true;
-            request('GET', '/subtitles?' + q, null, function (err, json) {
+            now = request('GET', '/subtitles?' + q, null, function (err, json) {
                 if (err) { cb(others.length ? null : err, others); return; }
                 var rows = rowsFrom(json, src.name, [code], g);
                 var ours = rows.filter(function (r) { return r.exact || r.fit; });
@@ -265,6 +274,7 @@ var OnlineSubs = (function () {
                 next();
             });
         })();
+        return { cancel: function () { if (now) now.cancel(); } };
     }
 
     /* cb(err, { text, remaining }): one subtitle as SRT text.  This is what

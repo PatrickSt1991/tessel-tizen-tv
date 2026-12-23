@@ -3490,6 +3490,7 @@
         // Hide all sibling overlays so the error stays the only focusable thing
         document.getElementById('osd-top').classList.add('hidden');
         document.getElementById('osd-bottom').classList.add('hidden');
+        stopOnlineSubsSearch();
         document.getElementById('track-menu').classList.add('hidden');
         hideSpinner();
         clearInterval(openWatchdog);
@@ -4668,16 +4669,23 @@
              : err.kind === 'busy'  ? I18n.t('osub.busy')
              : I18n.t('osub.unreachable', err.message || String(err));
     }
-    var osubSearch = 0;          // the search under way; an older one's answer is dropped
+    /* The search under way.  A new one, closing the menu or leaving the
+     * player ends it, so opening and closing the menu doesn't pile up
+     * requests at the service. */
+    var osubSearch = null;
+    function stopOnlineSubsSearch() {
+        if (osubSearch) osubSearch.cancel();
+        osubSearch = null;
+    }
     function findOnlineSubs(codes) {
         var src = onlineSubsSource();
         if (!src) return;
-        var mine = ++osubSearch;
+        stopOnlineSubsSearch();
         UI.toast(I18n.t('osub.searching'));
-        OnlineSubs.search(src, codes, function (err, rows) {
-            // Only for who is still waiting for it: same video, menu still up.
-            if (mine !== osubSearch || state.playingUri !== src.item.uri ||
-                document.getElementById('track-menu').classList.contains('hidden')) return;
+        osubSearch = OnlineSubs.search(src, codes, function (err, rows) {
+            osubSearch = null;
+            // The next file may have started under the open menu.
+            if (state.playingUri !== src.item.uri) return;
             if (err) { UI.toast(osubError(err)); return; }
             openPicker(I18n.t(rows.length ? 'osub.pick' : 'osub.none'), rows.map(function (r) {
                 return { code: r, name: onlineSubLabel(r) };
@@ -4717,7 +4725,12 @@
             }
             if (!src.ref || !Settings.get('saveSubtitles')) { show(I18n.t('osub.shown')); return; }
             saveOnlineSub(src, row.lang, got.text, 1, function (e2, name) {
-                if (!e2) sub.name = name;
+                if (!e2) {
+                    // On the share now: read from there like any other, not kept in memory.
+                    sub.name = name;
+                    sub.uri  = SMB.streamUrl(src.folder + '/' + name, src.ref.srv);
+                    delete sub.text;
+                }
                 show(e2 ? I18n.t('osub.notSaved', e2.message) : I18n.t('osub.saved', name));
             });
         });
@@ -4739,6 +4752,7 @@
         li.classList.add('active');
     }
     function closeTrackMenu() {
+        stopOnlineSubsSearch();
         var wasOpen = !document.getElementById('track-menu').classList.contains('hidden') ||
                       !document.getElementById('file-info').classList.contains('hidden');
         if (!document.getElementById('track-menu').classList.contains('hidden')) {

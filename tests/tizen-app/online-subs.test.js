@@ -18,15 +18,17 @@ function read(f) { return fs.readFileSync(path.join(APP, f), 'utf8'); }
 /* routes: [[/regexp on "METHOD url"/, fn(request) → { status, json | bytes }]] */
 function load(opts) {
     opts = opts || {};
-    var asked = [], settings = { openSubtitlesKey: 'k'.repeat(32) };
+    var asked = [], aborted = [], settings = { openSubtitlesKey: 'k'.repeat(32) };
     for (var k in opts.settings) settings[k] = opts.settings[k];
     function XHR() { this.headers = {}; }
     XHR.prototype.open = function (m, u) { this.method = m; this.url = u; };
+    XHR.prototype.abort = function () { this.aborted = true; aborted.push(this.url); };
     XHR.prototype.setRequestHeader = function (n, v) { this.headers[n] = v; };
     XHR.prototype.send = function (body) {
         var x = this, line = x.method + ' ' + x.url;
         asked.push({ line: line, headers: x.headers, body: body ? JSON.parse(body) : null });
         setImmediate(function () {
+            if (x.aborted || (opts.hangs && opts.hangs.test(line))) return;
             var hit = (opts.routes || []).filter(function (r) { return r[0].test(line); })[0];
             if (!hit) { x.onerror(); return; }
             var a = hit[1](asked[asked.length - 1]);
@@ -40,13 +42,13 @@ function load(opts) {
         XMLHttpRequest: XHR, module: { exports: {} }, Uint8Array: Uint8Array, DataView: DataView,
         Settings: { get: function (n) { return settings[n]; } },
         NetworkAccess: { allows: function () { return !opts.offline; } },
-        Mp4Subs: opts.file ? { openReader: function (src, cb) { cb(null, {
+        Mp4Subs: opts.file ? { openReader: function (src, cb) { (opts.slowFile ? setImmediate : function (f) { f(); })(function () { cb(null, {
             getSize:   function (c) { c(null, opts.file.length); },
             readRange: function (at, len, c) { c(null, new Uint8Array(opts.file.subarray(at, at + len)).buffer); },
-            close:     function () { opts.closed = true; } }); } } : undefined
+            close:     function () { opts.closed = true; } }); }); } } : undefined
     };
     vm.runInNewContext(read('js/text-decode.js') + '\n' + read('js/tmdb.js').replace(/if \(typeof module[\s\S]*$/, '') + '\n' + read('js/online-subs.js'), sb);
-    return { subs: sb.module.exports, asked: asked, settings: settings, opts: opts };
+    return { subs: sb.module.exports, asked: asked, aborted: aborted, settings: settings, opts: opts };
 }
 function plain(x) { return JSON.parse(JSON.stringify(x)); }
 function sub(id, lang, release, more) {
@@ -167,6 +169,42 @@ test('one language failing leaves the other\'s list; all failing says so', async
     var one = await find('Heat.1995.mkv', [pl, down], ['en', 'pl']);
     assert.ok(!one.err && one.rows.length === 1);
     assert.strictEqual((await find('Heat.1995.mkv', [down], ['en', 'pl'])).err.kind, 'net');
+});
+
+function later() { return new Promise(function (ok) { setTimeout(ok, 20); }); }
+test('a cancelled search ends its requests, asks for nothing more and says nothing', async function () {
+    var l = load({ hangs: /subtitles/ }), said = 0;
+    var s = l.subs.search({ name: 'Heat.1995.mkv' }, ['pl', 'en'], function () { said++; });
+    await later();
+    assert.strictEqual(l.asked.length, 2);
+    s.cancel(); s.cancel();
+    await later();
+    assert.strictEqual(l.aborted.length, 2);
+    assert.strictEqual(l.asked.length, 2);
+    assert.strictEqual(said, 0);
+});
+
+test('cancelled while the fingerprint is read, it never asks; cancelled between two tries, it stops there', async function () {
+    var a = load({ file: Buffer.alloc(200000, 1), slowFile: true }), said = 0;
+    a.subs.search({ name: 'Heat.1995.mkv', source: 'http://x/f' }, ['pl'], function () { said++; }).cancel();
+    await later();
+    assert.strictEqual(a.asked.length, 0);
+    var b = load({ hangs: /query=heat$/, routes: [[/heat\+1995$/, function () { return { json: { data: [] } }; }]] });
+    var s = b.subs.search({ name: 'Heat.1995.1080p.mkv' }, ['pl'], function () { said++; });
+    await later();
+    assert.strictEqual(b.asked.length, 2);
+    s.cancel();
+    await later();
+    assert.strictEqual(b.aborted.length, 1);
+    assert.strictEqual(b.asked.length, 2);
+    assert.strictEqual(said, 0);
+});
+
+test('a subtitle of more than 1 MB is not taken', async function () {
+    function dl(n) { return new Promise(function (ok) { load({ routes: [[/download$/, function () { return { json: { link: 'https://dl.example/x' } }; }],
+        [/dl\.example/, function () { return { bytes: '00:00:01,000 --> 00:00:02,000\n' + 'a'.repeat(n) }; }]] }).subs.download(1, function (e, g) { ok(!e && !!g); }); }); }
+    assert.strictEqual(await dl(500 * 1024), true);
+    assert.strictEqual(await dl(1024 * 1024), false);
 });
 
 test('a file that can\'t be read in pieces is still searched by name', function (t, done) {
