@@ -147,3 +147,31 @@ test('a share folder\'s Subs folder is offered to its one film, streamed from in
     assert.strictEqual(names(list), 'Subs/2_English.srt~ Subs/5_Dutch.srt~');
     assert.strictEqual(list[0].uri, 'http://127.0.0.1:8127/smb/stream?path=' + encodeURIComponent('/Films/Film/Subs/2_English.srt'));
 });
+
+/* ── a renamed film takes its own subtitle files along ─────────────────── */
+
+test('ownSubs: the files carrying the video\'s name, not a loose one and not one in a Subs folder', function () {
+    var inSubs = sub('Film.de.srt'); inSubs.dir = 'Subs';
+    var pairs = SubMatch.pair(['Film.mkv'], [sub('Film.srt'), sub('film.EN.srt'), sub('English.srt'), inSubs]);
+    assert.deepStrictEqual(SubMatch.ownSubs('Film.mkv', pairs), ['Film.srt', 'film.EN.srt']);
+    assert.deepStrictEqual(SubMatch.ownSubs('Other.mkv', pairs), []);
+    assert.deepStrictEqual(SubMatch.ownSubs('Film.mkv', null), []);
+});
+
+test('ownSubs: a file two videos claim goes with the longer name, and stays when the names are as long', function () {
+    var pairs = SubMatch.pair(['Show.mkv', 'Show.S01E02.mkv'], [sub('Show.srt'), sub('Show.S01E02.srt'), sub('Show.S01E02.en.srt')]);
+    assert.deepStrictEqual(SubMatch.ownSubs('Show.mkv', pairs), ['Show.srt']);
+    assert.deepStrictEqual(SubMatch.ownSubs('Show.S01E02.mkv', pairs), ['Show.S01E02.srt', 'Show.S01E02.en.srt']);
+    var twins = SubMatch.pair(['Film.mkv', 'Film.mp4'], [sub('Film.srt')]);
+    assert.deepStrictEqual(SubMatch.ownSubs('Film.mkv', twins), []);
+    assert.deepStrictEqual(SubMatch.ownSubs('Film.mp4', twins), []);
+});
+
+test('renamedSub: the video\'s part of the name is replaced, language and extension kept', function () {
+    assert.strictEqual(SubMatch.renamedSub('Film.mkv', 'The Film (1999).mkv', 'Film.srt'), 'The Film (1999).srt');
+    assert.strictEqual(SubMatch.renamedSub('Film.mkv', 'New.mkv', 'film.pt-BR.forced.ass'), 'New.pt-BR.forced.ass');
+    assert.strictEqual(SubMatch.renamedSub('Show.S01E02.mkv', 'Show.S01E03.mkv', 'Show.S01E02.en.srt'), 'Show.S01E03.en.srt');
+    assert.strictEqual(SubMatch.renamedSub('Film.mkv', 'Film.mp4', 'Film.srt'), null);      // only the extension changed
+    assert.strictEqual(SubMatch.renamedSub('Film.mkv', 'New.mkv', 'Filmography.srt'), null); // not the video's name
+    assert.strictEqual(SubMatch.renamedSub('Film.mkv', 'New.mkv', 'English.srt'), null);
+});

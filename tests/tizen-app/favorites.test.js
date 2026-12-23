@@ -159,3 +159,16 @@ test('a DLNA server found at another address takes all its pinned folders along'
     assert.strictEqual(favs.relocate('uuid:serviio-1', 'nonsense'), 0);
     assert.strictEqual(favs.get(other.id).control, 'http://192.168.1.10:8200/ctl');
 });
+
+test('a pinned share folder that was renamed is stored under its new path and name; a USB or unknown one is not', function () {
+    var st = storage();
+    var favs = Favorites.create(st);
+    var a = favs.add({ kind: 'smb', srv: 'k3j9x2ab', path: '/Shows/Foo', name: 'Foo' });
+    var u = favs.add({ kind: 'usb', path: '/opt/media/USBDriveA1/Films', name: 'Films' });
+    assert.deepStrictEqual(favs.repath(a.id, '/Shows/Bar', 'Bar'), { id: a.id, kind: 'smb', path: '/Shows/Bar', name: 'Bar', srv: 'k3j9x2ab' });
+    assert.strictEqual(favs.repath(a.id, '/Series/Bar').name, 'Bar');     // no name given: the one it had
+    assert.strictEqual(favs.repath(a.id, ''), null);
+    assert.strictEqual(favs.repath(u.id, '/x', 'x'), null);
+    assert.strictEqual(favs.repath('nope', '/x', 'x'), null);
+    assert.deepStrictEqual(favs.list().map(function (f) { return f.path; }), ['/Series/Bar', '/opt/media/USBDriveA1/Films']);
+});

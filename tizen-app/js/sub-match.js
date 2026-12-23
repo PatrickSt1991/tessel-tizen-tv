@@ -97,6 +97,36 @@ var SubMatch = (function () {
         return out;
     }
 
+    /* The subtitle files that go along when `video` is renamed (Settings →
+     * Manage files on shares): those next to it that carry its name by the
+     * strict rule, Film.srt and Film.en.srt for Film.mkv.  Not a loosely
+     * matched file, whose name says nothing of the video, and not one in a
+     * Subs folder.  A file two videos lay claim to goes with the one whose
+     * name is the longer: Show.S01E02.srt is Show.S01E02.mkv's, not
+     * Show.mkv's, and with Film.mkv and Film.mp4 side by side it stays.
+     * pairs: what pair() returned.  Returns the files' names. */
+    function ownSubs(video, pairs) {
+        var mine = stem(video).length;
+        return ((pairs && pairs[video]) || []).filter(function (s) {
+            if (s.loose || s.dir || s.video) return false;
+            return !Object.keys(pairs).some(function (v) {
+                if (v === video || stem(v).length < mine) return false;
+                return pairs[v].some(function (o) { return o.name === s.name && !o.loose && !o.dir && !o.video; });
+            });
+        }).map(function (s) { return s.name; });
+    }
+    /* What subtitle file `sub` of `video` is called once the video is
+     * newName: the video's part of the name replaced, the rest (language,
+     * extension) kept.  Null when it has no new name: the video only
+     * changed its extension, or the file doesn't carry the video's name. */
+    function renamedSub(video, newName, sub) {
+        var from = stem(String(video || '')), to = stem(String(newName || ''));
+        sub = String(sub || '');
+        if (!from || !to || from === to) return null;
+        if (sub.slice(0, from.length).toLowerCase() !== from.toLowerCase() || sub.charAt(from.length) !== '.') return null;
+        return to + sub.slice(from.length);
+    }
+
     /* The per-episode folders inside a Subs folder: those named after one of
      * the folder's videos (its name without the extension, any case).
      * videoNames: the folder's files; dirNames: the Subs folder's folders.
@@ -148,7 +178,7 @@ var SubMatch = (function () {
         });
     }
 
-    return { pair: pair, episode: episode, isSubsDir: isSubsDir, episodeDirs: episodeDirs,
+    return { pair: pair, ownSubs: ownSubs, renamedSub: renamedSub, episode: episode, isSubsDir: isSubsDir, episodeDirs: episodeDirs,
              withSubsFolder: withSubsFolder };
 })();
 

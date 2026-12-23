@@ -740,7 +740,9 @@ var SMB = (function () {
     }
     function removeEntry(path, isDir, cb) {
         // A big folder takes a while: one round trip per file.
+        var srv = current;
         fileOp('delete', { path: path, isDir: !!isDir }, 600000, function (err, r) {
+            if (!err) forgetHistory(srv, path, isDir);
             cb(err, (r && r.removed) || 0);
         });
     }
@@ -751,20 +753,38 @@ var SMB = (function () {
             cb(err, r && r.path);
         });
     }
+    /* ref ({ srv, path }, from historyRef) is the file at path on server
+     * srv, or with isDir a file somewhere below the folder at path.  By
+     * whole folder names: "/S1" does not hold "/S10/e1.mkv". */
+    function refAt(ref, srv, path, isDir) {
+        if (!ref || ref.srv !== (srv || '')) return false;
+        path = String(path || '').replace(/\/+$/, '');
+        return isDir ? ref.path.indexOf(path + '/') === 0 : ref.path === path;
+    }
+    /* The stored history keys of the file at path, or with isDir of every
+     * file below the folder at path. */
+    function historyAt(srv, path, isDir) {
+        if (isDir) return historyUnder(srv, path);
+        var all = WatchHistory.entries();
+        return Object.keys(all).filter(function (k) { return refAt(historyRef(k), srv, path, false); });
+    }
+    /* A deleted file has nothing left to resume or to show as watched, and
+     * neither has anything in a deleted folder: without this its card stays
+     * under Continue watching and opens a file that is gone.  The other
+     * TVs sharing the history are told.  Return how many files it was. */
+    function forgetHistory(srv, path, isDir) {
+        if (typeof WatchHistory === 'undefined' || !WatchHistory.forget) return 0;
+        var keys = historyAt(srv, path, isDir);
+        var n = keys.length ? WatchHistory.forget(keys) : 0;
+        if (n && typeof WatchSync !== 'undefined' && WatchSync.push) WatchSync.push(keys[0]);
+        return n;
+    }
     /* A renamed file keeps its watched mark and position; a renamed folder
      * keeps those of everything in it.  Return how many files moved. */
     function moveHistory(srv, from, to, isDir) {
         if (typeof WatchHistory === 'undefined' || !WatchHistory.move) return 0;
         from = from.replace(/\/+$/, ''); to = to.replace(/\/+$/, '');
-        var keys;
-        if (isDir) keys = historyUnder(srv, from);
-        else {
-            var all = WatchHistory.entries();
-            keys = Object.keys(all).filter(function (k) {
-                var ref = historyRef(k);
-                return !!ref && ref.srv === (srv || '') && ref.path === from;
-            });
-        }
+        var keys = historyAt(srv, from, isDir);
         var n = 0, last = null;
         keys.forEach(function (k) {
             var ref = historyRef(k);
@@ -1126,7 +1146,11 @@ var SMB = (function () {
                 }
                 // OK held on the row offers Rename and Delete (app.js), when
                 // Settings → Manage files on shares is on.
-                li.dataset.smbEntry = JSON.stringify({ srv: current || '', dir: path || '', path: join(path, e.name), name: e.name, isDir: !!e.isDir });
+                // A film's own subtitle files are renamed with it.
+                var held = { srv: current || '', dir: path || '', path: join(path, e.name), name: e.name, isDir: !!e.isDir };
+                var own = !e.isDir && SubMatch.ownSubs ? SubMatch.ownSubs(e.name, sidecars) : [];
+                if (own.length) held.subs = own;
+                li.dataset.smbEntry = JSON.stringify(held);
                 if (focusName && e.name === focusName) focus = li;
                 if (!e.isDir && isPlayable(e.name)) li.dataset.uri = playableUrl(join(path, e.name), current);
                 if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
@@ -1678,6 +1702,10 @@ var SMB = (function () {
         renameEntry:     renameEntry,
         setFileOps:      setFileOps,
         moveHistory:     moveHistory,       // exposed for the Node tests
+        forgetHistory:   forgetHistory,     // exposed for the Node tests
+        // A history ref is the file at path, or below the folder at path:
+        // app.js takes deleted files off Recently Played with it.
+        refAt:           refAt,
         redrawIf:        function (srv, dir, focusName) { if (showingFolder(srv, dir)) render(dir, focusName); },
         historyKey:      function (srv, path) { return playableUrl(path, srv); },
         getBase:         function () { return BASE; },
