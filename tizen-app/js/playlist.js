@@ -127,6 +127,80 @@ var Playlist = (function () {
         catch (e) { return null; }
     }
 
+    /* What an HLS manifest says about the stream, for the debug log and for
+     * the player (issue #255).  A master playlist lists the qualities
+     * (variants) and the audio renditions; a media playlist lists the
+     * segments, and those tell what the TV really has to open: MPEG-TS, or
+     * fragmented MP4 (an #EXT-X-MAP line), which older sets turn down. */
+    function hlsAttrs(s) {
+        var out = {}, re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/g, m;
+        while ((m = re.exec(s))) out[m[1].toLowerCase()] = m[2].replace(/^"|"$/g, '');
+        return out;
+    }
+    function refExt(ref) {
+        var m = /\.([A-Za-z0-9]{1,5})$/.exec(String(ref || '').split(/[?#]/)[0]);
+        return m ? m[1].toLowerCase() : '';
+    }
+    function hlsInfo(text) {
+        var info = { master: false, version: 0, variants: [], audio: [], maxHeight: 0,
+                     segments: 0, segExt: '', map: false, mapExt: '', key: '', target: 0 };
+        var pending = null;
+        String(text || '').split(/\r?\n/).forEach(function (line) {
+            line = line.trim();
+            if (!line) return;
+            var rest = line.slice(line.indexOf(':') + 1), a, r;
+            if (/^#EXT-X-VERSION:/.test(line)) info.version = parseInt(rest, 10) || 0;
+            else if (/^#EXT-X-TARGETDURATION:/.test(line)) info.target = parseInt(rest, 10) || 0;
+            else if (/^#EXT-X-STREAM-INF:/.test(line)) {
+                a = hlsAttrs(rest);
+                r = /^(\d+)x(\d+)$/i.exec(a.resolution || '');
+                pending = { bandwidth: parseInt(a.bandwidth, 10) || 0, width: r ? +r[1] : 0, height: r ? +r[2] : 0,
+                            codecs: a.codecs || '', range: a['video-range'] || '', frameRate: a['frame-rate'] || '', uri: '' };
+                info.master = true;
+            } else if (/^#EXT-X-MEDIA:/.test(line)) {
+                a = hlsAttrs(rest);
+                info.master = true;
+                if (/^audio$/i.test(a.type || '') && a.uri) info.audio.push({ uri: a.uri, language: a.language || '', name: a.name || '' });
+            } else if (/^#EXT-X-MAP:/.test(line)) {
+                info.map = true;
+                info.mapExt = refExt(hlsAttrs(rest).uri);
+            } else if (/^#EXT-X-KEY:/.test(line)) {
+                a = hlsAttrs(rest);
+                if (a.method && !/^none$/i.test(a.method)) info.key = a.method;
+            } else if (line.charAt(0) !== '#') {
+                if (pending) {
+                    pending.uri = line;
+                    info.variants.push(pending);
+                    if (pending.height > info.maxHeight) info.maxHeight = pending.height;
+                    pending = null;
+                } else if (!info.master) {
+                    info.segments++;
+                    if (!info.segExt) info.segExt = refExt(line);
+                }
+            }
+        });
+        return info;
+    }
+    /* The same as lines for the debug log.  No addresses: they can carry a
+     * token, and the log is posted in an issue. */
+    function hlsSummary(info) {
+        var v = info.version ? ' v' + info.version : '';
+        if (!info.master) {
+            var kind = info.map ? 'fragmented MP4' : info.segExt === 'ts' ? 'MPEG-TS'
+                     : /^(aac|mp3|ac3|ec3)$/.test(info.segExt) ? 'packed audio' : 'unknown container';
+            return ['HLS media playlist' + v + ': ' + info.segments + ' segments, ' + kind +
+                    ' (.' + (info.segExt || '?') + (info.map ? ', EXT-X-MAP .' + (info.mapExt || '?') : ', no EXT-X-MAP') + ')' +
+                    ', target ' + info.target + ' s, ' + (info.key ? 'key ' + info.key : 'not encrypted')];
+        }
+        var out = ['HLS master playlist' + v + ': ' + info.variants.length + ' variants' +
+                   (info.maxHeight ? ', up to ' + info.maxHeight + 'p' : '') + ', ' + info.audio.length + ' audio renditions'];
+        info.variants.slice(0, 12).forEach(function (x) {
+            out.push('  ' + (x.width ? x.width + 'x' + x.height : 'no resolution') + ' ' + Math.round(x.bandwidth / 1000) + ' kbit/s ' +
+                     (x.codecs || 'no codecs') + (x.range ? ' ' + x.range : '') + (x.frameRate ? ' ' + x.frameRate + ' fps' : ''));
+        });
+        return out;
+    }
+
     /* Text as the playlist filter compares it (issues #122, #132): lower
      * case, without accents, and with the Cyrillic letters that look like
      * Latin ones read as those Latin ones.  A Russian keyboard on the TV
@@ -145,7 +219,7 @@ var Playlist = (function () {
     }
 
     return { parse: parse, groups: groups, isPlaylistUrl: isPlaylistUrl, resolveUrl: resolveUrl,
-             foldText: foldText };
+             foldText: foldText, hlsInfo: hlsInfo, hlsSummary: hlsSummary };
 })();
 
 // Ignored by the Tizen/browser build; lets Node tests drive the module.
