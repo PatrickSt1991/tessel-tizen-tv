@@ -1078,6 +1078,7 @@
             case 'setting-audio-lang':    openLangPicker('audioLang',    I18n.t('settings.audioLang'), LanguageList.forAudio());    break;
             case 'setting-subtitle-lang': openLangPicker('subtitleLang', I18n.t('settings.subtitleLang'), LanguageList.forSubtitle()); break;
             case 'setting-subtitle-lang2': openLangPicker('subtitleLang2', I18n.t('settings.subtitleLang2'), LanguageList.forSubtitle2()); break;
+            case 'setting-subtitle-files': openSubtitleFilesPicker(); break;
             case 'setting-repeat-mode':   openRepeatPicker(); break;
             case 'setting-auto-play':     openAutoPlayPicker(); break;
             case 'setting-resume-mode':   openResumeModePicker(); break;
@@ -3766,6 +3767,7 @@
         document.getElementById('setting-audio-lang-value').textContent    = LanguageList.nameFor(Settings.get('audioLang'));
         document.getElementById('setting-subtitle-lang-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang'));
         document.getElementById('setting-subtitle-lang2-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang2'));
+        document.getElementById('setting-subtitle-files-value').textContent = subtitleFilesName(Settings.get('subtitleFiles'));
         document.getElementById('setting-repeat-mode-value').textContent   = repeatName(Settings.get('repeatMode'));
         document.getElementById('setting-auto-play-value').textContent     = I18n.t(Settings.get('autoPlay') ? 'common.on' : 'common.off');
         document.getElementById('setting-resume-mode-value').textContent   = resumeModeName(Settings.get('resumeMode'));
@@ -4096,6 +4098,23 @@
             if (typeof SMB !== 'undefined' && SMB.setFileOps) SMB.setFileOps(val === 'on');
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.fileOps'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
+    /* A subtitle file next to the video against the video's own subtitles:
+     * by language alone, or the file first, with a file that names no
+     * language taken as the preferred one. */
+    function subtitleFilesName(code) {
+        return I18n.t(code === 'first' ? 'subFiles.first' : 'subFiles.lang');
+    }
+    function openSubtitleFilesPicker() {
+        pickerSetting = 'subtitleFiles';
+        openPicker(I18n.t('settings.subtitleFiles'), [
+            { code: 'lang',  name: I18n.t('subFiles.langOption') },
+            { code: 'first', name: I18n.t('subFiles.firstOption') }
+        ], Settings.get('subtitleFiles') === 'first' ? 'first' : 'lang', function (val) {
+            Settings.set('subtitleFiles', val);
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.subtitleFiles'), subtitleFilesName(val)));
         });
     }
     /* The line under the player's buttons that names the keys (issue #219). */
@@ -5100,11 +5119,24 @@
     /* The preferred language, else the second choice (issue #241: Portuguese
      * where a file has it, English where it doesn't). */
     function applySubtitlePreferences(prefSub, tracks) {
-        if (applySubtitlePreference(prefSub, tracks)) {
-            subPrefSettled = true;
-            subPrefSecondIdx = null;
-            return true;
+        function settle() { subPrefSettled = true; subPrefSecondIdx = null; return true; }
+        /* Settings → Subtitle files: "first".  The files beside the video go
+         * before its own tracks: a file in the preferred language, then the
+         * file made for this video that names no language, and only then
+         * the video's own track in the language (review on #269: the
+         * untagged Film.srt used to lose to an embedded Polish track). */
+        if (subtitleFilesFirst()) {
+            var files = tracks.subtitle.filter(function (st) { return !st.off && !st.muted && isSidecarTrack(st); });
+            if (applySubtitlePreference(prefSub, { subtitle: files }, true)) return settle();
+            var untagged = LanguageList.untaggedSidecar(files);
+            if (untagged) {
+                if (!untagged.active) Player.setSubtitleTrack(untagged);
+                if (typeof Debug !== 'undefined')
+                    Debug.player('subtitle pref ' + prefSub + ': subtitle file with no language → ' + untagged.name);
+                return settle();
+            }
         }
+        if (applySubtitlePreference(prefSub, tracks)) return settle();
         var second = Settings.get('subtitleLang2');
         if (!second || second === 'off' || second === prefSub) return false;
         var pick = applySubtitlePreference(second, tracks);
@@ -5112,6 +5144,13 @@
          * (retrySubtitlePreference). */
         if (pick) subPrefSecondIdx = pick.index;
         return !!pick;
+    }
+
+    function isSidecarTrack(st) {
+        return st.type === 'AVPLAY_EXTERNAL' || st.type === 'HTML5_EXTERNAL';
+    }
+    function subtitleFilesFirst() {
+        return Settings.get('subtitleFiles') === 'first';
     }
 
     /* Score every candidate and take the best.  External subs are reliable
@@ -5126,7 +5165,9 @@
 
             var sc = LanguageList.matchScore(wantSub, st.lang, st.name);
             if (!sc) continue;
-            if (st.type === 'AVPLAY_EXTERNAL' || st.type === 'HTML5_EXTERNAL') sc += 15;
+            // Subtitle files first: any file in the language beats the
+            // video's own tracks; otherwise a file only wins a tie.
+            if (isSidecarTrack(st)) sc += subtitleFilesFirst() ? 1000 : 15;
 
             if (sc > bestScore) { bestScore = sc; bestMatch = st; }
         }

@@ -421,7 +421,7 @@
   "settings.skipChapters": "Proponuj pominięcie czołówki i napisów końcowych",
   "settings.desc.skipChapters": "Gdy plik wideo oznacza czołówkę, streszczenie lub napisy końcowe jako rozdział, OK pomija go, dopóki propozycja jest na ekranie. Działa tylko z plikami, które mają takie rozdziały.",
   "settings.fileOps": "Zarządzanie plikami w udziałach",
-  "settings.desc.fileOps": "Przytrzymaj OK na pliku lub folderze w udziale SMB, żeby zmienić jego nazwę albo go usunąć. Domyślnie wyłączone, żeby nic nie zniknęło przez przypadkowe naciśnięcie. Usunięty folder znika z całą zawartością; nic nie trafia do kosza. Dowiązanie w udziale Windows jest usuwane samo, ale w udziale Samby folderu-dowiązania nie da się rozpoznać i zostanie usunięty z zawartością. Zmiana nazwy zachowuje znacznik obejrzenia, pozycję, Ostatnio odtwarzane i ulubione, a pliki napisów noszące nazwę filmu (Film.srt, Film.en.srt) zmieniają nazwę razem z nim.",
+  "settings.desc.fileOps": "Przytrzymaj OK na pliku lub folderze w udziale SMB, żeby zmienić jego nazwę albo go usunąć. Domyślnie wyłączone, żeby nic nie zniknęło przez przypadkowe naciśnięcie. Usunięty folder znika razem z całą zawartością; nic nie trafia do kosza. Dowiązanie w udziale Windows jest usuwane jako dowiązanie, a to, na co wskazuje, zostaje; w udziale Samby folderu będącego dowiązaniem nie da się odróżnić od zwykłego, więc zostanie usunięty razem z zawartością. Po zmianie nazwy zostają znacznik obejrzenia i pozycja, Ostatnio odtwarzane i Ulubione wskazują nową nazwę, a pliki napisów z nazwą filmu (Film.srt, Film.en.srt) zmieniają nazwę razem z nim.",
   "fileOps.offOption": "Wyłączone: OK tylko otwiera",
   "fileOps.onOption": "Włączone: przytrzymaj OK, by zmienić nazwę lub usunąć",
   "fileOps.open": "Odtwórz / otwórz",
@@ -431,8 +431,8 @@
   "fileOps.save": "Zapisz",
   "fileOps.badName": "Nazwa nie może zawierać \\ / : * ? \" < > |",
   "fileOps.renamed": "Zmieniono nazwę {0} na {1}",
-  "fileOps.renamedSubs": "Zmieniono nazwę {0} na {1}, pliki napisów ze zmienioną nazwą: {2}",
-  "fileOps.renamedSubFailed": "Zmieniono nazwę {0} na {1}, ale nie pliku napisów {2}: {3}",
+  "fileOps.renamedSubs": "Zmieniono nazwę {0} na {1} oraz nazwy plików napisów: {2}",
+  "fileOps.renamedSubFailed": "Zmieniono nazwę {0} na {1}, ale nie udało się zmienić nazwy pliku napisów {2}: {3}",
   "fileOps.renameFailed": "Nie udało się zmienić nazwy {0}: {1}",
   "fileOps.delete": "Usuń…",
   "fileOps.deleteForever": "Usuń na zawsze",
@@ -441,5 +441,11 @@
   "fileOps.deleting": "Usuwam {0}…",
   "fileOps.deleted": "Usunięto {0}",
   "fileOps.deletedFolder": "Usunięto {0} (elementów: {1})",
-  "fileOps.deleteFailed": "Nie udało się usunąć {0}: {1}"
+  "fileOps.deleteFailed": "Nie udało się usunąć {0}: {1}",
+  "settings.subtitleFiles": "Pliki napisów obok filmu",
+  "settings.desc.subtitleFiles": "Według języka: plik napisów (Film.srt, Film.pl.srt) i napisy wbudowane w film są wybierane tylko według preferowanego języka, a plik bez języka w nazwie nie pasuje do żadnego. Najpierw pliki: plik napisów w preferowanym języku ma pierwszeństwo przed napisami wbudowanymi, a Film.srt bez języka w nazwie liczy się jako preferowany język, jeszcze przed drugim wyborem.",
+  "subFiles.lang": "Według języka",
+  "subFiles.first": "Najpierw pliki",
+  "subFiles.langOption": "Według języka (plik musi mieć język w nazwie)",
+  "subFiles.firstOption": "Najpierw pliki (Film.srt liczy się jako preferowany język)"
 }

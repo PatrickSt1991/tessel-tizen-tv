@@ -165,3 +165,18 @@ test('Auto takes a lone loose file, else the one named in the app language, else
     assert.strictEqual(LanguageList.pickAutoSubtitle([en, nl, fr], 'en'), en);
     assert.strictEqual(LanguageList.pickAutoSubtitle([nl, fr], 'en'), null);
 });
+
+/* ── Settings → Subtitle files: "first" ───────────────────────────────── */
+
+test('the subtitle file that names no language is found, a loose or tagged one is not', function () {
+    var own = { name: 'Show.S05E09.srt', lang: '' };
+    assert.strictEqual(LanguageList.untaggedSidecar([{ name: 'Show.S05E09.en.srt', lang: 'en' }, own]), own);
+    assert.strictEqual(LanguageList.untaggedSidecar([{ name: 'Other.srt', lang: '', loose: true }]), null);
+    assert.strictEqual(LanguageList.untaggedSidecar([{ name: 'Show.S05E09.pl.srt', lang: 'pl' }]), null);
+    assert.strictEqual(LanguageList.untaggedSidecar([]), null);
+    assert.strictEqual(LanguageList.untaggedSidecar(null), null);
+});
+
+test('By language stays the default', function () {
+    assert.strictEqual(Settings.Settings.get('subtitleFiles'), 'lang');
+});

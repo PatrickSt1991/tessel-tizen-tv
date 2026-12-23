@@ -576,5 +576,11 @@
   "fileOps.deleting": "Deleting {0}…",
   "fileOps.deleted": "Deleted {0}",
   "fileOps.deletedFolder": "Deleted {0} ({1} items)",
-  "fileOps.deleteFailed": "Could not delete {0}: {1}"
+  "fileOps.deleteFailed": "Could not delete {0}: {1}",
+  "settings.subtitleFiles": "Subtitle files next to the video",
+  "settings.desc.subtitleFiles": "By language: a subtitle file (Film.srt, Film.en.srt) and the video's own subtitles are picked by the preferred language alone, and a file whose name names no language matches none. First: a subtitle file in the preferred language goes before the video's own subtitles, and Film.srt with no language in its name counts as the preferred language, ahead of the second choice.",
+  "subFiles.lang": "By language",
+  "subFiles.first": "First",
+  "subFiles.langOption": "By language (a file must name its language)",
+  "subFiles.firstOption": "First (Film.srt counts as the preferred language)"
 }

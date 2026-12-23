@@ -574,5 +574,11 @@
   "fileOps.deleting": "{0} wird gelöscht…",
   "fileOps.deleted": "{0} gelöscht",
   "fileOps.deletedFolder": "{0} gelöscht ({1} Elemente)",
-  "fileOps.deleteFailed": "{0} konnte nicht gelöscht werden: {1}"
+  "fileOps.deleteFailed": "{0} konnte nicht gelöscht werden: {1}",
+  "settings.subtitleFiles": "Untertiteldateien neben dem Video",
+  "settings.desc.subtitleFiles": "Nach Sprache: Eine Untertiteldatei (Film.srt, Film.de.srt) und die Untertitel im Video werden allein nach der bevorzugten Sprache gewählt; eine Datei ohne Sprache im Namen passt zu keiner. Zuerst: Eine Untertiteldatei in der bevorzugten Sprache geht den Untertiteln im Video vor, und Film.srt ohne Sprache im Namen zählt als bevorzugte Sprache, noch vor der zweiten Wahl.",
+  "subFiles.lang": "Nach Sprache",
+  "subFiles.first": "Zuerst",
+  "subFiles.langOption": "Nach Sprache (die Datei muss ihre Sprache nennen)",
+  "subFiles.firstOption": "Zuerst (Film.srt zählt als bevorzugte Sprache)"
 }

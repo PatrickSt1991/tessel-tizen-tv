@@ -265,6 +265,11 @@ var Player = (function () {
         if (typeof Settings === 'undefined') return null;
         var pref = Settings.get('subtitleLang');
         var sub  = pickBestExternalSubtitle(pref);
+        // Subtitle files first: Film.srt with no language in its name is
+        // taken as the preferred language, before any second choice.
+        if (!sub && pref && pref !== 'off' && Settings.get('subtitleFiles') === 'first' &&
+            typeof LanguageList !== 'undefined' && LanguageList.untaggedSidecar)
+            sub = LanguageList.untaggedSidecar(playerSubtitles.filter(function (s) { return !s._extracted; }));
         var second = Settings.get('subtitleLang2');
         if (!sub && pref && pref !== 'off' && second && second !== 'off' && second !== pref)
             sub = pickBestExternalSubtitle(second);
