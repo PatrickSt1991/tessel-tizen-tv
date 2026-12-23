@@ -134,6 +134,20 @@ var Favorites = (function () {
             return items[i];
         }
 
+        /* A pinned folder on a server that was renamed there, or sits in a
+         * folder that was: store where it is now, and its new name when it
+         * was listed by the old one.  Returns the entry, or null when there
+         * is none to update. */
+        function repath(id, path, name) {
+            var items = list();
+            var i = indexOf(items, id);
+            if (i < 0 || !onServer(items[i].kind) || typeof path !== 'string' || !path) return null;
+            items[i].path = path;
+            if (String(name || '').trim()) items[i].name = String(name).trim();
+            write(items);
+            return items[i];
+        }
+
         /* A DLNA server found at another address: every entry on it goes
          * along.  Returns how many were updated. */
         function relocate(srv, control) {
@@ -147,7 +161,7 @@ var Favorites = (function () {
             return n;
         }
 
-        return { KEY: KEY, list: list, get: get, find: find, add: add, remove: remove, move: move,
+        return { KEY: KEY, list: list, get: get, find: find, add: add, remove: remove, move: move, repath: repath,
                  relocate: relocate, same: same };
     }
 

@@ -107,6 +107,53 @@
             if (SMB.refAt(ref, srv, path, false) || SMB.refAt(ref, srv, path, true)) Favorites.remove(f.id);
         });
     }
+    /* A file or folder renamed on a share, from path `from` to path `to`:
+     * Recently Played, and so Continue watching, opens the file under its
+     * new name, with its cover, its tags and the subtitle files of a
+     * renamed folder; a pinned folder is found again.  A file listed by
+     * its old name shows the new one. */
+    function followRenameOnShare(srv, from, to, isDir) {
+        if (typeof SMB === 'undefined' || !SMB.refAt) return;
+        from = String(from || '').replace(/\/+$/, ''); to = String(to || '').replace(/\/+$/, '');
+        if (!from || !to || from === to) return;
+        function base(p) { return p.slice(p.lastIndexOf('/') + 1); }
+        function under(path) { return to + path.slice(from.length); }
+        // Where the file a URL names is now, or null when it didn't move.
+        function movedPath(url) {
+            if (typeof url !== 'string') return null;
+            var ref = shareRefOfOld(url);
+            return SMB.refAt(ref, srv, from, isDir) ? (isDir ? under(ref.path) : to) : null;
+        }
+        function movedStream(url) {
+            var p = movedPath(url);
+            return p ? SMB.streamUrl(p, srv) : null;
+        }
+        var list = getRecent(), changed = false;
+        list.forEach(function (e) {
+            var p = movedPath(e.uri);
+            if (p) {
+                e.uri = SMB.historyKey(srv, p);
+                if (!isDir && e.title === base(from)) e.title = base(to);
+                changed = true;
+            }
+            ['tagSrc', 'art'].forEach(function (k) {
+                var u = movedStream(e[k]);
+                if (u) { e[k] = u; changed = true; }
+            });
+            (e.subtitles || []).forEach(function (sub) {
+                var u = sub ? movedStream(sub.uri) : null;
+                if (u) { sub.uri = u; changed = true; }
+            });
+        });
+        if (changed) setRecent(list);
+        if (!isDir || typeof Favorites === 'undefined' || !Favorites.repath) return;
+        Favorites.list().forEach(function (f) {
+            if (f.kind !== 'smb') return;
+            var ref = { srv: String(f.srv || ''), path: String(f.path || '').replace(/\/+$/, '') };
+            if (SMB.refAt(ref, srv, from, false)) Favorites.repath(f.id, to, f.name === base(from) ? base(to) : f.name);
+            else if (SMB.refAt(ref, srv, from, true)) Favorites.repath(f.id, under(ref.path), f.name);
+        });
+    }
     function refreshRecent() {
         if (typeof SMB === 'undefined' || !SMB.historyKey) return;
         var list = getRecent(), out = [], seen = {}, changed = false;
@@ -432,9 +479,12 @@
             newName = newName.replace(/^\s+|\s+$/g, '');
             if (!newName || newName === d.name) return;
             if (/[\\\/:*?"<>|]/.test(newName)) { UI.toast(I18n.t('fileOps.badName')); return; }
-            SMB.renameEntry(d.path, d.isDir, newName, function (err) {
+            SMB.renameEntry(d.path, d.isDir, newName, function (err, newPath) {
                 if (err) UI.toast(I18n.t('fileOps.renameFailed', d.name, err.message));
-                else UI.toast(I18n.t('fileOps.renamed', d.name, newName));
+                else {
+                    UI.toast(I18n.t('fileOps.renamed', d.name, newName));
+                    if (newPath) followRenameOnShare(d.srv, d.path, newPath, d.isDir);
+                }
                 SMB.redrawIf(d.srv, d.dir, err ? d.name : newName);
             });
         });
