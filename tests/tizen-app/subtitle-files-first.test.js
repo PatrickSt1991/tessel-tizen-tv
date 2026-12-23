@@ -101,3 +101,42 @@ test('First: with no file at all, the video\'s own track in the language is stil
     ] };
     assert.strictEqual(chooser({ subtitleLang: 'pl', subtitleFiles: 'first' })(t).picked, 'Polish');
 });
+
+/* The pick player.js makes before app.js has the track list must keep the
+ * same order, or playback starts on one subtitle and changes to another. */
+var PLAYERJS = fs.readFileSync(path.join(__dirname, '../../tizen-app/js/player.js'), 'utf8');
+function playerPick(prefs, subs) {
+    var a = PLAYERJS.indexOf('    function pickBestExternalSubtitle('), b = PLAYERJS.indexOf('    function uiLanguage()', a);
+    assert.ok(a >= 0 && b > a, 'pickBestExternalSubtitle');
+    var sb = { LanguageList: LanguageList, Settings: { get: function (k) { return prefs[k]; } }, playerSubtitles: subs };
+    vm.runInNewContext(PLAYERJS.slice(a, b) + 'this.run = pickPreferredExternalSubtitle;', sb);
+    var got = sb.run();
+    return got ? got.name : null;
+}
+
+test('First, before play: the untagged file beats a Polish track read out of the MP4', function () {
+    var subs = [
+        { name: 'Embedded 1 (MP4)', lang: 'pl', _extracted: true },
+        { name: 'Film.srt', lang: '' }
+    ];
+    assert.strictEqual(playerPick({ subtitleLang: 'pl', subtitleLang2: 'en', subtitleFiles: 'first' }, subs), 'Film.srt');
+    // By language keeps today's behaviour: the untagged file matches nothing.
+    assert.strictEqual(playerPick({ subtitleLang: 'pl', subtitleFiles: 'lang' }, subs), 'Embedded 1 (MP4)');
+});
+
+test('First, before play: a file in the language, then the track in the MP4, then the second choice', function () {
+    var first = { subtitleLang: 'pl', subtitleLang2: 'en', subtitleFiles: 'first' };
+    assert.strictEqual(playerPick(first, [
+        { name: 'Embedded 1 (MP4)', lang: 'pl', _extracted: true },
+        { name: 'Film.pl.srt', lang: 'pl' }
+    ]), 'Film.pl.srt');
+    // A file in another language is no stand-in for the preferred one.
+    assert.strictEqual(playerPick(first, [
+        { name: 'Film.en.srt', lang: 'en' },
+        { name: 'Embedded 1 (MP4)', lang: 'pl', _extracted: true }
+    ]), 'Embedded 1 (MP4)');
+    assert.strictEqual(playerPick(first, [
+        { name: 'Embedded 1 (MP4)', lang: 'en', _extracted: true },
+        { name: 'Other.srt', lang: '', loose: true }
+    ]), 'Embedded 1 (MP4)');
+});
