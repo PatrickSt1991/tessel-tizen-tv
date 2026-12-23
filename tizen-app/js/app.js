@@ -1213,7 +1213,9 @@
         });
     }
 
-    function listInto(dir, focusUri) {
+    /* List dir, with the cursor on focusUri.  stay keeps it there even if
+     * that file is finished: → has just marked it watched. */
+    function listInto(dir, focusUri, stay) {
         if (!dir) return;
         state.browseDir = dir;
         state.listBack  = null;
@@ -1282,7 +1284,7 @@
             // shown unless it is finished; otherwise focus the file to
             // continue with.
             var hist = WatchHistory.snapshot();
-            if (!focusUri || hist.state(focusUri).finished)
+            if (!focusUri || (!stay && hist.state(focusUri).finished))
                 focusUri = hist.continueAt(playlist.map(function (p) { return p.uri; })) || focusUri;
 
             var focus = null, rows = [];   // rows whose duration is still unknown
@@ -1638,7 +1640,7 @@
         WatchSync.push(uri);
         if (onShare) SMB.redraw(name);
         else if (onDlna) DLNA.redraw(name);
-        else listInto(dir, uri);
+        else listInto(dir, uri, true);
         return true;
     }
     /* → on a row of Recently Played takes it off the list (issue #226). */
