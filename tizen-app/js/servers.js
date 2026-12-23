@@ -143,7 +143,7 @@ var Servers = (function () {
     function setupBack() {
         if (backHandler) return;
         backHandler = Remote.push(function (code) {
-            if (code === Remote.KEY.BACK) { exit(); return true; }
+            if (code === Remote.KEY.BACK) { if (UI.pickerOpen && UI.pickerOpen()) return false; exit(); return true; }
             return false;
         });
     }

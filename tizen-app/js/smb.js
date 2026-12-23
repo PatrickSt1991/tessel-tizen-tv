@@ -702,6 +702,92 @@ var SMB = (function () {
         });
     }
 
+    /* Delete a file, or a folder with all in it, and rename one, on the
+     * current server.  cb(err, removedCount) / cb(err, newPath).  The
+     * service refuses both while Settings → Manage files on shares is off;
+     * it starts with them off, so after a restart of the service it is told
+     * the setting once and asked again. */
+    function fileOp(op, body, timeout, cb) {
+        var srv = current;
+        ensureConnected(srv, function (err) {
+            if (err) return cb(err);
+            send(true);
+        });
+        function send(mayRetry) {
+            var x = new XMLHttpRequest();
+            x.open('POST', BASE + '/smb/' + op + (srv ? '?srv=' + encodeURIComponent(srv) : ''), true);
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.timeout = timeout;
+            x.onload = function () {
+                var r = null;
+                try { r = JSON.parse(x.responseText); } catch (e) {}
+                if (!r) return cb(new Error('bad response'));
+                if (r.off && mayRetry && Settings.get('fileOps')) {
+                    return setFileOps(true, function () { send(false); });
+                }
+                if (!r.ok) return cb(new Error(r.error || op + ' failed'), r);
+                dbg(op + ' ' + body.path + ': ok');
+                cb(null, r);
+            };
+            x.onerror = function () { cb(new Error('service unreachable')); };
+            x.ontimeout = function () { cb(new Error('timeout')); };
+            x.send(JSON.stringify(body));
+        }
+    }
+    /* Tell the service whether rename and delete are allowed. */
+    function setFileOps(on, cb) {
+        postJson(BASE + '/smb/fileops', { on: !!on }, function () { if (cb) cb(); });
+    }
+    function removeEntry(path, isDir, cb) {
+        // A big folder takes a while: one round trip per file.
+        fileOp('delete', { path: path, isDir: !!isDir }, 600000, function (err, r) {
+            cb(err, (r && r.removed) || 0);
+        });
+    }
+    function renameEntry(path, isDir, newName, cb) {
+        var srv = current;
+        fileOp('rename', { path: path, isDir: !!isDir, newName: newName }, 20000, function (err, r) {
+            if (!err && r && r.path) moveHistory(srv, path, r.path, isDir);
+            cb(err, r && r.path);
+        });
+    }
+    /* A renamed file keeps its watched mark and position; a renamed folder
+     * keeps those of everything in it.  Return how many files moved. */
+    function moveHistory(srv, from, to, isDir) {
+        if (typeof WatchHistory === 'undefined' || !WatchHistory.move) return 0;
+        from = from.replace(/\/+$/, ''); to = to.replace(/\/+$/, '');
+        var keys;
+        if (isDir) keys = historyUnder(srv, from);
+        else {
+            var all = WatchHistory.entries();
+            keys = Object.keys(all).filter(function (k) {
+                var ref = historyRef(k);
+                return !!ref && ref.srv === (srv || '') && ref.path === from;
+            });
+        }
+        var n = 0, last = null;
+        keys.forEach(function (k) {
+            var ref = historyRef(k);
+            var uri = playableUrl(isDir ? to + ref.path.slice(from.length) : to, srv);
+            if (WatchHistory.move(k, uri)) { n++; last = uri; }
+        });
+        if (last && typeof WatchSync !== 'undefined' && WatchSync.push) WatchSync.push(last);
+        return n;
+    }
+    /* The folder `dir` of server srv is the list on screen: a rename or
+     * delete that finishes later draws it again only then, not over a USB
+     * or DLNA folder the user went to meanwhile. */
+    function showingFolder(srv, dir) {
+        var v = document.getElementById('view-browse');
+        if (!v || v.classList.contains('hidden')) return false;
+        var li = document.querySelector('#browse-list li[data-smb-entry]');
+        if (!li) return false;
+        try {
+            var d = JSON.parse(li.dataset.smbEntry);
+            return d.srv === (srv || '') && d.dir === (dir || '');
+        } catch (e) { return false; }
+    }
+
     function list(path, cb) {
         getJson(BASE + '/smb/list?path=' + encodeURIComponent(path || '') + srvParam(current), function (err, res) {
             if (err) return cb(err);
@@ -1038,6 +1124,9 @@ var SMB = (function () {
                     li.dataset.fav = JSON.stringify(fav);
                     if (typeof Favorites !== 'undefined' && Favorites.find(fav)) li.classList.add('is-fav');
                 }
+                // OK held on the row offers Rename and Delete (app.js), when
+                // Settings → Manage files on shares is on.
+                li.dataset.smbEntry = JSON.stringify({ srv: current || '', dir: path || '', path: join(path, e.name), name: e.name, isDir: !!e.isDir });
                 if (focusName && e.name === focusName) focus = li;
                 if (!e.isDir && isPlayable(e.name)) li.dataset.uri = playableUrl(join(path, e.name), current);
                 if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
@@ -1148,7 +1237,7 @@ var SMB = (function () {
     function setupBack() {
         if (backHandler) return;
         backHandler = Remote.push(function (code) {
-            if (code === Remote.KEY.BACK) { goUp(); return true; }
+            if (code === Remote.KEY.BACK) { if (UI.pickerOpen && UI.pickerOpen()) return false; goUp(); return true; }
             return false;   // arrows / Enter fall through to the app's focus system
         });
     }
@@ -1584,6 +1673,12 @@ var SMB = (function () {
         // focused folder, and the list drawn again with the cursor kept.
         historyUnder:    function (dir) { return historyUnder(current, dir); },
         redraw:          function (focusName) { render(folder, focusName); },
+        // Used by app.js: OK held on a row, Settings → Manage files on shares.
+        removeEntry:     removeEntry,
+        renameEntry:     renameEntry,
+        setFileOps:      setFileOps,
+        moveHistory:     moveHistory,       // exposed for the Node tests
+        redrawIf:        function (srv, dir, focusName) { if (showingFolder(srv, dir)) render(dir, focusName); },
         historyKey:      function (srv, path) { return playableUrl(path, srv); },
         getBase:         function () { return BASE; },
         setBase:         function (b) { BASE = b; }

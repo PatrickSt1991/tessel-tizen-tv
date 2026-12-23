@@ -371,7 +371,16 @@ var UI = (function () {
         toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 2000);
     }
 
+    /* A picker (the pop-up list of choices) is on screen.  The browsers'
+     * own Back handlers leave Back to the app then, which closes it,
+     * instead of going a folder up underneath it. */
+    function pickerOpen() {
+        var p = document.getElementById('picker');
+        return !!p && !p.classList.contains('hidden');
+    }
+
     return {
+        pickerOpen:        pickerOpen,
         showView:          showView,
         focusOn:           focusOn,
         onFocus:           onFocus,

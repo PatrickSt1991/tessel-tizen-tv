@@ -334,3 +334,33 @@ test('the history below a share folder is found by path, on that server only, ho
     assert.deepStrictEqual(plain(t.SMB.historyUnder('/Series')), Object.keys(held).slice(0, 3));
     assert.deepStrictEqual(plain(t.SMB.historyUnder('/Nothing')), []);
 });
+
+/* ── Settings → Manage files on shares: a rename keeps the history ───── */
+
+function memStore() {
+    var m = {};
+    return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } };
+}
+
+test('a renamed file keeps its watched mark and position', function () {
+    var h = require('../../tizen-app/js/watch-history.js').create(memStore());
+    var t = load({ creds: NAS, paired: false, history: h });
+    var a = t.SMB.streamUrl('/Seriale/a.mkv', ''), b = t.SMB.streamUrl('/Seriale/b.mkv', '');
+    h.markWatched(a);
+    assert.strictEqual(t.SMB.moveHistory('', '/Seriale/a.mkv', '/Seriale/b.mkv', false), 1);
+    assert.ok(h.isWatched(b) && !h.isWatched(a));
+});
+
+test('a renamed folder takes the history of everything in it, and nothing beside it', function () {
+    var h = require('../../tizen-app/js/watch-history.js').create(memStore());
+    var t = load({ creds: NAS, paired: false, history: h });
+    function u(p) { return t.SMB.streamUrl(p, ''); }
+    h.markWatched(u('/S1/e1.mkv'));
+    h.saveResumePos(u('/S1/sub/e2.mkv'), 600000, 2400000);
+    h.markWatched(u('/S10/e1.mkv'));          // starts with "/S1" but is another folder
+    assert.strictEqual(t.SMB.moveHistory('', '/S1', '/Sezon 1', true), 2);
+    assert.ok(h.isWatched(u('/Sezon 1/e1.mkv')));
+    assert.strictEqual(h.resumePosFor(u('/Sezon 1/sub/e2.mkv')), 600000);
+    assert.ok(h.isWatched(u('/S10/e1.mkv')));
+    assert.ok(!h.isWatched(u('/S1/e1.mkv')));
+});

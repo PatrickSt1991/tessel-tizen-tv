@@ -57,7 +57,7 @@ test('no help text in English is left without a row or header, and German has th
 test('the switches are the settings that are only on or off', function () {
     var block = APPJS.slice(APPJS.indexOf('var SWITCH_VALUES = ['), APPJS.indexOf('function drawSettingsSwitches'));
     var ids = block.match(/setting-[a-z-]+-value/g);
-    assert.strictEqual(ids.length, 10);
+    assert.strictEqual(ids.length, 11);
     ids.forEach(function (id) {
         assert.ok(PAGE.indexOf('id="' + id + '"') > 0, id + ' is on the page');
         // Set from a boolean, as On or Off and nothing else.
