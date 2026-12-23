@@ -364,3 +364,44 @@ test('a renamed folder takes the history of everything in it, and nothing beside
     assert.ok(h.isWatched(u('/S10/e1.mkv')));
     assert.ok(!h.isWatched(u('/S1/e1.mkv')));
 });
+
+/* ── a delete takes the history along: nothing stays to open ───────────── */
+
+test('a deleted file loses its watched mark and position', function () {
+    var h = require('../../tizen-app/js/watch-history.js').create(memStore());
+    var t = load({ creds: NAS, paired: false, history: h });
+    var a = t.SMB.streamUrl('/Seriale/a.mkv', ''), b = t.SMB.streamUrl('/Seriale/a.mkv.bak.mkv', '');
+    h.markWatched(a);
+    h.saveResumePos(a, 600000, 2400000);
+    h.markWatched(b);
+    assert.strictEqual(t.SMB.forgetHistory('', '/Seriale/a.mkv', false), 1);
+    assert.ok(!h.isWatched(a));
+    assert.ok(!h.resumePosFor(a));
+    assert.ok(h.isWatched(b));
+    assert.strictEqual(t.SMB.forgetHistory('', '/Seriale/a.mkv', false), 0);   // nothing left
+});
+
+test('a deleted folder takes the history of everything in it, and nothing beside it', function () {
+    var h = require('../../tizen-app/js/watch-history.js').create(memStore());
+    var t = load({ creds: NAS, paired: false, history: h });
+    function u(p) { return t.SMB.streamUrl(p, ''); }
+    h.markWatched(u('/S1/e1.mkv'));
+    h.saveResumePos(u('/S1/sub/e2.mkv'), 600000, 2400000);
+    h.markWatched(u('/S10/e1.mkv'));
+    assert.strictEqual(t.SMB.forgetHistory('', '/S1', true), 2);
+    assert.ok(!h.isWatched(u('/S1/e1.mkv')));
+    assert.ok(!h.resumePosFor(u('/S1/sub/e2.mkv')));
+    assert.ok(h.isWatched(u('/S10/e1.mkv')));
+});
+
+test('refAt: the file itself, or a file below the folder, on that server only', function () {
+    var t = load({ creds: NAS, paired: false });
+    var ref = { srv: '', path: '/S1/sub/e2.mkv' };
+    assert.strictEqual(t.SMB.refAt(ref, '', '/S1/sub/e2.mkv', false), true);
+    assert.strictEqual(t.SMB.refAt(ref, '', '/S1', true), true);
+    assert.strictEqual(t.SMB.refAt(ref, '', '/S1/', true), true);
+    assert.strictEqual(t.SMB.refAt(ref, '', '/S1', false), false);
+    assert.strictEqual(t.SMB.refAt({ srv: '', path: '/S10/e1.mkv' }, '', '/S1', true), false);
+    assert.strictEqual(t.SMB.refAt(ref, 'k3x9', '/S1', true), false);
+    assert.strictEqual(t.SMB.refAt(null, '', '/S1', true), false);
+});

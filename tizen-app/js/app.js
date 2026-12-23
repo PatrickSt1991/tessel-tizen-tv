@@ -91,6 +91,22 @@
         var srv = host ? (SMB.findServer ? SMB.findServer(host, share) : null) : '';
         return srv === null ? null : { srv: srv, path: path };
     }
+    /* A file or folder deleted from a share (Settings → Manage files on
+     * shares): the file, or every file that was in the folder, comes off
+     * Recently Played and so off Continue watching, and a pinned folder
+     * that is gone comes off Favorites.  Neither has anything to open. */
+    function dropDeletedFromShare(srv, path, isDir) {
+        if (typeof SMB === 'undefined' || !SMB.refAt) return;
+        var list = getRecent();
+        var kept = list.filter(function (e) { return !SMB.refAt(shareRefOfOld(e.uri), srv, path, isDir); });
+        if (kept.length !== list.length) setRecent(kept);
+        if (!isDir || typeof Favorites === 'undefined') return;
+        Favorites.list().forEach(function (f) {
+            if (f.kind !== 'smb') return;
+            var ref = { srv: String(f.srv || ''), path: String(f.path || '').replace(/\/+$/, '') };
+            if (SMB.refAt(ref, srv, path, false) || SMB.refAt(ref, srv, path, true)) Favorites.remove(f.id);
+        });
+    }
     function refreshRecent() {
         if (typeof SMB === 'undefined' || !SMB.historyKey) return;
         var list = getRecent(), out = [], seen = {}, changed = false;
@@ -434,7 +450,10 @@
             UI.toast(I18n.t('fileOps.deleting', d.name));
             SMB.removeEntry(d.path, d.isDir, function (err, n) {
                 if (err) UI.toast(I18n.t('fileOps.deleteFailed', d.name, err.message));
-                else UI.toast(d.isDir ? I18n.t('fileOps.deletedFolder', d.name, n) : I18n.t('fileOps.deleted', d.name));
+                else {
+                    UI.toast(d.isDir ? I18n.t('fileOps.deletedFolder', d.name, n) : I18n.t('fileOps.deleted', d.name));
+                    dropDeletedFromShare(d.srv, d.path, d.isDir);
+                }
                 SMB.redrawIf(d.srv, d.dir, err ? d.name : nextName);
             });
         });
