@@ -1446,6 +1446,24 @@ button:focus { outline: none; }
     border-radius: 4px;
 }
 .picker .btn { flex: none; align-self: flex-start; }
+/* The text field of a picker that asks for a name (Rename on a share). */
+.picker #picker-text {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 16px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    border: 3px solid var(--border);
+    border-radius: var(--r-sm);
+    padding: 18px 24px;
+}
+.picker #picker-text:focus, .picker #picker-text.focused {
+    outline: none;
+    border-color: var(--focus);
+}
 .picker li {
     padding: 14px 18px;
     border-radius: 8px;

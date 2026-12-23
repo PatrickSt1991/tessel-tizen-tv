@@ -52,6 +52,9 @@ var Settings = (function () {
         // Off by default: on a stick or share written from a Mac those are
         // "._movie.mp4" companions and .DS_Store, which only get in the way.
         showHidden:       false,
+        // Rename and delete on SMB shares, from OK held on a row.  Off by
+        // default, so nothing on a share goes by accident.
+        fileOps:          false,
         // The Play all / Shuffle all rows on top of a folder that has
         // subfolders (issues #159, #174).  Off for those who only browse
         // video and find the two rows in the way.

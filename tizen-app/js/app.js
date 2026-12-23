@@ -360,8 +360,88 @@
         });
         Remote.push(swallowHeldOk);
     }
+    /* OK held on a file or folder of a share, with Settings → Manage files
+     * on shares on: Open, Rename, Delete.  Same pattern as the cards above:
+     * a short press opens on release. */
+    var rowHold = null;             // { row, timer, menu, released }
+    function focusedSmbRow() {
+        if (!browseShowing()) return null;
+        if (!Settings.get('fileOps')) return null;
+        var li = document.querySelector('#browse-list li.focused');
+        return li && li.dataset.smbEntry ? li : null;
+    }
+    function holdRow(li) {
+        if (rowHold && rowHold.menu && document.getElementById('picker').classList.contains('hidden')) {
+            Remote.pop(swallowHeldRowOk);
+            rowHold = null;
+        }
+        if (rowHold) return;
+        rowHold = { row: li, menu: false };
+        rowHold.timer = setTimeout(function () {
+            if (!rowHold) return;
+            rowHold.menu = true;
+            rowMenu(li);
+        }, HOLD_MS);
+    }
+    function releaseRow() {
+        var h = rowHold;
+        if (!h) return;
+        clearTimeout(h.timer);
+        if (h.menu) { h.released = true; return; }
+        rowHold = null;
+        h.row.click();
+    }
+    function swallowHeldRowOk(code) {
+        return code === Remote.KEY.ENTER && !!rowHold && rowHold.menu && !rowHold.released;
+    }
+    function endRowHold() { Remote.pop(swallowHeldRowOk); rowHold = null; }
+    function rowMenu(li) {
+        var d;
+        try { d = JSON.parse(li.dataset.smbEntry); } catch (e) { endRowHold(); return; }
+        openPicker(d.name, [
+            { code: 'open',   name: I18n.t(d.isDir ? 'fileOps.openFolder' : 'fileOps.open') },
+            { code: 'rename', name: I18n.t('fileOps.rename') },
+            { code: 'delete', name: I18n.t('fileOps.delete') },
+            { code: 'cancel', name: I18n.t('common.cancel') }
+        ], 'open', function (val) {
+            endRowHold();
+            if (val === 'open') { li.click(); return; }
+            if (val === 'rename') { setTimeout(function () { askRowRename(d); }, 0); return; }
+            if (val === 'delete') setTimeout(function () { confirmRowDelete(li, d); }, 0);
+        });
+        Remote.push(swallowHeldRowOk);
+    }
+    function askRowRename(d) {
+        openTextPicker(I18n.t('fileOps.renameTitle', d.name), d.name, function (newName) {
+            newName = newName.replace(/^\s+|\s+$/g, '');
+            if (!newName || newName === d.name) return;
+            if (/[\\\/:*?"<>|]/.test(newName)) { UI.toast(I18n.t('fileOps.badName')); return; }
+            SMB.renameEntry(d.path, d.isDir, newName, function (err) {
+                if (err) UI.toast(I18n.t('fileOps.renameFailed', d.name, err.message));
+                else UI.toast(I18n.t('fileOps.renamed', d.name, newName));
+                SMB.redrawIf(d.srv, d.dir, err ? d.name : newName);
+            });
+        });
+    }
+    function confirmRowDelete(li, d) {
+        openPicker(I18n.t(d.isDir ? 'fileOps.confirmFolder' : 'fileOps.confirmFile', d.name), [
+            { code: 'keep',   name: I18n.t('common.cancel') },
+            { code: 'delete', name: I18n.t('fileOps.deleteForever') }
+        ], 'keep', function (val) {
+            if (val !== 'delete') return;
+            var sib = li.nextElementSibling || li.previousElementSibling;
+            var nextName = sib && sib.dataset.smbEntry ? JSON.parse(sib.dataset.smbEntry).name : null;
+            UI.toast(I18n.t('fileOps.deleting', d.name));
+            SMB.removeEntry(d.path, d.isDir, function (err, n) {
+                if (err) UI.toast(I18n.t('fileOps.deleteFailed', d.name, err.message));
+                else UI.toast(d.isDir ? I18n.t('fileOps.deletedFolder', d.name, n) : I18n.t('fileOps.deleted', d.name));
+                SMB.redrawIf(d.srv, d.dir, err ? d.name : nextName);
+            });
+        });
+    }
     window.addEventListener('keyup', function (ev) {
         if (ev.keyCode === Remote.KEY.ENTER && cardHold) releaseCard();
+        if (ev.keyCode === Remote.KEY.ENTER && rowHold) releaseRow();
     });
 
     /* PLAY on a Continue watching card: true when the cursor was on one. */
@@ -906,6 +986,7 @@
             case 'setting-aspect-mode':   openAspectPicker(); break;
             case 'setting-browse-filter': openBrowseFilterPicker(); break;
             case 'setting-show-hidden':   openShowHiddenPicker(); break;
+            case 'setting-file-ops':      openFileOpsPicker(); break;
             case 'setting-folder-play':   openFolderPlayPicker(); break;
             case 'setting-key-hints':     openKeyHintsPicker(); break;
             case 'setting-skip-chapters': openSkipChaptersPicker(); break;
@@ -3522,7 +3603,7 @@
      * over it.  By name, not by the word: Repeat mode also reads "Off" and
      * has three values. */
     var SWITCH_VALUES = ['setting-auto-play-value', 'setting-shared-history-value', 'setting-recent-value',
-                         'setting-shuffle-value', 'setting-show-hidden-value', 'setting-folder-play-value',
+                         'setting-shuffle-value', 'setting-show-hidden-value', 'setting-file-ops-value', 'setting-folder-play-value',
                          'setting-key-hints-value', 'setting-skip-chapters-value', 'setting-show-meta-value', 'setting-show-support-value'];
     function drawSettingsSwitches() {
         var on = I18n.t('common.on');
@@ -3591,6 +3672,7 @@
         document.getElementById('setting-aspect-mode-value').textContent   = AspectRatio.nameFor(Settings.get('aspectMode'));
         document.getElementById('setting-browse-filter-value').textContent = browseFilterName(Settings.get('browseFilter'));
         document.getElementById('setting-show-hidden-value').textContent   = I18n.t(Settings.get('showHidden') ? 'common.on' : 'common.off');
+        document.getElementById('setting-file-ops-value').textContent      = I18n.t(Settings.get('fileOps') ? 'common.on' : 'common.off');
         document.getElementById('setting-folder-play-value').textContent   = I18n.t(Settings.get('folderPlayRows') ? 'common.on' : 'common.off');
         document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
         document.getElementById('setting-skip-chapters-value').textContent = I18n.t(Settings.get('skipChapters') ? 'common.on' : 'common.off');
@@ -3671,6 +3753,7 @@
      * corner rather than the row below the one just changed (issue #149). */
     var pickerReturnTo = null;
     function openPicker(title, options, currentValue, onPick) {
+        removePickerText();
         var had = document.querySelector('.focused');
         if (had && !had.closest('#picker')) pickerReturnTo = had;
         document.getElementById('picker-title').textContent = title;
@@ -3693,7 +3776,32 @@
                     document.querySelector('#picker li, #picker button');
         if (first) UI.focusOn(first);
     }
+    /* A picker with a text field over Save and Cancel: a new name.  The
+     * field is the picker's own, so the cursor stays in it and Back closes
+     * it like any picker. */
+    function openTextPicker(title, value, onSave) {
+        var input;
+        openPicker(title, [
+            { code: 'save',   name: I18n.t('fileOps.save') },
+            { code: 'cancel', name: I18n.t('common.cancel') }
+        ], null, function (code) {
+            if (code === 'save') onSave(input.value);
+        });
+        input = document.createElement('input');
+        input.type = 'text';
+        input.id = 'picker-text';
+        input.value = value || '';
+        var ul = document.getElementById('picker-options');
+        ul.parentNode.insertBefore(input, ul);
+        UI.refreshFocusables();
+        UI.focusOn(input);
+    }
+    function removePickerText() {
+        var old = document.getElementById('picker-text');
+        if (old) old.parentNode.removeChild(old);
+    }
     function closePicker() {
+        removePickerText();
         document.getElementById('picker').classList.add('hidden');
         pickerSetting = null;
         UI.refreshFocusables();
@@ -3869,6 +3977,22 @@
             Settings.set('showHidden', val === 'on');
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.showHidden'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
+    }
+    /* Rename and delete on shares, from OK held on a row: off until asked
+     * for, as in Kodi, so nothing on a share can go by a slip of the thumb. */
+    function openFileOpsPicker() {
+        pickerSetting = 'fileOps';
+        var cur = Settings.get('fileOps') ? 'on' : 'off';
+        openPicker(I18n.t('settings.fileOps'), [
+            { code: 'off', name: I18n.t('fileOps.offOption') },
+            { code: 'on',  name: I18n.t('fileOps.onOption') }
+        ], cur, function (val) {
+            Settings.set('fileOps', val === 'on');
+            // The service refuses rename and delete while this is off.
+            if (typeof SMB !== 'undefined' && SMB.setFileOps) SMB.setFileOps(val === 'on');
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.fileOps'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
         });
     }
     /* The line under the player's buttons that names the keys (issue #219). */
@@ -4645,6 +4769,7 @@
                     return true;
                 }
                 if (!pickerOpen && focusedCard()) { holdCard(focusedCard()); return true; }
+                if (!pickerOpen && focusedSmbRow()) { holdRow(focusedSmbRow()); return true; }
                 // A text field: let OK through untouched.  That key press is
                 // the user action that opens the on-screen keyboard — merely
                 // landing on the field no longer does (config.xml, issue #111).

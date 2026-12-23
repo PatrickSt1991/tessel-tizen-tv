@@ -23,6 +23,7 @@ cd "${SRC}"
 # Stage the app files for packaging
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 cp -r config.xml index.html icon.png assets css js i18n "$stage"/
+[ -d vendor ] && cp -r vendor "$stage"/
 [ -f ko-fi-qr.webp ] && cp -f ko-fi-qr.webp "$stage"/
 # The licence and its notice travel with the package
 cp "${ROOT}/LICENSE" "${ROOT}/NOTICE" "$stage"/

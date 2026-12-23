@@ -324,12 +324,14 @@ function readU64LE(b, off)     { return b.readUInt32LE(off) + b.readUInt32LE(off
 var SMB2 = {
     NEGOTIATE: 0x0000, SESSION_SETUP: 0x0001, LOGOFF: 0x0002,
     TREE_CONNECT: 0x0003, TREE_DISCONNECT: 0x0004, CREATE: 0x0005,
-    CLOSE: 0x0006, READ: 0x0008, WRITE: 0x0009, IOCTL: 0x000B, QUERY_DIRECTORY: 0x000E
+    CLOSE: 0x0006, READ: 0x0008, WRITE: 0x0009, IOCTL: 0x000B, QUERY_DIRECTORY: 0x000E,
+    SET_INFO: 0x0011
 };
 var SMB2_NAME = {
     0x0000: 'NEGOTIATE', 0x0001: 'SESSION_SETUP', 0x0002: 'LOGOFF',
     0x0003: 'TREE_CONNECT', 0x0004: 'TREE_DISCONNECT', 0x0005: 'CREATE',
-    0x0006: 'CLOSE', 0x0008: 'READ', 0x0009: 'WRITE', 0x000B: 'IOCTL', 0x000E: 'QUERY_DIRECTORY'
+    0x0006: 'CLOSE', 0x0008: 'READ', 0x0009: 'WRITE', 0x000B: 'IOCTL', 0x000E: 'QUERY_DIRECTORY',
+    0x0011: 'SET_INFO'
 };
 var ST = {
     SUCCESS:               0x00000000,
@@ -350,8 +352,11 @@ var NT_STATUS = {
     '0xc000000d': ['STATUS_INVALID_PARAMETER',      'the server rejected the request itself, not the password'],
     '0xc0000022': ['STATUS_ACCESS_DENIED',          'this account is not allowed in here'],
     '0xc0000034': ['STATUS_OBJECT_NAME_NOT_FOUND',  'no such file or folder'],
+    '0xc0000035': ['STATUS_OBJECT_NAME_COLLISION',  'something with that name is already there'],
     '0xc000003a': ['STATUS_OBJECT_PATH_NOT_FOUND',  'no such folder'],
     '0xc0000043': ['STATUS_SHARING_VIOLATION',      'the file is locked by another program'],
+    '0xc0000101': ['STATUS_DIRECTORY_NOT_EMPTY',    'the folder is not empty'],
+    '0xc0000121': ['STATUS_CANNOT_DELETE',          'the server will not delete it (read-only?)'],
     '0xc0000064': ['STATUS_NO_SUCH_USER',           'no such user on the server'],
     '0xc000006a': ['STATUS_WRONG_PASSWORD',         'wrong password'],
     '0xc000006d': ['STATUS_LOGON_FAILURE',          'wrong username or password'],
@@ -842,7 +847,7 @@ function smbName(path) {
  * overwritten: FILE_OVERWRITE_IF). */
 var ACCESS_WRITE_FILE = 0x00100183;   // READ_DATA|WRITE_DATA|READ_ATTR|WRITE_ATTR|SYNCHRONIZE
 var DISPOSITION_OVERWRITE_IF = 5;
-SmbConnection.prototype.open = function (path, isDir, cb, access, disposition) {
+SmbConnection.prototype.open = function (path, isDir, cb, access, disposition, extraOptions) {
     var name = utf16le(smbName(path));
     var body = Buffer.alloc(56 + Math.max(name.length, 1));
     body.writeUInt16LE(57, 0);            // StructureSize (fixed 56 + 1 var)
@@ -855,7 +860,7 @@ SmbConnection.prototype.open = function (path, isDir, cb, access, disposition) {
     body.writeUInt32LE(0, 28);            // FileAttributes
     body.writeUInt32LE(0x00000007, 32);   // ShareAccess: READ|WRITE|DELETE
     body.writeUInt32LE(disposition || 1, 36); // CreateDisposition = FILE_OPEN unless told otherwise
-    body.writeUInt32LE(isDir ? 0x00000001 : 0x00000040, 40); // DIRECTORY_FILE / NON_DIRECTORY_FILE
+    body.writeUInt32LE((isDir ? 0x00000001 : 0x00000040) | (extraOptions || 0), 40); // DIRECTORY_FILE / NON_DIRECTORY_FILE (+ DELETE_ON_CLOSE)
     body.writeUInt16LE(64 + 56, 44);      // NameOffset
     body.writeUInt16LE(name.length, 46);  // NameLength
     body.writeUInt32LE(0, 48);            // CreateContextsOffset
@@ -866,7 +871,7 @@ SmbConnection.prototype.open = function (path, isDir, cb, access, disposition) {
         if (status !== ST.SUCCESS) return cb(new Error('open "' + path + '": ' + ntText(status)));
         var size   = readU64LE(resp, 48);        // EndOfFile
         var fileId = resp.slice(64, 80);         // 16-byte FileId
-        cb(null, { fileId: fileId, size: size });
+        cb(null, { fileId: fileId, size: size, attrs: resp.readUInt32LE(56) });   // FileAttributes
     });
 };
 
@@ -877,6 +882,37 @@ SmbConnection.prototype.close = function (fileId, cb) {
     body.writeUInt32LE(0, 4);
     fileId.copy(body, 8);
     this._send(SMB2.CLOSE, body, 1, function () { cb && cb(); });
+};
+
+/* Rename (move within the share): SET_INFO FileRenameInformation on a
+ * handle opened with DELETE access.  newPath is from the share root.
+ * An existing target is not replaced (the server answers a collision). */
+SmbConnection.prototype.rename = function (path, newPath, isDir, cb) {
+    var self = this;
+    this.open(path, isDir, function (err, h) {
+        if (err) return cb(err);
+        var name = utf16le(smbName(newPath));
+        var info = Buffer.alloc(20 + name.length);
+        info.writeUInt8(0, 0);                // ReplaceIfExists = FALSE
+        writeU64LE(info, 8, 0);               // RootDirectory
+        info.writeUInt32LE(name.length, 16);  // FileNameLength
+        name.copy(info, 20);
+        var body = Buffer.alloc(32 + info.length);
+        body.writeUInt16LE(33, 0);            // StructureSize
+        body.writeUInt8(1, 2);                // InfoType = SMB2_0_INFO_FILE
+        body.writeUInt8(10, 3);               // FileInfoClass = FileRenameInformation
+        body.writeUInt32LE(info.length, 4);   // BufferLength
+        body.writeUInt16LE(64 + 32, 8);       // BufferOffset
+        body.writeUInt32LE(0, 12);            // AdditionalInformation
+        h.fileId.copy(body, 16);
+        info.copy(body, 32);
+        self._send(SMB2.SET_INFO, body, 1, function (status) {
+            self.close(h.fileId, function () {
+                if (status !== ST.SUCCESS) return cb(new Error('rename "' + path + '": ' + ntText(status)));
+                cb(null);
+            });
+        });
+    }, ACCESS_DELETE, 1, OPT_OPEN_REPARSE_POINT);   // a link is renamed, not its target
 };
 
 /* QUERY_DIRECTORY loop → array of { name, isDir, size }. */
@@ -922,7 +958,11 @@ function parseDirInfo(buf, out) {
         var nameLn = buf.readUInt32LE(p + 60);
         var name   = fromUtf16le(buf, p + 64, p + 64 + nameLn);
         if (name !== '.' && name !== '..') {
-            out.push({ name: name, isDir: !!(attrs & 0x10), size: (attrs & 0x10) ? 0 : endOf });
+            var e = { name: name, isDir: !!(attrs & 0x10), size: (attrs & 0x10) ? 0 : endOf };
+            // A junction or symbolic link on a Windows share: deleting a
+            // folder must remove the link, never what it points at.
+            if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) e.isLink = true;
+            out.push(e);
         }
         if (next === 0) break;
         p += next;
@@ -1242,7 +1282,8 @@ SmbConnection.prototype.listShares = function (done) {
  * ==========================================================================*/
 var SMB1 = {
     CLOSE: 0x04, TRANS: 0x25, READ_ANDX: 0x2E, WRITE_ANDX: 0x2F, TRANS2: 0x32, FIND_CLOSE2: 0x34,
-    NEGOTIATE: 0x72, SESSION_SETUP_ANDX: 0x73, TREE_CONNECT_ANDX: 0x75, NT_CREATE_ANDX: 0xA2
+    NEGOTIATE: 0x72, SESSION_SETUP_ANDX: 0x73, TREE_CONNECT_ANDX: 0x75, NT_CREATE_ANDX: 0xA2,
+    RENAME: 0x07
 };
 var SMB1_NAME = {};
 (function () { for (var k in SMB1) SMB1_NAME[SMB1[k]] = k; })();
@@ -1483,7 +1524,7 @@ Smb1Connection.prototype._treeConnect = function (done) {
 };
 
 /* NT_CREATE_ANDX → { fileId (the FID), size }.  Same arguments as SmbConnection.open. */
-Smb1Connection.prototype.open = function (path, isDir, cb, access, disposition) {
+Smb1Connection.prototype.open = function (path, isDir, cb, access, disposition, extraOptions) {
     var name = utf16le('\\' + smbName(path));
     var w = andX(Buffer.alloc(48));
     w.writeUInt16LE(name.length, 5);                          // NameLength
@@ -1493,13 +1534,13 @@ Smb1Connection.prototype.open = function (path, isDir, cb, access, disposition) 
     w.writeUInt32LE(0x80, 27);                                // ExtFileAttributes: NORMAL
     w.writeUInt32LE(0x07, 31);                                // ShareAccess: READ|WRITE|DELETE
     w.writeUInt32LE(disposition || 1, 35);                    // CreateDisposition
-    w.writeUInt32LE(isDir ? 0x01 : 0x40, 39);                 // CreateOptions
+    w.writeUInt32LE((isDir ? 0x01 : 0x40) | (extraOptions || 0), 39); // CreateOptions
     w.writeUInt32LE(2, 43);                                   // ImpersonationLevel
     var at = 32 + 1 + 48 + 2;
     var data = Buffer.concat([Buffer.alloc(smb1Pad(at, 2)), name, bytes([0, 0])]);
     this._send(SMB1.NT_CREATE_ANDX, w, data, function (status, msg, w2) {
         if (status !== ST.SUCCESS) return cb(new Error('open "' + path + '": ' + ntText(status)));
-        cb(null, { fileId: w2.readUInt16LE(5), size: readU64LE(w2, 55) });
+        cb(null, { fileId: w2.readUInt16LE(5), size: readU64LE(w2, 55), attrs: w2.readUInt32LE(43) });   // ExtFileAttributes
     });
 };
 
@@ -1610,6 +1651,25 @@ function lastDirInfoName(buf) {
 }
 
 /* TRANS2 FIND_FIRST2 / FIND_NEXT2 → [{ name, isDir, size }], like SmbConnection.list. */
+/* SMB_COM_RENAME: old and new name, each from the share root. */
+Smb1Connection.prototype.rename = function (path, newPath, isDir, cb) {
+    var w = Buffer.alloc(2);
+    w.writeUInt16LE(0x0016, 0);                               // SearchAttributes: hidden, system, directory
+    var at = 32 + 1 + 2 + 2;                                  // where the data starts
+    var oldName = utf16le('\\' + smbName(path) + '\0');
+    var parts = [bytes([0x04])];
+    at += 1;
+    var pad1 = smb1Pad(at, 2); parts.push(Buffer.alloc(pad1)); at += pad1;
+    parts.push(oldName); at += oldName.length;
+    parts.push(bytes([0x04])); at += 1;
+    var pad2 = smb1Pad(at, 2); parts.push(Buffer.alloc(pad2));
+    parts.push(utf16le('\\' + smbName(newPath) + '\0'));
+    this._send(SMB1.RENAME, w, Buffer.concat(parts), function (status) {
+        if (status !== ST.SUCCESS) return cb(new Error('rename "' + path + '": ' + ntText(status)));
+        cb(null);
+    });
+};
+
 Smb1Connection.prototype.list = function (path, done) {
     var self = this;
     var dir = smbName(path);
@@ -1643,6 +1703,83 @@ Smb1Connection.prototype.list = function (path, done) {
                     8, 0xFFFF, step);
     });
 };
+
+/* ── rename and delete (Settings → Manage files on shares) ────────────────
+ * A file or an empty folder is opened with DELETE access and
+ * FILE_DELETE_ON_CLOSE; the server removes it when the handle closes.
+ * Same call on SMB2 and SMB1 (NT_CREATE_ANDX takes the same options).
+ * Afterwards it is looked up again: still there means the server refused
+ * (read-only file, folder not empty, no rights).
+ *
+ * Links: a junction or directory symlink on a Windows share carries
+ * FILE_ATTRIBUTE_REPARSE_POINT.  It is removed as itself, opened with
+ * FILE_OPEN_REPARSE_POINT so the link goes and not what it points at, and
+ * never descended into.  Samba does not show its symlinks as such over
+ * SMB, so there a linked folder looks like any folder (the help text of
+ * the setting says so). */
+var ACCESS_DELETE = 0x00110080;          // DELETE|READ_ATTR|SYNCHRONIZE
+var OPT_DELETE_ON_CLOSE = 0x00001000;
+var OPT_OPEN_REPARSE_POINT = 0x00200000;
+var FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+function smbRemoveOne(c, path, isDir, cb) {
+    // FILE_OPEN_REPARSE_POINT always: a link goes as itself, and the flag
+    // is ignored for anything that is not a link.
+    c.open(path, isDir, function (err, h) {
+        if (err) return cb(err);
+        c.close(h.fileId, function () {
+            c.open(path, isDir, function (e2, again) {
+                if (e2) return cb(null);                  // gone
+                c.close(again.fileId, function () {
+                    cb(new Error('the server kept "' + path + '"' + (isDir ? ' (folder not empty?)' : ' (read-only or in use?)')));
+                });
+            }, 0, 1, OPT_OPEN_REPARSE_POINT);
+        });
+    }, ACCESS_DELETE, 1, OPT_DELETE_ON_CLOSE | OPT_OPEN_REPARSE_POINT);
+}
+/* What path itself is, read without following a link: cb(err, attrs). */
+function smbAttrs(c, path, isDir, cb) {
+    c.open(path, isDir, function (err, h) {
+        if (err) return cb(err);
+        c.close(h.fileId, function () { cb(null, h.attrs || 0); });
+    }, 0, 1, OPT_OPEN_REPARSE_POINT);
+}
+/* A folder with everything in it, depth first; cb(err, count removed).
+ * isLink: the listing said this entry is a link (unknown at the top,
+ * where it is asked of the server first). */
+function smbRemoveTree(c, path, isDir, cb, isLink) {
+    if (!isDir || isLink) return smbRemoveOne(c, path, isDir, function (e) { cb(e, e ? 0 : 1); });
+    if (isLink === undefined) {
+        return smbAttrs(c, path, true, function (err, attrs) {
+            if (err) return cb(err, 0);
+            smbRemoveTree(c, path, true, cb, !!(attrs & FILE_ATTRIBUTE_REPARSE_POINT));
+        });
+    }
+    c.list(path, function (err, entries) {
+        if (err) return cb(err, 0);
+        var i = 0, count = 0;
+        function next() {
+            if (i >= entries.length) {
+                return smbRemoveOne(c, path, true, function (e) { cb(e, count + (e ? 0 : 1)); });
+            }
+            var e = entries[i++];
+            smbRemoveTree(c, path.replace(/\/+$/, '') + '/' + e.name, e.isDir, function (e2, n) {
+                count += n;
+                if (e2) return cb(e2, count);
+                next();
+            }, !!e.isLink);
+        }
+        next();
+    });
+}
+
+/* A new name for a file or folder, in the folder it is in.  Refuses
+ * names a share can't hold and anything that would move it elsewhere. */
+function smbRenameTarget(path, newName) {
+    newName = String(newName || '').replace(/^\s+|\s+$/g, '');
+    if (!newName || newName === '.' || newName === '..' || /[\\\/:*?"<>|\x00-\x1f]/.test(newName)) return null;
+    var dir = String(path).replace(/[\\\/]+$/, '').replace(/[\\\/][^\\\/]*$/, '');
+    return dir + '/' + newName;
+}
 
 /* ── which one to use ───────────────────────────────────────────────────── */
 /* Servers that answered only to SMB1, by host and port, so the next connect
@@ -1854,6 +1991,74 @@ function handleWrite(req, res, query) {
                 if (e2) { log('SMB_WRITE_FAIL', { path: q.path, error: e2.message }); return sendJson(res, 502, { ok: false, error: e2.message }); }
                 log('SMB_WRITE_OK', { path: q.path, bytes: data.length, size: size });
                 sendJson(res, 200, { ok: true, path: q.path, size: size });
+            });
+        });
+    });
+}
+
+/* Rename and delete answer only while the page says Settings → Manage
+ * files on shares is on (POST /smb/fileops {on}).  Off when the service
+ * starts; the page tells it again when it is refused. */
+var fileOpsOn = false;
+function handleFileOps(req, res) {
+    var raw = '';
+    req.on('data', function (c) { if (raw.length < 1024) raw += c; });
+    req.on('end', function () {
+        var q;
+        try { q = JSON.parse(raw || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+        fileOpsOn = q.on === true;
+        log('SMB_FILEOPS', { on: fileOpsOn });
+        sendJson(res, 200, { ok: true, on: fileOpsOn });
+    });
+}
+function refuseFileOps(res) {
+    return sendJson(res, 403, { ok: false, off: true, error: 'Manage files on shares is off' });
+}
+
+/* POST /smb/delete {path, isDir}: the file, or the folder and all in it. */
+function handleDelete(req, res, query) {
+    if (!fileOpsOn) return refuseFileOps(res);
+    var creds = credsFor(query);
+    if (!creds) return sendJson(res, 409, { ok: false, error: 'not connected' });
+    var raw = '';
+    req.on('data', function (c) { if (raw.length < 65536) raw += c; });
+    req.on('end', function () {
+        var q;
+        try { q = JSON.parse(raw || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+        var path = String(q.path || '');
+        // Never the share's root itself.
+        if (!path.replace(/[\\/]+/g, '')) return sendJson(res, 400, { ok: false, error: 'path required' });
+        getConn(creds, function (err, c) {
+            if (err) return sendJson(res, 502, { ok: false, error: err.message });
+            smbRemoveTree(c, path, !!q.isDir, function (e2, n) {
+                if (e2) { log('SMB_DELETE_FAIL', { path: path, removed: n, error: e2.message }); return sendJson(res, 502, { ok: false, removed: n, error: e2.message }); }
+                log('SMB_DELETE_OK', { path: path, removed: n });
+                sendJson(res, 200, { ok: true, removed: n });
+            });
+        });
+    });
+}
+
+/* POST /smb/rename {path, isDir, newName}: renamed in the same folder. */
+function handleRename(req, res, query) {
+    if (!fileOpsOn) return refuseFileOps(res);
+    var creds = credsFor(query);
+    if (!creds) return sendJson(res, 409, { ok: false, error: 'not connected' });
+    var raw = '';
+    req.on('data', function (c) { if (raw.length < 65536) raw += c; });
+    req.on('end', function () {
+        var q;
+        try { q = JSON.parse(raw || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+        var path = String(q.path || '');
+        if (!path.replace(/[\\/]+/g, '')) return sendJson(res, 400, { ok: false, error: 'path required' });
+        var target = smbRenameTarget(path, q.newName);
+        if (!target) return sendJson(res, 400, { ok: false, error: 'bad name' });
+        getConn(creds, function (err, c) {
+            if (err) return sendJson(res, 502, { ok: false, error: err.message });
+            c.rename(path, target, !!q.isDir, function (e2) {
+                if (e2) { log('SMB_RENAME_FAIL', { path: path, to: target, error: e2.message }); return sendJson(res, 502, { ok: false, error: e2.message }); }
+                log('SMB_RENAME_OK', { path: path, to: target });
+                sendJson(res, 200, { ok: true, path: target });
             });
         });
     });
@@ -3233,6 +3438,9 @@ var server = http.createServer(function (req, res) {
     if (u.pathname === '/smb/shares' && req.method === 'POST')  return handleShares(req, res);
     if (u.pathname === '/smb/list')        return handleList(req, res, u.query);
     if (u.pathname === '/smb/write' && req.method === 'POST') return handleWrite(req, res, u.query);
+    if (u.pathname === '/smb/fileops' && req.method === 'POST') return handleFileOps(req, res);
+    if (u.pathname === '/smb/delete' && req.method === 'POST') return handleDelete(req, res, u.query);
+    if (u.pathname === '/smb/rename' && req.method === 'POST') return handleRename(req, res, u.query);
     if (u.pathname === '/smb/stream')      return handleStream(req, res, u.query);
 
     // Local relay control plane — only reachable on loopback, because the LAN
@@ -3340,6 +3548,8 @@ if (typeof module !== 'undefined' && module.exports) {
         onStart: onStart,
         onRequest: onRequest,
         onStop: onStop,
-        onExit: onExit
+        onExit: onExit,
+        smbRemoveTree: smbRemoveTree,   // for the delete tests
+        smbRenameTarget: smbRenameTarget
     };
 }

@@ -492,7 +492,7 @@ var DLNA = (function () {
     function setupBack() {
         if (backHandler) return;
         backHandler = Remote.push(function (code) {
-            if (code === Remote.KEY.BACK) { goUp(); return true; }
+            if (code === Remote.KEY.BACK) { if (UI.pickerOpen && UI.pickerOpen()) return false; goUp(); return true; }
             return false;
         });
     }
