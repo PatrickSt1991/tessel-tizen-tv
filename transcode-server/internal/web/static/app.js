@@ -270,6 +270,7 @@ async function findShares() {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(f),
   })).json();
+  if (!res.ok && res.noList) { setMsg(I18n.t('smb.sharesNotListed'), 'err'); return; }
   if (!res.ok) { setMsg(I18n.t('smb.sharesFailed', res.error || I18n.t('common.unknown')), 'err'); return; }
   const shares = res.shares || [];
   if (!shares.length) { setMsg(I18n.t('smb.noShares'), 'err'); return; }

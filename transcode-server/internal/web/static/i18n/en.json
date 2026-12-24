@@ -15,6 +15,7 @@
   "smb.pickShare": "Pick a share",
   "smb.noShares": "The server lists no shares — type the name in",
   "smb.sharesFailed": "Could not list shares: {0}",
+  "smb.sharesNotListed": "This server does not list its shares, as SMB servers on Android phones and some routers do not. Type the share name in, as the server shows it.",
   "smb.hostFirst": "Enter the host first",
   "smb.guest": "Guest / anonymous",
   "smb.user": "Username",

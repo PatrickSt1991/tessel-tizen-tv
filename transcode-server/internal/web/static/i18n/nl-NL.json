@@ -15,6 +15,7 @@
   "smb.pickShare": "Kies een share",
   "smb.noShares": "De server toont geen shares — typ de naam zelf in",
   "smb.sharesFailed": "Kan shares niet ophalen: {0}",
+  "smb.sharesNotListed": "Deze server toont zijn shares niet, zoals SMB-servers op Android-telefoons en sommige routers. Typ de naam van de share in, zoals de server die toont.",
   "smb.hostFirst": "Vul eerst de host in",
   "smb.guest": "Gast / anoniem",
   "smb.user": "Gebruikersnaam",
