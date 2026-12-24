@@ -408,6 +408,7 @@
   "uiLang.followTv": "Zelfde als de tv ({0})",
   "dbg.saved": "Debuginstellingen opgeslagen",
   "dbg.export": "Debuglog opslaan op USB of een SMB-share",
+  "dbg.exportCrash": "Log opslaan van de sessie die onverwacht afsloot",
   "dbg.chooseDrive": "Waar wil je het log opslaan?",
   "dbg.exported": "Debuglog opgeslagen op {0}",
   "dbg.exportFailed": "Kon het debuglog niet opslaan: {0}",

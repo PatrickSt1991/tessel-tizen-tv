@@ -409,7 +409,10 @@ var Backup = (function () {
             'TV':         tvModel(),
             'User-Agent': (typeof navigator !== 'undefined') ? navigator.userAgent : ''
         });
-        saveSomewhere(logFileName(), text, I18n.t('dbg.chooseDrive'), function (err, path) {
+        saveLog(logFileName(), text);
+    }
+    function saveLog(name, text) {
+        saveSomewhere(name, text, I18n.t('dbg.chooseDrive'), function (err, path) {
             if (err) {
                 log('log export to ' + path + ' failed: ' + (err.message || err));
                 toast(I18n.t('dbg.exportFailed', err.message || String(err)));
@@ -418,6 +421,38 @@ var Backup = (function () {
             log('debug log saved to ' + path);
             toast(I18n.t('dbg.exported', path));
         });
+    }
+    /* The log of the session that ended unexpectedly, which debug.js kept
+     * (issue #273).  Named after when that session started. */
+    function crashLogFileName(startedIso) {
+        var d = new Date(startedIso);
+        if (isNaN(d.getTime())) d = new Date();
+        return logFileName(d).replace(/\.txt$/, '-crash.txt');
+    }
+    function startCrashLogExport() {
+        if (typeof Debug === 'undefined' || !Debug.crashLog) return;
+        var kept = Debug.crashLog();
+        if (!kept) return;
+        saveLog(crashLogFileName(kept.started), Debug.exportCrashText({
+            'Saved by Tessel': appVersion(),
+            'TV':              tvModel(),
+            'User-Agent':      (typeof navigator !== 'undefined') ? navigator.userAgent : ''
+        }));
+    }
+    /* The row is there only when there is such a log, and says from when. */
+    function showCrashLogRow() {
+        var row = document.getElementById('dbg-export-crash');
+        if (!row) return;
+        var kept = (typeof Debug !== 'undefined' && Debug.crashLog) ? Debug.crashLog() : null;
+        row.classList.toggle('hidden', !kept);
+        if (!kept) return;
+        var d = new Date(kept.started), when = '';
+        if (!isNaN(d.getTime()))
+            when = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+                   ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        var val = document.getElementById('dbg-export-crash-val');
+        if (val) val.textContent = when;
+        row.addEventListener('click', startCrashLogExport);
     }
 
     /* Restore: pick where from, read the file there, then confirm what it
@@ -466,6 +501,7 @@ var Backup = (function () {
         document.getElementById('backup-restore').addEventListener('click', startRestore);
         var exportBtn = document.getElementById('dbg-export');
         if (exportBtn) exportBtn.addEventListener('click', startLogExport);
+        showCrashLogRow();
     }
     if (typeof document !== 'undefined') {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireSettings);
@@ -473,7 +509,7 @@ var Backup = (function () {
     }
 
     return { FILE_NAME: FILE_NAME, build: build, parse: parse, restore: restore,
-             logFileName: logFileName, writeFile: writeFile,
+             logFileName: logFileName, crashLogFileName: crashLogFileName, writeFile: writeFile,
              // The places a file can go, for the Node tests.
              destinations: destinations, destLabel: destLabel, destPath: destPath,
              saveTo: saveTo, readFrom: readFrom };

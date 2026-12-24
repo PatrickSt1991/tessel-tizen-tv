@@ -260,3 +260,9 @@ test('a share that will not take the file reports the error with the path', func
         });
     });
 });
+
+test('the log of a crashed session is named after when that session started (issue #273)', function () {
+    var started = new Date(2026, 11, 24, 18, 2).toISOString();
+    assert.strictEqual(Backup.crashLogFileName(started), 'tessel-log-20261224-1802-crash.txt');
+    assert.ok(/^tessel-log-\d{8}-\d{4}-crash\.txt$/.test(Backup.crashLogFileName('')), 'no start time kept');
+});

@@ -19,6 +19,12 @@
  * The last MAX_LINES lines are also kept in memory, so Settings → Debug
  * logging → Save debug log to USB can write out what happened after the
  * fact, with no listener running (issue #126; backup.js does the writing).
+ *
+ * That memory goes when the app does, so a crash left nothing to send in
+ * (issue #273).  The newest lines are therefore also written to
+ * localStorage as they are logged, and a session that did not end by being
+ * closed or put in the background is kept at the next start: Settings →
+ * Debug logging then offers to save it.
  */
 
 var Debug = (function () {
@@ -41,6 +47,102 @@ var Debug = (function () {
     var dropped   = 0;
     var startedAt = new Date();
 
+    /* ── The log that outlives a crash ─────────────────────────────────
+     *
+     * Written line by line and at once: an app that hangs never reaches a
+     * timer again, and the lines just before are the ones that matter.
+     * Only the chunk being filled is rewritten, KEEP_CHUNK_LINES lines at
+     * most, and a session keeps its newest KEEP_CHUNKS chunks.
+     *
+     * Two slots.  A session writes into one; at the next start it is kept
+     * if it ended unexpectedly, and the new session takes the other slot.
+     * A session that ended as it should is written over.  So the last
+     * crash stays there to be saved until the app crashes again. */
+    var KEEP_KEY         = 'vlctv_debuglog_v1';
+    var KEEP_CHUNK_LINES = 50;
+    var KEEP_CHUNKS      = 12;
+    var KEEP_LINE_CHARS  = 600;
+
+    var keep = { on: false, slot: 'a', meta: null, chunk: 0, buf: [] };
+    var crashed = null;          // { started, lines } of the session that ended unexpectedly
+
+    function chunkKey(slot, n) { return KEEP_KEY + '_' + slot + '_' + n; }
+    function writeMeta() { localStorage.setItem(KEEP_KEY, JSON.stringify(keep.meta)); }
+    function wipeSlot(slot) {
+        var prefix = KEEP_KEY + '_' + slot + '_', gone = [];
+        for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && k.indexOf(prefix) === 0) gone.push(k);
+        }
+        for (var g = 0; g < gone.length; g++) localStorage.removeItem(gone[g]);
+    }
+    function readSlot(slot, info) {
+        var out = [];
+        for (var n = info.first || 0; n <= (info.last || 0); n++) {
+            var part;
+            try { part = JSON.parse(localStorage.getItem(chunkKey(slot, n)) || '[]'); } catch (e) { part = []; }
+            for (var i = 0; i < part.length; i++) out.push(String(part[i]));
+        }
+        return out;
+    }
+    function startKeeping() {
+        try {
+            var meta = null;
+            try { meta = JSON.parse(localStorage.getItem(KEEP_KEY) || 'null'); } catch (e) {}
+            if (!meta || typeof meta !== 'object') meta = {};
+            var slot  = meta.cur === 'b' ? 'b' : 'a';
+            var crash = (meta.crash === 'a' || meta.crash === 'b') ? meta.crash : '';
+            var last  = meta[slot];
+            if (last && !last.clean) { crash = slot; slot = slot === 'a' ? 'b' : 'a'; }
+            if (crash === slot) crash = '';
+            wipeSlot(slot);
+            if (crash && meta[crash]) {
+                var kept = readSlot(crash, meta[crash]);
+                if (kept.length) crashed = { started: meta[crash].started || '', lines: kept };
+                else crash = '';
+            } else {
+                crash = '';
+            }
+            keep.meta = { cur: slot, crash: crash };
+            if (crash) keep.meta[crash] = meta[crash];
+            keep.meta[slot] = { started: startedAt.toISOString(), clean: false, first: 0, last: 0 };
+            keep.slot = slot;
+            writeMeta();
+            keep.on = true;
+        } catch (e) {
+            keep.on = false;     // no storage, or it is full: the log stays in memory only
+        }
+    }
+    function keepLine(line) {
+        if (!keep.on) return;
+        try {
+            if (keep.buf.length >= KEEP_CHUNK_LINES) {
+                keep.buf = [];
+                keep.chunk++;
+                var info = keep.meta[keep.slot];
+                info.last = keep.chunk;
+                if (keep.chunk - info.first >= KEEP_CHUNKS) {
+                    localStorage.removeItem(chunkKey(keep.slot, info.first));
+                    info.first++;
+                }
+                writeMeta();
+            }
+            keep.buf.push(line.length > KEEP_LINE_CHARS ? line.slice(0, KEEP_LINE_CHARS) + '…' : line);
+            localStorage.setItem(chunkKey(keep.slot, keep.chunk), JSON.stringify(keep.buf));
+        } catch (e) {
+            keep.on = false;
+        }
+    }
+    /* Whether the session, were it to end now, ended as it should: closed
+     * by the viewer, or in the background, where the TV may end it at any
+     * moment.  False again once it is back on screen. */
+    function endsCleanly(clean) {
+        if (!keep.on || keep.meta[keep.slot].clean === !!clean) return;
+        keep.meta[keep.slot].clean = !!clean;
+        try { writeMeta(); } catch (e) {}
+    }
+    startKeeping();
+
     /* Whether the POST half has somewhere to go.  The console half is always
      * on: it costs nothing when no inspector is attached, and having to go
      * and enable something before the interesting thing happens again is
@@ -59,6 +161,7 @@ var Debug = (function () {
                       (typeof msg === 'string' ? msg : JSON.stringify(msg));
 
         lines.push(payload);
+        keepLine(payload);
         // Trim in chunks rather than a shift per line once the buffer is full.
         if (lines.length > MAX_LINES + 200) {
             dropped += lines.length - MAX_LINES;
@@ -127,6 +230,19 @@ var Debug = (function () {
     }
     function lineCount() { return lines.length; }
 
+    /* The session that ended unexpectedly, if one is kept: when it started
+     * (ISO), and its last lines as a text like exportText's. */
+    function crashLog() { return crashed ? { started: crashed.started, lines: crashed.lines.length } : null; }
+    function exportCrashText(info) {
+        if (!crashed) return '';
+        var head = ['Tessel debug log of a session that ended unexpectedly',
+                    'exported: ' + new Date().toISOString(),
+                    'started:  ' + crashed.started + ' (line timestamps count seconds from then)'];
+        for (var k in info) if (info[k]) head.push(k + ': ' + info[k]);
+        head.push('lines: ' + crashed.lines.length + ' (the last ones before it ended)');
+        return head.join('\n') + '\n\n' + crashed.lines.join('\n') + '\n';
+    }
+
     /* debug.js loads before i18n.js; the form is wired once the page has
      * parsed, when I18n is there — except in the Node tests. */
     function tr(key, english) { return (typeof I18n !== 'undefined') ? I18n.t(key) : english; }
@@ -168,6 +284,14 @@ var Debug = (function () {
              ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason));
     });
 
+    /* In the background the TV ends the app when it wants the memory, and
+     * that is no crash. */
+    try {
+        document.addEventListener('visibilitychange', function () { endsCleanly(!!document.hidden); });
+        window.addEventListener('pagehide',     function () { endsCleanly(true); });
+        window.addEventListener('beforeunload', function () { endsCleanly(true); });
+    } catch (e) {}
+
     /* Boot banner — confirms the app loaded + the build it's from (only sent
      * when logging is enabled and an endpoint is set). */
     send('BOOT',
@@ -181,6 +305,7 @@ var Debug = (function () {
         player: player, browse: browse, key: key,
         configure: configure, getConfig: getConfig,
         exportText: exportText, lineCount: lineCount,
+        crashLog: crashLog, exportCrashText: exportCrashText, endsCleanly: endsCleanly,
         get enabled() { return cfg.enabled; }
     };
 })();
