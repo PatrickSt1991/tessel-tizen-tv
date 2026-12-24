@@ -389,6 +389,8 @@ var Browser = (function () {
     var MAX_SUBTITLE_BYTES = 16 * 1024 * 1024;
     function readSubtitleText(subEntry, cb) {
         if (!subEntry) { cb(new Error('no entry')); return; }
+        // Found online and kept nowhere (online-subs.js): the entry holds it.
+        if (typeof subEntry.text === 'string') { cb(null, subEntry.text); return; }
         if (subEntry.file) { readDecoded(subEntry.file, subEntry, cb); return; }
         if (subEntry.fullPath) {
             try {

@@ -1465,6 +1465,8 @@ button:focus { outline: none; }
     border-color: var(--focus);
 }
 .picker li {
+    /* A release name can be one long word: broken rather than run out of the box. */
+    word-wrap: break-word; overflow-wrap: break-word;
     padding: 14px 18px;
     border-radius: 8px;
     color: var(--fg);
