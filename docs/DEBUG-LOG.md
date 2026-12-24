@@ -27,3 +27,13 @@ logging → Save debug log to USB**. It writes the last 2000 lines of this sessi
 to `tessel-log-<date>-<time>.txt` at the top of the stick, with the app version
 and TV model at the head, so a problem can be reported after the fact with no
 listener running.
+
+## When the app closes by itself
+
+A log held in memory goes when the app does, so the newest 600 lines are also
+kept on the TV as they are written. If a session ends without the app being
+closed or put in the background, its log is still there at the next start:
+**Settings → Debug logging → Save the log of the session that closed
+unexpectedly** writes it to `tessel-log-<date>-<time>-crash.txt`, named after
+when that session started. The row only shows when there is such a log, and
+the log stays until the app closes unexpectedly again.

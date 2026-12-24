@@ -3175,6 +3175,7 @@
      * exitPlayer → home → BACK. */
     function exitApp() {
         if (typeof Debug !== 'undefined') Debug.action('exit-app');
+        if (typeof Debug !== 'undefined' && Debug.endsCleanly) Debug.endsCleanly(true);
         Session.end();   // closed by the user: the next start is a fresh one
         try { Player.stop(); } catch (e) {}
         try {

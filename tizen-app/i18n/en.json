@@ -419,6 +419,7 @@
   "uiLang.followTv": "Same as the TV ({0})",
   "dbg.saved": "Debug settings saved",
   "dbg.export": "Save debug log to USB or an SMB share",
+  "dbg.exportCrash": "Save the log of the session that closed unexpectedly",
   "dbg.chooseDrive": "Save the log where?",
   "dbg.exported": "Debug log saved to {0}",
   "dbg.exportFailed": "Couldn’t save the debug log: {0}",
