@@ -10,6 +10,7 @@ package smb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -140,6 +141,12 @@ func dial(cfg *config.SMB) (net.Conn, *smb2.Session, error) {
 	return conn, sess, nil
 }
 
+// ErrNoShareList says the server let us sign in but would not say which shares
+// it has. The SMB servers in Android apps and in some routers are like this:
+// they have no srvsvc pipe, and end the connection when asked for it. The
+// share name then has to be typed in; nothing else in SMB lists them.
+var ErrNoShareList = errors.New("list shares")
+
 // ListShares asks a server which shares it offers, so the setup page can offer
 // a pick list instead of making the user guess the name. It dials on its own
 // connection with the settings given — the form's, which may not be saved yet —
@@ -157,7 +164,7 @@ func ListShares(cfg *config.SMB) ([]string, error) {
 	defer sess.Logoff()
 	names, err := sess.ListSharenames()
 	if err != nil {
-		return nil, fmt.Errorf("list shares: %w", err)
+		return nil, fmt.Errorf("%w: %v", ErrNoShareList, err)
 	}
 	return visibleShares(names), nil
 }

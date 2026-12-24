@@ -623,7 +623,10 @@ func (s *Server) handleShares(w http.ResponseWriter, r *http.Request) {
 	}
 	shares, err := smb.ListShares(&in)
 	if err != nil {
-		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		// "noList": the server is there and took the sign-in, but will not
+		// name its shares, which the page says in its own words.
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error(),
+			"noList": errors.Is(err, smb.ErrNoShareList)})
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "shares": shares})
