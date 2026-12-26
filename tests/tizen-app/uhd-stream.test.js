@@ -19,7 +19,7 @@ var SRC = fs.readFileSync(path.join(__dirname, '../../tizen-app/js/player.js'), 
 /* avAskUhdDecoder() as it is in player.js, with the TV stood in for. */
 function asker(tv) {
     var from = SRC.indexOf('    var streamHint = null;');
-    var to   = SRC.indexOf('    function avOpen(url, onFallback) {');
+    var to   = SRC.indexOf('    function avOpen(url, onFallback, errorsOnly) {');
     assert.ok(from > 0 && to > from, 'avAskUhdDecoder is in player.js, before avOpen');
     var sniff = /    function sniffStreamType\(url\) \{[\s\S]*?\n    \}\n/.exec(SRC);
     var local = /    function isLocalUrl\(url\) \{[\s\S]*?\n    \}\n/.exec(SRC);

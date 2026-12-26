@@ -1160,7 +1160,11 @@ var Player = (function () {
         }
     }
 
-    function avOpen(url, onFallback) {
+    /* onFallback gets a refusal in place of the error listener.  With
+     * errorsOnly the no-progress watchdog stays out of it: a live stream
+     * that is slow to start is not one the TV cannot play. */
+    function avOpen(url, onFallback, errorsOnly) {
+        var onStuck = errorsOnly ? null : onFallback;
         if (!av()) {
             if (onFallback) { onFallback('AVPlay API not available'); return; }
             emit('onerror', 'AVPlay API not available'); return;
@@ -1253,7 +1257,7 @@ var Player = (function () {
                     if (sub) applyExternalSubtitleLive(sub);
 
                     try { av().play(); } catch (e) {}
-                    avStartPolling(onFallback);
+                    avStartPolling(onStuck);
                     emit('onstatechange', 'playing');
                 },
                 function (err) {
@@ -1264,7 +1268,7 @@ var Player = (function () {
                 }
             );
         } catch (e) {
-            try { av().prepare(); av().play(); avStartPolling(onFallback); emit('onstatechange', 'playing'); }
+            try { av().prepare(); av().play(); avStartPolling(onStuck); emit('onstatechange', 'playing'); }
             catch (e2) {
                 if (typeof Debug !== 'undefined') Debug.error('AV prepare() threw: ' + (e2.message || e2));
                 if (onFallback) { onFallback('prepare: ' + (e2.message || e2)); return; }
@@ -1794,8 +1798,13 @@ var Player = (function () {
 
     /* Legacy alias — older code paths used h5Subtitles directly */
     var h5Subtitles = playerSubtitles;
+    function h5DurationMs(v) {
+        var d = v && v.duration;
+        return d && isFinite(d) ? d * 1000 : 0;     // a live stream has none
+    }
     function h5Open(url, opts) {
         var v = h5el();
+        var viaHls = !!(opts && opts._hls);         // HLS.js hands the element its pieces
         v.style.display = 'block';
         h5ApplyAspect();
         // playerSubtitles is set in open() for both backends; keep alias
@@ -1810,7 +1819,9 @@ var Player = (function () {
         else if (/\.mov$/.test(lower))                         sourceType = 'video/mp4';
         else if (/\.ogg$/.test(lower) || /\.ogv$/.test(lower)) sourceType = 'video/ogg';
 
-        if (sourceType) {
+        if (viaHls) {
+            sourceType = null;
+        } else if (sourceType) {
             var source = document.createElement('source');
             source.src = url;
             source.type = sourceType;
@@ -1825,7 +1836,7 @@ var Player = (function () {
          * out after 6s with a clear message instead of waiting for the global
          * watchdog. */
         clearTimeout(h5OpenWatchdog);
-        h5OpenWatchdog = setTimeout(function () {
+        h5OpenWatchdog = viaHls ? null : setTimeout(function () {
             if (!v.duration || v.duration === 0 || isNaN(v.duration)) {
                 if (typeof Debug !== 'undefined')
                     Debug.error('H5 timeout: no metadata after 6s' + (isMkv ? ' (MKV)' : ''));
@@ -1857,7 +1868,7 @@ var Player = (function () {
         v.onstalled = function () { emit('onbuffering', true); };
         v.onplaying = function () { emit('onbuffering', false); emit('onstatechange', 'playing'); };
         v.ontimeupdate = function () {
-            emit('onprogress', { state: 'PLAYING', time: (v.currentTime||0) * 1000, duration: (v.duration||0) * 1000 });
+            emit('onprogress', { state: 'PLAYING', time: (v.currentTime||0) * 1000, duration: h5DurationMs(v) });
         };
         v.onended = function () {
             if (typeof Debug !== 'undefined') Debug.player('H5 ended');
@@ -1870,7 +1881,95 @@ var Player = (function () {
             if (typeof Debug !== 'undefined') Debug.error('H5 error: ' + msg);
             emit('onerror', 'HTML5 video: ' + msg);
         };
-        v.load();
+        if (!viaHls) v.load();
+    }
+
+    /* ── HLS through the browser engine (issue #255) ─────────────────────
+     * When AVPlay refuses an HLS stream, the same address is played through
+     * Media Source Extensions: HLS.js reads the playlists and feeds the
+     * <video> element of the HTML5 backend.  Everything that backend does
+     * (pause, seek, aspect, sidecar subtitles) then works as for a file.
+     * The picture is capped where the TV's MSE stops (HlsFallback.maxHeight).
+     * If this fails before anything played, the error is AVPlay's own with
+     * a note, so the app words it as the refusal it was; the details of
+     * both are in the debug log. */
+    var h5Hls = null;
+    var hlsOpenToken = 0;
+    function h5HlsStop() {
+        ++hlsOpenToken;
+        if (h5Hls) { try { h5Hls.destroy(); } catch (e) {} h5Hls = null; }
+    }
+    function avReasonAsError(reason) {
+        reason = String(reason);
+        if (/^runtime: /.test(reason)) return reason.slice(9);
+        if (/^prepare: /.test(reason)) return 'prepare failed: ' + reason.slice(9);
+        if (/^open: /.test(reason))    return 'AVPlay open(): ' + reason.slice(6);
+        return reason;
+    }
+    function openHlsOverMse(url, opts, reason) {
+        var token = ++hlsOpenToken;
+        var avError = avReasonAsError(reason);
+        function note(s) { if (typeof Debug !== 'undefined') Debug.player('HLS over MSE: ' + s); }
+        function fail(why) {
+            if (typeof Debug !== 'undefined') Debug.error('HLS over MSE: ' + why);
+            emit('onerror', avError + '; HLS over MSE failed too');
+        }
+        note('AVPlay refused the stream (' + avError + '), trying the browser engine');
+        try { if (av()) av().close(); } catch (e) {}
+        avStopPolling();
+        emit('onbuffering', true);
+        HlsFallback.load(function (err, Hls) {
+            if (token !== hlsOpenToken) return;
+            var usable = false;
+            try { usable = !err && !!Hls && Hls.isSupported(); } catch (e) {}
+            if (!usable) { fail(err ? (err.message || String(err)) : 'this TV has no Media Source Extensions for it'); return; }
+            try {
+                note('HLS.js ' + Hls.version + ', MSE takes HEVC: ' +
+                     MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L93.B0"') + ' (hvc1) ' +
+                     MediaSource.isTypeSupported('video/mp4; codecs="hev1.1.6.L93.B0"') + ' (hev1)');
+            } catch (e) {}
+            var hls;
+            try { hls = new Hls({ enableWorker: false }); }     // nothing to transmux off the main thread for fMP4
+            catch (e2) { fail('HLS.js: ' + (e2.message || e2)); return; }
+
+            var po = document.getElementById('player-object');
+            if (po) po.style.display = 'none';
+            backend = BACKEND_HTML5;
+            var o = {};
+            for (var k in opts) o[k] = opts[k];
+            o._hls = true;
+            h5Open(url, o);
+            h5Hls = hls;
+
+            var started = false;
+            hls.on(Hls.Events.MANIFEST_PARSED, function () {
+                var levels = hls.levels || [];
+                var cap = HlsFallback.capIndex(levels, HlsFallback.maxHeight(tizenMajor()));
+                if (cap >= 0) hls.autoLevelCapping = cap;
+                note(levels.length + ' qualities this TV can take' +
+                     (cap >= 0 ? ', kept to ' + (levels[cap].height || '?') + 'p and lower' : '') +
+                     ', ' + (hls.audioTracks || []).length + ' audio tracks');
+                try { h5el().play(); } catch (e) {}
+            });
+            hls.on(Hls.Events.FRAG_BUFFERED, function () {
+                if (!started) { started = true; note('first piece buffered'); }
+            });
+            hls.on(Hls.Events.ERROR, function (evt, data) {
+                if (!data || hls !== h5Hls) return;
+                var what = data.type + ' / ' + data.details +
+                           (data.error && data.error.message ? ' (' + data.error.message + ')' : '');
+                if (!data.fatal) { note('recovered from ' + what); return; }
+                h5HlsStop();
+                if (started) {
+                    if (typeof Debug !== 'undefined') Debug.error('HLS over MSE: ' + what);
+                    emit('onerror', 'HLS over MSE: ' + what);
+                } else fail(what);
+            });
+            try {
+                hls.loadSource(url);
+                hls.attachMedia(h5el());
+            } catch (e3) { h5HlsStop(); fail('HLS.js: ' + (e3.message || e3)); }
+        });
     }
 
     /* ── Public API ───────────────────────────────────────────────────── */
@@ -2079,6 +2178,7 @@ var Player = (function () {
             return;
         }
         cancelEmbeddedSubExtraction('opening another file');
+        h5HlsStop();                    // a stream HLS.js was still feeding
         containerSubTracks = [];        // previous file's header list
         containerLayout = null;
         containerFonts = null;
@@ -2162,6 +2262,19 @@ var Player = (function () {
                     if (v) v.style.display = 'block';
                     h5Open(url, opts);
                 });
+            } else if (streamType === 'HLS' && typeof HlsFallback !== 'undefined' &&
+                       (!opts.sourceUri || opts.sourceUri === url)) {
+                /* A stream from the web that AVPlay refuses is tried once
+                 * more through the browser engine (issue #255).  Not for
+                 * what the transcode server or a proxy sends: that is made
+                 * for AVPlay.  Any other error is reported as it always was. */
+                var hlsTried = false;
+                avOpen(url, function (reason) {
+                    if (hlsTried) return;           // AVPlay reports a refusal twice
+                    if (!HlsFallback.wanted(reason)) { emit('onerror', avReasonAsError(reason)); return; }
+                    hlsTried = true;
+                    openHlsOverMse(url, opts, reason);
+                }, true);
             } else {
                 avOpen(url);
             }
@@ -2196,6 +2309,7 @@ var Player = (function () {
         avNativeSubsAllowed = false;
         // Always fully tear down BOTH backends — some firmwares leave the
         // hidden one alive (auto-replaying audio on view switch).
+        h5HlsStop();
         var v = h5el();
         if (v) {
             try { v.pause(); } catch (e) {}
@@ -2266,7 +2380,7 @@ var Player = (function () {
         return 0;
     }
     function duration() {
-        if (backend === BACKEND_HTML5)    return (h5el().duration || 0) * 1000;
+        if (backend === BACKEND_HTML5)    return h5DurationMs(h5el());
         if (backend === BACKEND_AVPLAY)   { try { return av().getDuration(); } catch (e) { return 0; } }
         return 0;
     }
@@ -2732,8 +2846,19 @@ var Player = (function () {
         if (backend === BACKEND_HTML5) {
             var v = h5el();
 
-            // Audio tracks — only on browsers that expose audioTracks
-            if (v.audioTracks && v.audioTracks.length) {
+            // Audio tracks: HLS.js has the stream's own list (issue #255);
+            // otherwise only on browsers that expose audioTracks
+            if (h5Hls && h5Hls.audioTracks && h5Hls.audioTracks.length > 1) {
+                for (var hj = 0; hj < h5Hls.audioTracks.length; hj++) {
+                    var ht = h5Hls.audioTracks[hj];
+                    out.audio.push({
+                        index:  hj,
+                        name:   (ht.lang ? '[' + langTag(ht.lang) + '] ' : '') + (ht.name || I18n.t('audio.numbered', hj)),
+                        type:   'HLS_AUDIO',
+                        active: hj === h5Hls.audioTrack
+                    });
+                }
+            } else if (v.audioTracks && v.audioTracks.length) {
                 for (var j = 0; j < v.audioTracks.length; j++) {
                     var at = v.audioTracks[j];
                     out.audio.push({
@@ -2921,6 +3046,10 @@ var Player = (function () {
         }
         if (backend === BACKEND_HTML5) {
             var v = h5el();
+            if (h5Hls && h5Hls.audioTracks && h5Hls.audioTracks.length > 1) {
+                try { h5Hls.audioTrack = index; } catch (e) {}
+                return;
+            }
             if (v.audioTracks) {
                 for (var i = 0; i < v.audioTracks.length; i++)
                     v.audioTracks[i].enabled = (i === index);

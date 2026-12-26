@@ -850,7 +850,11 @@
             // MKV read as a codec problem (issue #181).  Ask the drives
             // before blaming the file.
             var failed = state.playingUri;
-            if (typeof tizen === 'undefined' || !tizen.filesystem || !UsbPaths.split(failed)) { showError(text); return; }
+            if (typeof tizen === 'undefined' || !tizen.filesystem || !UsbPaths.split(failed)) {
+                // An HLS stream: what its segments are decides the message.
+                whenHlsProbed(function () { if (state.playingUri === failed) showError(text); });
+                return;
+            }
             UsbPaths.exists(tizen.filesystem, failed, function (there) {
                 if (state.playingUri !== failed) return;
                 if (there === false) {
@@ -2028,8 +2032,11 @@
      * for.  When the TV then refuses the stream, probeHlsAfterError reads
      * the playlists behind the first quality and the first audio rendition
      * and logs what their segments are.  Only then: a stream that plays
-     * gets no extra requests. */
-    var hlsSeen = null;             // { url, info, probed }
+     * gets no extra requests.  What they turn out to be also picks the
+     * message: HEVC in fragmented MP4 is a kind of stream the TV's player
+     * refuses, and the viewer is told so in place of the error's code. */
+    var hlsSeen = null;             // { url, info, probed, media, waiting }
+    var HLS_PROBE_WAIT_MS = 4000;   // the error message waits this long for the answer, no longer
     function noteHlsManifest(url, text) {
         hlsSeen = null;
         Player.hintStream(null);
@@ -2043,21 +2050,49 @@
         var seen = hlsSeen;
         if (!seen || seen.probed || (seen.url !== state.playingUri && seen.url !== state.openedUrl)) return;
         seen.probed = true;
+        seen.media = [];
+        seen.waiting = [];
+        function settle() {
+            var w = seen.waiting;
+            seen.waiting = null;
+            if (w) w.forEach(function (fn) { fn(); });
+        }
         var lowest = seen.info.variants.slice().sort(function (a, b) { return a.bandwidth - b.bandwidth; })[0];
         var probes = [];
         if (lowest) probes.push({ what: 'lowest variant (' + Math.round(lowest.bandwidth / 1000) + ' kbit/s)', ref: lowest.uri });
         if (seen.info.audio[0]) probes.push({ what: 'first audio rendition', ref: seen.info.audio[0].uri });
+        probes = probes.filter(function (p) { return !!(p.at = Playlist.resolveUrl(p.ref, seen.url)); });
+        var left = probes.length;
+        if (!left) { settle(); return; }
+        var cap = setTimeout(settle, HLS_PROBE_WAIT_MS);
+        function note(s) { if (typeof Debug !== 'undefined') Debug.player(s); }
         probes.forEach(function (p) {
-            var at = Playlist.resolveUrl(p.ref, seen.url);
-            if (!at) return;
-            fetchBytes(at, function (err, bytes) {
-                if (typeof Debug === 'undefined') return;
-                if (err) { Debug.player('HLS ' + p.what + ': could not be read (' + (err.message || err) + ')'); return; }
-                var t = TextDecode.decode(bytes);
-                if (t.binary) { Debug.player('HLS ' + p.what + ': not a playlist'); return; }
-                Playlist.hlsSummary(Playlist.hlsInfo(t.text)).forEach(function (l) { Debug.player('HLS ' + p.what + ': ' + l); });
+            fetchBytes(p.at, function (err, bytes) {
+                if (err) note('HLS ' + p.what + ': could not be read (' + (err.message || err) + ')');
+                else {
+                    var t = TextDecode.decode(bytes);
+                    if (t.binary) note('HLS ' + p.what + ': not a playlist');
+                    else {
+                        var media = Playlist.hlsInfo(t.text);
+                        seen.media.push(media);
+                        Playlist.hlsSummary(media).forEach(function (l) { note('HLS ' + p.what + ': ' + l); });
+                    }
+                }
+                if (--left === 0) { clearTimeout(cap); settle(); }
             });
         });
+    }
+    /* Runs fn once the playlists behind a refused HLS stream have been read
+     * (or could not be, or took too long); at once for anything else. */
+    function whenHlsProbed(fn) {
+        var seen = hlsSeen;
+        if (seen && seen.probed && seen.waiting) seen.waiting.push(fn);
+        else fn();
+    }
+    function hlsRefusedAsHevcFmp4() {
+        var seen = hlsSeen;
+        return !!seen && (seen.url === state.playingUri || seen.url === state.openedUrl) &&
+               Playlist.hlsHevcFmp4(seen.info, seen.media);
     }
 
     function openPlaylist(src) {
@@ -3521,6 +3556,10 @@
         } else if (isMkv) {
             msg = I18n.t('err.mkvTitle');
             hint = I18n.t('err.mkvHint', RELEASES_URL, 'ffmpeg -i input.mkv -c:v copy -c:a ac3 -b:a 640k output.mkv');
+        } else if (/not.supported|unknown error/i.test(msg) && hlsRefusedAsHevcFmp4()) {
+            // Issue #255: the stream itself is fine, the TV's player is not up to it.
+            msg = I18n.t('err.hlsHevcTitle');
+            hint = I18n.t('err.hlsHevcHint');
         } else if (kind === 'codec' || /unknown error|not supported|invalid|stuck loading|unsupported source/i.test(msg)) {
             hint = I18n.t('err.codecHint', 'ffmpeg -i input.ext -c copy output.mp4');
         } else if (/connection|network|timeout/i.test(msg)) {

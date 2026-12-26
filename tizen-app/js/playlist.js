@@ -201,6 +201,20 @@ var Playlist = (function () {
         return out;
     }
 
+    /* True for the kind of HLS stream the player of a 2019 Samsung set was
+     * seen to refuse at its lowest quality (issue #255): every quality is
+     * HEVC, and the segments are fragmented MP4.  master is the hlsInfo of
+     * the master playlist, medias those of the playlists behind it that
+     * were read.  Anything not known counts as no: the app then shows its
+     * general message. */
+    function hlsHevcFmp4(master, medias) {
+        if (!master || !master.variants || !master.variants.length) return false;
+        var hevc = master.variants.every(function (v) {
+            return /(^|,)\s*(hev1|hvc1|dvh1|dvhe)\./i.test(v.codecs || '');
+        });
+        return hevc && (medias || []).some(function (m) { return !!(m && m.map); });
+    }
+
     /* Text as the playlist filter compares it (issues #122, #132): lower
      * case, without accents, and with the Cyrillic letters that look like
      * Latin ones read as those Latin ones.  A Russian keyboard on the TV
@@ -219,7 +233,8 @@ var Playlist = (function () {
     }
 
     return { parse: parse, groups: groups, isPlaylistUrl: isPlaylistUrl, resolveUrl: resolveUrl,
-             foldText: foldText, hlsInfo: hlsInfo, hlsSummary: hlsSummary };
+             foldText: foldText, hlsInfo: hlsInfo, hlsSummary: hlsSummary,
+             hlsHevcFmp4: hlsHevcFmp4 };
 })();
 
 // Ignored by the Tizen/browser build; lets Node tests drive the module.

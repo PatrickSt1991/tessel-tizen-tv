@@ -91,3 +91,27 @@ downmix it again on the way out.
 In the audio-track picker, a track that will be flattened this way is labelled
 **"TV downmixes to stereo"**, so you can tell it apart from one the TV can't
 decode at all.
+
+## HLS streams the TV's own player refuses
+
+An HLS stream (`.m3u8`) can carry its video as MPEG-TS or as fragmented
+MP4. A 2019 Samsung set (Tizen 5.0) was seen to refuse a stream that is
+HEVC in fragmented MP4, already at its lowest quality (640x360), with
+`PLAYER_ERROR_NOT_SUPPORTED_FILE` (issue #255). H.264 streams from the
+same kind of source play.
+
+When the TV's player refuses an HLS stream from the web this way, Tessel
+plays the same address a second way: through the TV's browser engine
+(Media Source Extensions), with HLS.js reading the playlists. This needs
+no setting. What to know about it:
+
+- On sets up to 2020 the browser engine stops at Full HD, so a 2160p
+  stream plays at its 1080p quality.
+- The audio menu lists the stream's audio tracks.
+- The debug log says `HLS over MSE:` on every line about it, including
+  whether the TV's browser engine takes HEVC at all.
+
+If that fails as well and every quality is HEVC in fragmented MP4, the
+error says so. The network and the address are not the cause then. If
+the source also offers the stream as H.264 or as MPEG-TS, use that
+address.

@@ -100,6 +100,36 @@ test('nothing useful in, nothing thrown out', function () {
     assert.strictEqual(Playlist.hlsInfo('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n').variants.length, 0, 'a variant without an address is not one');
 });
 
+test('HEVC in fragmented MP4 is told apart from what the TV may well play', function () {
+    var master = Playlist.hlsInfo(MASTER), fmp4 = Playlist.hlsInfo(FMP4), ts = Playlist.hlsInfo(TS);
+    assert.strictEqual(Playlist.hlsHevcFmp4(master, [fmp4]), true, 'the stream from the issue');
+    assert.strictEqual(Playlist.hlsHevcFmp4(master, [ts, fmp4]), true, 'one fragmented playlist is enough');
+    assert.strictEqual(Playlist.hlsHevcFmp4(master, [ts]), false, 'HEVC in MPEG-TS');
+    assert.strictEqual(Playlist.hlsHevcFmp4(master, []), false, 'segments not read');
+    assert.strictEqual(Playlist.hlsHevcFmp4(master, undefined), false);
+    var h264 = Playlist.hlsInfo('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="mp4a.40.2,avc1.640028"\na.m3u8');
+    assert.strictEqual(Playlist.hlsHevcFmp4(h264, [fmp4]), false, 'H.264 in fragmented MP4');
+    var mixed = Playlist.hlsInfo('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="avc1.640028"\na.m3u8\n' +
+                                 '#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS="hvc1.1.6.L93.B0"\nb.m3u8');
+    assert.strictEqual(Playlist.hlsHevcFmp4(mixed, [fmp4]), false, 'a ladder with an H.264 quality in it');
+    var bare = Playlist.hlsInfo('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\na.m3u8');
+    assert.strictEqual(Playlist.hlsHevcFmp4(bare, [fmp4]), false, 'no CODECS listed');
+    assert.strictEqual(Playlist.hlsHevcFmp4(fmp4, [fmp4]), false, 'a media playlist opened by itself');
+    assert.strictEqual(Playlist.hlsHevcFmp4(null, [fmp4]), false);
+});
+
+test('the error message of a refused HLS stream waits for the playlists behind it', function () {
+    var onerr = APP.indexOf("Player.setListener('onerror'");
+    var wait  = APP.indexOf('whenHlsProbed(function () { if (state.playingUri === failed) showError(text); });', onerr);
+    var probe = APP.indexOf('probeHlsAfterError();', onerr);
+    assert.ok(wait > probe && wait - onerr < 2500, 'after the probe was started, in the error listener');
+    var show  = APP.indexOf('function showError(');
+    var own   = APP.indexOf("hlsRefusedAsHevcFmp4()) {", show);
+    var codec = APP.indexOf("I18n.t('err.codecHint'", show);
+    assert.ok(own > show && own < codec, 'its own message comes before the general codec hint');
+    assert.ok(/setTimeout\(settle, HLS_PROBE_WAIT_MS\)/.test(APP), 'and it does not wait for ever');
+});
+
 test('the app notes a manifest before it plays it, and reads the playlists behind it only after an error', function () {
     var note  = APP.indexOf('noteHlsManifest(parsed && src.url, d && d.text);');
     var play  = APP.indexOf('src.playAsStream();', note);

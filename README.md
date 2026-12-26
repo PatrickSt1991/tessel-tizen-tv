@@ -100,6 +100,8 @@ This holds from Tessel 1.58.2, Tessel Lite 1.1.2 and transcode server 1.12.1 on.
 
 The optional full ASS typesetting is drawn by [JASSUB](https://github.com/ThaUnknown/jassub) (MIT), which is libass (ISC) compiled to WebAssembly together with FriBidi (LGPL-2.1-or-later), FreeType, HarfBuzz, Fontconfig, Expat and Brotli, and ships the Liberation Sans font (SIL OFL 1.1). For Japanese text in a script it uses Noto Sans JP (SIL OFL 1.1, cut down to Latin, kana and kanji). These files are third-party work under their own licences, in `tizen-app/vendor/jassub/`: the notices, licence texts and how to replace them are in [that folder's README](tizen-app/vendor/jassub/README.md), and their complete source is attached to every release as `jassub-1.8.8-source.tar.xz`.
 
+An HLS stream that the TV's own player refuses is played with [HLS.js](https://github.com/video-dev/hls.js) (Apache-2.0); its notices are in [tizen-app/vendor/hls](tizen-app/vendor/hls).
+
 The optional lookup of posters and details uses the TMDB API with a key you enter yourself. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Tessel was called **VLC TV** before version 1.7.0. It is an independent project, not affiliated with or endorsed by VideoLAN, and it doesn't use libVLC. VLC is a trademark of VideoLAN.
