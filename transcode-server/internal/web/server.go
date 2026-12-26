@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/config"
+	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/egress"
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/pair"
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/smb"
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/transcode"
@@ -248,7 +249,13 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	// A web stream is probed first, which for a broadcast with many qualities
+	// takes a while, so it gets longer than a file.
+	limit := 35 * time.Second
+	if src.Stream != "" {
+		limit = 75 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 
 	// audio=N plays the file's Nth audio track (from 0, as /api/probe lists
@@ -270,6 +277,11 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "playlist not ready", http.StatusBadGateway)
 		return
 	}
+	if sess.Ended() {
+		// A live stream whose source is gone: the end is written here, so
+		// the player finishes instead of asking again for ever.
+		raw = transcode.EndedPlaylist(raw)
+	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(rewriteManifest(raw, "/hls/"+sess.ID+"/"))
@@ -289,7 +301,7 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
 	defer cancel()
 
 	mi, plan, err := s.mgr.Probe(ctx, src)
@@ -310,6 +322,10 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		// otherwise with audio=N (API 5).
 		"audioTracks": mi.Audio,
 		"audioIndex":  mi.AudioIndex,
+		// For a web stream (API 6): the picture chosen, and whether it is a
+		// broadcast. 0 and false for a file.
+		"height": mi.Height,
+		"live":   mi.Live,
 	})
 }
 
@@ -335,10 +351,26 @@ func isLoopback(remoteAddr string) bool {
 //	                     a file on a WebDAV server the TV registered through
 //	                     /api/dav (#145)
 //
+//	?stream=https://…/index.m3u8
+//	                     a stream out on the network that the TV's own player
+//	                     refuses (#255). ua is the User-Agent to ask for it
+//	                     with, maxh the tallest picture wanted, v=h264 has the
+//	                     video re-encoded whatever it is
+//
 // The src form only exists so USB files get the same treatment as share files.
 // It's off unless the user enables it, and the URL is validated below.
 func (s *Server) sourceFor(r *http.Request) (transcode.Source, error) {
 	q := r.URL.Query()
+	if raw := q.Get("stream"); raw != "" {
+		if err := validateStreamURL(raw); err != nil {
+			return transcode.Source{}, err
+		}
+		maxh, _ := strconv.Atoi(q.Get("maxh"))
+		if maxh < 0 || maxh > 4320 {
+			maxh = 0
+		}
+		return transcode.StreamSource(raw, cleanUA(q.Get("ua")), maxh, q.Get("v") == "h264"), nil
+	}
 	if id := q.Get("dav"); id != "" {
 		if q.Get("path") == "" {
 			return transcode.Source{}, errors.New("missing path")
@@ -375,6 +407,48 @@ func (s *Server) sourceFor(r *http.Request) (transcode.Source, error) {
 		return transcode.SMBSource(id, p), nil
 	}
 	return transcode.Source{}, errors.New("missing path")
+}
+
+// validateStreamURL is the first look at a web stream's address: http or
+// https, a host, and not an address that is plainly out of bounds. It is a
+// courtesy, for a clear message. The check that counts is made by the egress
+// proxy on every connection ffmpeg opens, the playlist's own references and
+// redirects included.
+func validateStreamURL(raw string) error {
+	if len(raw) > 4096 {
+		return errors.New("stream address is too long")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("bad stream address: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("a stream must be an http or https address")
+	}
+	if u.Hostname() == "" {
+		return errors.New("the stream address names no host")
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && !egress.Allowed(ip) {
+		return errors.New("a stream cannot be read from that address")
+	}
+	if strings.EqualFold(u.Hostname(), "localhost") {
+		return errors.New("a stream cannot be read from this server itself")
+	}
+	return nil
+}
+
+// cleanUA keeps a User-Agent to what can sit in one header line.
+func cleanUA(ua string) string {
+	ua = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, ua)
+	if len(ua) > 300 {
+		ua = ua[:300]
+	}
+	return strings.TrimSpace(ua)
 }
 
 // validateRelayURL keeps the src parameter from turning the pairing token into a
@@ -684,7 +758,9 @@ const AppID = "vlc-tv-transcode"
 //	   dav+path
 //	5  audio tracks: /api/probe lists them (audioTracks, audioIndex), /play
 //	   takes audio=N
-const APIVersion = 5
+//	6  web streams: /play and /api/probe take stream=<http(s) address>, with
+//	   ua, maxh and v=h264 (issue #255)
+const APIVersion = 6
 
 // handleHello is the discovery probe: unauthenticated, cheap, and carrying no
 // secrets — just enough for a scanning TV to recognise us and show a name.

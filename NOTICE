@@ -83,6 +83,9 @@ Parts of what Tessel ships are the work of others, under their own licences:
 - tizen-app/vendor/jassub/: JASSUB, libass and the libraries and fonts they
   come with. See tizen-app/vendor/jassub/README.md and the COPYRIGHT file
   in that folder.
+- tizen-app/vendor/hls/: HLS.js, Copyright (c) 2017 Dailymotion, with parts
+  Copyright (c) 2013-2015 Brightcove, Apache License, Version 2.0. See
+  tizen-app/vendor/hls/README.md and the LICENSE file in that folder.
 - tizen-app/js/qrcode.js: QR Code Generator, Copyright (c) 2009 Kazuhiko
   Arase, MIT License.
 - The icon shapes in tizen-app/js/icons.js: Lucide, ISC License, with parts

@@ -29,6 +29,39 @@ type Caps struct {
 	HWAccel string
 	// VAAPIDevice is the render node for VAAPI, if that family was chosen.
 	VAAPIDevice string
+
+	// NoHTTPS is set when this ffmpeg cannot read https itself: it was built
+	// without a TLS library, as the one in the Android app is. Web streams
+	// are then read over https by the egress proxy on its behalf.
+	NoHTTPS bool
+}
+
+// hasHTTPS asks ffmpeg whether https is among the protocols it can read.
+// When it cannot be asked the answer is yes: that is the usual build.
+func hasHTTPS(ffmpeg string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-protocols").CombinedOutput()
+	if err != nil {
+		return true
+	}
+	return protocolsHaveHTTPS(string(out))
+}
+
+// protocolsHaveHTTPS reads the "Input:" half of ffmpeg -protocols.
+func protocolsHaveHTTPS(out string) bool {
+	input := false
+	for _, line := range strings.Split(out, "\n") {
+		switch w := strings.TrimSpace(line); {
+		case strings.HasPrefix(w, "Input:"):
+			input = true
+		case strings.HasPrefix(w, "Output:"):
+			input = false
+		case input && w == "https":
+			return true
+		}
+	}
+	return false
 }
 
 // encoderPriority lists H.264 encoders fastest/most-desirable first. Auto-pick
@@ -88,6 +121,7 @@ func Probe(override string) (*Caps, error) {
 		return nil, err
 	}
 	c := &Caps{FFmpeg: ff, FFprobe: fp}
+	c.NoHTTPS = !hasHTTPS(ff)
 
 	avail := listEncoders(ff)
 

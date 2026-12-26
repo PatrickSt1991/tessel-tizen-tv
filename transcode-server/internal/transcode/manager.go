@@ -45,10 +45,30 @@ type Manager struct {
 	rawURL   RawURLFunc
 	surround SurroundFunc
 
+	// egress is the proxy ffmpeg reads web streams through ("" until
+	// SetEgress: web streams are then refused).
+	egress string
+	// plain, when set, turns a stream's https address into the http one the
+	// proxy fetches over https: for an ffmpeg that cannot read https itself.
+	plain func(string) string
+
+	// startMu makes starting a session one thing at a time. A live playlist
+	// is asked for every few seconds; without this, two of those requests
+	// arriving while ffmpeg is down would each start one in the same
+	// directory.
+	startMu sync.Mutex
+
 	mu       sync.Mutex
 	sessions map[string]*session
 	probes   map[string]probed // Source.key() -> last ffprobe result
 }
+
+// SetEgress names the proxy web streams are read through (egress.Proxy.URL).
+func (m *Manager) SetEgress(proxyURL string) { m.egress = proxyURL }
+
+// SetPlainHTTP has every stream address go through fn before ffmpeg sees it
+// (egress.Proxy.PlainURL, with the proxy set to TerminateTLS).
+func (m *Manager) SetPlainHTTP(fn func(string) string) { m.plain = fn }
 
 type probed struct {
 	mi *MediaInfo
@@ -79,12 +99,20 @@ func NewManager(caps *Caps, workDir string, rawURL RawURLFunc, surround Surround
 // file the box can already fetch over HTTP — the TV's own USB/local relay, so
 // files sitting on a drive plugged into the TV get the same treatment as files
 // on the share.
+//
+// Stream is the fourth form, a web stream (stream.go): an address out on the
+// network, read through the egress proxy. UA, MaxHeight and H264 go with it.
 type Source struct {
 	Share   string
 	SMBPath string
 	DAV     string
 	DAVPath string
 	URL     string
+
+	Stream    string
+	UA        string
+	MaxHeight int
+	H264      bool
 }
 
 // SMBSource / DAVSource / HTTPSource are the constructors, so callers can't
@@ -96,6 +124,9 @@ func HTTPSource(url string) Source          { return Source{URL: url} }
 // key identifies the source for the session map and the work directory.
 func (s Source) key() string {
 	switch {
+	case s.Stream != "":
+		// Another quality limit or another treatment is another stream.
+		return fmt.Sprintf("stream:%s\x00%d\x00%v\x00%s", s.Stream, s.MaxHeight, s.H264, s.UA)
 	case s.URL != "":
 		return "url:" + s.URL
 	case s.DAV != "":
@@ -109,6 +140,8 @@ func (s Source) key() string {
 // Label is the short human form used in logs and error messages.
 func (s Source) Label() string {
 	switch {
+	case s.Stream != "":
+		return "[stream] " + redactURL(s.Stream) // its query may be a token
 	case s.URL != "":
 		return s.URL
 	case s.DAV != "":
@@ -121,6 +154,12 @@ func (s Source) Label() string {
 
 // input resolves what ffmpeg actually opens.
 func (m *Manager) input(s Source) string {
+	if s.Stream != "" {
+		if m.plain != nil {
+			return m.plain(s.Stream)
+		}
+		return s.Stream
+	}
 	if s.URL != "" {
 		return s.URL
 	}
@@ -147,31 +186,108 @@ func (m *Manager) EnsureSession(ctx context.Context, src Source, audio int) (*se
 	surround := m.surroundMode()
 	id := idFor(src.key(), surround, audio)
 
-	m.mu.Lock()
-	if s, ok := m.sessions[id]; ok && !s.isDone() {
-		s.Touch()
-		m.mu.Unlock()
+	if s := m.running(id); s != nil {
 		if err := waitReady(ctx, s); err != nil {
 			return nil, err
 		}
 		return s, nil
 	}
+	if src.Stream != "" && m.egress == "" {
+		return nil, errNoStreams
+	}
+
+	// One start at a time, and a second look once it is our turn: the
+	// request before us may have started this very session.
+	m.startMu.Lock()
+	if s := m.running(id); s != nil {
+		m.startMu.Unlock()
+		if err := waitReady(ctx, s); err != nil {
+			return nil, err
+		}
+		return s, nil
+	}
+	s, err := m.start(ctx, src, id, surround, audio)
+	m.startMu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if s.Ended() {
+		return s, nil
+	}
+	if err := waitReady(ctx, s); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// running returns the session with this id when it has nothing to be started
+// for: ffmpeg is at work, or the stream is over. It counts as a request for it.
+func (m *Manager) running(id string) *session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil
+	}
+	s.mu.Lock()
+	idle := s.done && !s.ended
+	s.mu.Unlock()
+	if idle {
+		return nil
+	}
+	s.Touch()
+	return s
+}
+
+// start probes, decides and starts ffmpeg for a session that is not running.
+// For a live stream whose ffmpeg stopped it is the restart: see restartLive.
+// Called with startMu held.
+func (m *Manager) start(ctx context.Context, src Source, id, surround string, audio int) (*session, error) {
+	m.mu.Lock()
+	prev := m.sessions[id]
 	m.mu.Unlock()
+	dir := filepath.Join(m.workDir, id)
+
+	startSeg, shortRuns := 0, 0
+	if prev != nil && prev.live {
+		var over bool
+		startSeg, shortRuns, over = m.restartLive(ctx, src, prev, dir)
+		if over {
+			return prev, nil
+		}
+	}
 
 	in := m.input(src)
 
 	// Probe + decide before committing to a session.
 	mi, err := m.inspect(ctx, src)
 	if err != nil {
+		if prev != nil && prev.live {
+			// The source does not answer right now. The run is counted as a
+			// short one, so a source that stays away ends the stream.
+			prev.mu.Lock()
+			prev.shortRuns, prev.startedAt, prev.exitAt = shortRuns, nowFn(), nowFn()
+			prev.mu.Unlock()
+		}
 		return nil, fmt.Errorf("probe failed: %w", err)
 	}
 	mi = mi.WithAudio(audio)
 	plan := Decide(mi, surround)
+	if src.Stream != "" {
+		if src.H264 {
+			plan = plan.ForceH264()
+		}
+		plan.ua, plan.live, plan.startSeg = src.UA, mi.Live, startSeg
+	}
 	log.Printf("transcode %q: %s (codec v=%s a=%s/%dch, audio track %d of %d, surround=%s)",
 		src.Label(), plan.Reason, mi.VideoCodec, mi.AudioCodec, mi.AudioChans,
 		mi.AudioIndex+1, len(mi.Audio), surround)
 
-	dir := filepath.Join(m.workDir, id)
+	if startSeg == 0 {
+		// A first start, or a file opened again after its ffmpeg finished:
+		// nothing of an earlier run may be served as if it were this one.
+		os.RemoveAll(dir)
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -180,35 +296,85 @@ func (m *Manager) EnsureSession(ctx context.Context, src Source, audio int) (*se
 	s := &session{
 		ID: id, SrcPath: src.Label(), Dir: dir, Plan: plan,
 		cancel: cancel, logTail: newRing(60), lastAccess: nowFn(),
+		live: plan.live, startedAt: nowFn(), shortRuns: shortRuns,
 	}
 
 	args := m.caps.buildArgs(in, plan, dir)
 	cmd := exec.CommandContext(sctx, m.caps.FFmpeg, args...)
+	if src.Stream != "" {
+		cmd.Env = streamEnv(m.egress)
+	}
 	dieWithParent(cmd)
 	s.cmd = cmd
 
 	stderr, _ := cmd.StderrPipe()
 	if err := cmd.Start(); err != nil {
 		cancel()
-		os.RemoveAll(dir)
+		if startSeg == 0 {
+			os.RemoveAll(dir)
+		}
 		return nil, fmt.Errorf("start ffmpeg: %w", err)
 	}
 	go drain(stderr, s)
 	go func() {
 		err := cmd.Wait()
 		s.mu.Lock()
-		s.done, s.exitErr = true, err
+		s.done, s.exitErr, s.exitAt = true, err, nowFn()
 		s.mu.Unlock()
 	}()
 
 	m.mu.Lock()
 	m.sessions[id] = s
 	m.mu.Unlock()
-
-	if err := waitReady(ctx, s); err != nil {
-		return nil, err
-	}
 	return s, nil
+}
+
+// restartLive decides what happens to a live stream whose ffmpeg stopped. A
+// broadcast has no last segment, so ffmpeg stopping means the connection to
+// the source was lost, or the broadcast is over, and the two look the same
+// from here. So it is started again, where the playlist left off, unless:
+//
+//   - the source now has a duration: the broadcast ended and what is left is
+//     its recording, which would play from the start again;
+//   - the last maxShortRuns runs all stopped within shortRun: the source is
+//     not coming back.
+//
+// Then over is true and prev is marked ended, which closes the playlist for
+// the player. Otherwise startSeg is the segment number to go on from and
+// shortRuns the count to carry into the next run.
+func (m *Manager) restartLive(ctx context.Context, src Source, prev *session, dir string) (startSeg, shortRuns int, over bool) {
+	prev.mu.Lock()
+	ran := prev.exitAt.Sub(prev.startedAt)
+	shortRuns = prev.shortRuns
+	tail := prev.logTail
+	prev.mu.Unlock()
+	if ran < shortRun {
+		shortRuns++
+	} else {
+		shortRuns = 0
+	}
+	end := func(why string) (int, int, bool) {
+		log.Printf("live stream %q is over: %s", src.Label(), why)
+		prev.mu.Lock()
+		prev.ended = true
+		prev.mu.Unlock()
+		return 0, shortRuns, true
+	}
+	if shortRuns >= maxShortRuns {
+		return end(fmt.Sprintf("ffmpeg stopped %d times in a row within %s (%s)", shortRuns, shortRun, tail.last()))
+	}
+
+	// A fresh look at the source, past the cache: is it still a broadcast?
+	m.mu.Lock()
+	delete(m.probes, src.key())
+	m.mu.Unlock()
+	if mi, err := m.inspect(ctx, src); err == nil && !mi.Live {
+		return end("the source now has an end")
+	}
+	startSeg = nextSegment(dir)
+	log.Printf("live stream %q: ffmpeg stopped after %s (%s), starting it again at segment %d",
+		src.Label(), ran.Round(time.Second), tail.last(), startSeg)
+	return startSeg, shortRuns, false
 }
 
 // Probe answers "what would /play do with this file?" without starting ffmpeg.
@@ -217,7 +383,11 @@ func (m *Manager) Probe(ctx context.Context, src Source) (*MediaInfo, Plan, erro
 	if err != nil {
 		return nil, Plan{}, err
 	}
-	return mi, Decide(mi, m.surroundMode()), nil
+	plan := Decide(mi, m.surroundMode())
+	if src.Stream != "" && src.H264 {
+		plan = plan.ForceH264()
+	}
+	return mi, plan, nil
 }
 
 // inspect is Caps.Inspect behind the probe cache.
@@ -230,7 +400,16 @@ func (m *Manager) inspect(ctx context.Context, src Source) (*MediaInfo, error) {
 	}
 	m.mu.Unlock()
 
-	mi, err := m.caps.Inspect(ctx, m.input(src))
+	var mi *MediaInfo
+	var err error
+	if src.Stream != "" {
+		if m.egress == "" {
+			return nil, errNoStreams
+		}
+		mi, err = m.caps.InspectStream(ctx, m.input(src), src, m.egress)
+	} else {
+		mi, err = m.caps.Inspect(ctx, m.input(src))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +465,9 @@ func (m *Manager) reap() {
 		for id, s := range m.sessions {
 			s.mu.Lock()
 			idle := now.Sub(s.lastAccess) > idleTimeout
-			done := s.done
+			// A live stream whose ffmpeg stopped is started again by the
+			// next request for its playlist; it goes when those stop coming.
+			done := s.done && (!s.live || s.ended)
 			s.mu.Unlock()
 			if idle || (done && now.Sub(s.lastAccess) > 10*time.Second) {
 				log.Printf("reap session %s (%s)", id, s.SrcPath)

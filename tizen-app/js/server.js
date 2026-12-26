@@ -51,6 +51,9 @@ var TranscodeServer = (function () {
     /* The API version at which the box plays from a WebDAV server the TV
      * registers through /api/dav (issue #145). */
     var DAV_API = 4;
+    /* The API version at which the box plays a stream from the web:
+     * /play and /api/probe take stream=<address> (issue #255). */
+    var STREAM_API = 6;
 
     /* Build the URL AVPlay should open for an SMB-relative path. The server
      * serves a live HLS manifest here (after transcoding/​remuxing as needed).
@@ -64,6 +67,31 @@ var TranscodeServer = (function () {
         if (!s || !s.url) return null;
         if (srv && (s.api || 0) < MULTI_SHARE_API) return null;
         var u = s.url.replace(/\/+$/, '') + '/play?' + shareQuery(path, srv);
+        if (s.token) u += '&token=' + encodeURIComponent(s.token);
+        return u;
+    }
+
+    /* A paired box that plays web streams. */
+    function playsStreams() {
+        var s = get();
+        return !!(s && s.url && (s.api || 0) >= STREAM_API);
+    }
+    /* The URL AVPlay opens to have the box play an HLS stream from the web
+     * that the TV's own player refuses (issue #255): the box reads it and
+     * sends the same video and audio as MPEG-TS.  It asks for the stream
+     * with this TV's User-Agent, so the source sees the client it would
+     * have seen.  o.h264 has the video re-encoded to H.264, o.maxHeight
+     * keeps the picture at or under that many lines.  null without a box
+     * that can. */
+    function streamPlayUrl(streamUrl, o) {
+        if (!playsStreams()) return null;
+        o = o || {};
+        var s = get();
+        var u = s.url.replace(/\/+$/, '') + '/play?stream=' + encodeURIComponent(streamUrl);
+        var ua = typeof navigator !== 'undefined' && navigator.userAgent || '';
+        if (ua) u += '&ua=' + encodeURIComponent(ua);
+        if (o.maxHeight > 0) u += '&maxh=' + Math.round(o.maxHeight);
+        if (o.h264) u += '&v=h264';
         if (s.token) u += '&token=' + encodeURIComponent(s.token);
         return u;
     }
@@ -325,6 +353,7 @@ var TranscodeServer = (function () {
     var DIRECT_FAILED_KEY = 'vlctv_direct_failed_v1';
     var DIRECT_FAILED_MAX = 200;       // oldest forgotten first
     var PROBE_TIMEOUT_MS  = 8000;      // ffprobe over SMB on a small box
+    var STREAM_PROBE_TIMEOUT_MS = 25000;   // a live stream with many qualities takes ffprobe longer
     var probeCache = {};               // file key -> probe answer, this app session
     var probeMissing = false;          // server answered 404: older than API 2
 
@@ -601,7 +630,7 @@ var TranscodeServer = (function () {
             if (n !== def) log('audio: track ' + (n + 1) + ' of ' + tracks.length + ' through the server');
             // The default track keeps the URL, and so the stream, it always had.
             cb(n === def ? base : withAudio(base, n), { tracks: tracks, active: n });
-        }, PROBE_TIMEOUT_MS);
+        }, /[?&]stream=/.test(base) ? STREAM_PROBE_TIMEOUT_MS : PROBE_TIMEOUT_MS);
     }
     /* The viewer picked track n for the file behind this /play URL. */
     function chooseAudio(u, n) {
@@ -1128,6 +1157,7 @@ var TranscodeServer = (function () {
     return {
         get: get, set: set, clear: clear, isPaired: isPaired,
         playUrl: playUrl, isPlayUrl: isPlayUrl, pair: pair,
+        playsStreams: playsStreams, streamPlayUrl: streamPlayUrl,   // app.js: a web stream through the box (#255)
         davPlayUrl: davPlayUrl,   // webdav.js: the box's URL for a WebDAV file (#145)
         shareRefOf: shareRefOf,   // smb.js: the share file behind one of the box's URLs (#217)
         resolvePlaybackUri: resolvePlaybackUri, markDirectFailed: markDirectFailed,

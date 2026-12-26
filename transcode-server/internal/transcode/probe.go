@@ -33,6 +33,14 @@ type MediaInfo struct {
 	AudioIndex int    // which audio track that is, counted among the audio streams
 	Audio      []AudioTrack
 	Duration   float64 // seconds (0 if unknown)
+
+	// Set for a web stream only (see stream.go). There the streams to play
+	// are named to ffmpeg by their own number, because "the first video
+	// stream" of an HLS master playlist is merely the first quality listed.
+	Mapped      bool // VideoStream and each track's stream number are to be used
+	VideoStream int  // ffprobe's index of the chosen video stream, -1 for none
+	Height      int  // lines of the chosen video, 0 if unknown
+	Live        bool // no duration: a broadcast, not a recording
 }
 
 // AudioTrack is one audio stream of the file, as the TV lists it for the
@@ -45,6 +53,8 @@ type AudioTrack struct {
 	Lang     string `json:"lang"`
 	Title    string `json:"title"`
 	Default  bool   `json:"default"`
+
+	stream int // ffprobe's index of this stream in the input (web streams)
 }
 
 // WithAudio is the same file with audio track n chosen instead of the default
@@ -61,9 +71,13 @@ func (mi *MediaInfo) WithAudio(n int) *MediaInfo {
 
 // ffprobe JSON shapes (only the fields we read).
 type ffStream struct {
+	Index       int    `json:"index"`
 	CodecType   string `json:"codec_type"`
 	CodecName   string `json:"codec_name"`
 	Channels    int    `json:"channels"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	BitRate     string `json:"bit_rate"`
 	Disposition struct {
 		Default     int `json:"default"`
 		AttachedPic int `json:"attached_pic"`
@@ -85,9 +99,15 @@ func (s *ffStream) tag(name string) string {
 type ffFormat struct {
 	Duration string `json:"duration"`
 }
+type ffProgram struct {
+	Streams []struct {
+		Index int `json:"index"`
+	} `json:"streams"`
+}
 type ffProbeOut struct {
-	Streams []ffStream `json:"streams"`
-	Format  ffFormat   `json:"format"`
+	Streams  []ffStream  `json:"streams"`
+	Programs []ffProgram `json:"programs"`
+	Format   ffFormat    `json:"format"`
 }
 
 // Inspect runs ffprobe against a (local raw-bridge) URL and summarises it. We
@@ -117,6 +137,40 @@ func (c *Caps) Inspect(ctx context.Context, url string) (*MediaInfo, error) {
 		return nil, err
 	}
 	return parseProbe(out)
+}
+
+// InspectStream is Inspect for a web stream: ffprobe reads it through the
+// egress proxy with the stream's input options, lists the programs as well,
+// and pickStreams chooses what is played. in is the address ffprobe opens,
+// which is the stream's own unless the proxy reads https for it. A live HLS
+// stream with many qualities takes ffprobe a while, hence the longer limit.
+func (c *Caps) InspectStream(ctx context.Context, in string, src Source, proxy string) (*MediaInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+
+	args := []string{"-hide_banner", "-loglevel", "error"}
+	args = append(args, streamInputArgs(src.UA)...)
+	args = append(args, "-print_format", "json", "-show_streams", "-show_programs", "-show_format", in)
+	cmd := exec.CommandContext(ctx, c.FFprobe, args...)
+	cmd.Env = streamEnv(proxy)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if why := lastLine(stderr.String()); why != "" {
+			return nil, fmt.Errorf("%w: %s", err, why)
+		}
+		return nil, err
+	}
+	var probe ffProbeOut
+	if err := json.Unmarshal(out, &probe); err != nil {
+		return nil, err
+	}
+	mi := pickStreams(&probe, src.MaxHeight)
+	if mi.VideoCodec == "" && len(mi.Audio) == 0 {
+		return nil, fmt.Errorf("nothing to play was found at that address")
+	}
+	return mi, nil
 }
 
 // parseProbe summarises ffprobe's JSON. Embedded cover art (an MP3's ID3

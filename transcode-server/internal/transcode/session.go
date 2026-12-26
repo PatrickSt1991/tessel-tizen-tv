@@ -26,10 +26,27 @@ type session struct {
 	cancel   context.CancelFunc
 	logTail  *ring
 
+	// A live web stream (stream.go). ffmpeg stopping is then not the end of
+	// the film but a source that dropped: it is started again, in the same
+	// directory, until that keeps failing.
+	live      bool
+	startedAt time.Time
+	shortRuns int // runs in a row that ended within shortRun
+
 	mu         sync.Mutex
 	lastAccess time.Time
 	done       bool
 	exitErr    error
+	exitAt     time.Time
+	ended      bool // live: the source is gone for good, the playlist is closed
+}
+
+// Ended reports that a live stream is over: /play then serves the playlist
+// with its end marked, so the player stops instead of waiting for more.
+func (s *session) Ended() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ended
 }
 
 // Touch records activity so the idle reaper leaves the session alive.
@@ -79,6 +96,17 @@ func (c *Caps) buildArgs(in string, p Plan, dir string) []string {
 		a = append(a, "-vaapi_device", c.VAAPIDevice)
 	}
 
+	stream := p.mi != nil && p.mi.Mapped
+	if stream {
+		a = append(a, streamInputArgs(p.ua)...)
+	}
+	if p.live {
+		// The source's own clock is kept. When ffmpeg is started again after
+		// a drop, time then goes on where it was instead of starting at zero
+		// in the middle of a playlist.
+		a = append(a, "-copyts")
+	}
+
 	a = append(a, "-i", in)
 
 	// One video + one audio track; subtitles are handled by the app, not muxed.
@@ -90,7 +118,18 @@ func (c *Caps) buildArgs(in string, p Plan, dir string) []string {
 	if p.mi != nil {
 		audio = p.mi.AudioIndex
 	}
-	a = append(a, "-map", "0:V:0?", "-map", fmt.Sprintf("0:a:%d?", audio), "-sn")
+	if stream {
+		// By number: the quality and the track pickStreams chose.
+		if p.mi.VideoStream >= 0 {
+			a = append(a, "-map", fmt.Sprintf("0:%d", p.mi.VideoStream))
+		}
+		if audio >= 0 && audio < len(p.mi.Audio) {
+			a = append(a, "-map", fmt.Sprintf("0:%d", p.mi.Audio[audio].stream))
+		}
+		a = append(a, "-sn", "-dn")
+	} else {
+		a = append(a, "-map", "0:V:0?", "-map", fmt.Sprintf("0:a:%d?", audio), "-sn")
+	}
 
 	// ── video ──────────────────────────────────────────────────────────
 	if p.CopyVideo {
@@ -121,6 +160,27 @@ func (c *Caps) buildArgs(in string, p Plan, dir string) []string {
 	// ── HLS muxer: growing ("event") VOD playlist, keep every segment so the
 	// user can seek back across the whole transcoded range. ENDLIST is written
 	// when ffmpeg finishes. ────────────────────────────────────────────────
+	if p.live {
+		// A broadcast: a window that slides, old segments deleted as it goes,
+		// and no end written when ffmpeg stops. Whether the stream is over is
+		// for the manager to say (see restartLive), not for an ffmpeg that
+		// may only have lost its connection.
+		flags := "independent_segments+delete_segments+omit_endlist"
+		if p.startSeg > 0 {
+			flags += "+discont_start" // a new encoder run: the player resets
+		}
+		return append(a,
+			"-f", "hls",
+			"-hls_time", "4",
+			"-hls_list_size", fmt.Sprintf("%d", liveWindow),
+			"-hls_delete_threshold", fmt.Sprintf("%d", liveKeep),
+			"-hls_flags", flags,
+			"-hls_segment_type", "mpegts",
+			"-hls_segment_filename", filepath.Join(dir, "seg%05d.ts"),
+			"-start_number", fmt.Sprintf("%d", p.startSeg),
+			filepath.Join(dir, "index.m3u8"),
+		)
+	}
 	a = append(a,
 		"-f", "hls",
 		"-hls_time", "4",

@@ -409,6 +409,52 @@ browse it. Needs the TV app 1.27.0 or later and a box reporting API 4 on
 `/api/hello`; an older box plays nothing from WebDAV and the TV streams those
 files off its own background service instead.
 
+## Streams from the web
+
+Some HLS streams (`.m3u8` addresses) are refused by the TV's own player. The
+case this was built for: a 2019 Samsung set turns down a stream that is HEVC
+in fragmented MP4, even at its lowest quality (issue #255). The server can
+read such a stream and hand the TV the same video and audio as MPEG-TS,
+which the TV's player takes. Nothing is re-encoded, so a 2160p stream stays
+2160p and it costs next to no CPU.
+
+There is nothing to set up. When the TV's player refuses an HLS stream from
+the web and a server is paired, Tessel asks the server for it
+(`/play?stream=<address>`, from server API 6). The way that worked is
+remembered per host, so the next channel from the same source starts there.
+
+What the server does with a stream:
+
+- It picks the best quality (the TV can ask for a limit) and the audio
+  tracks that belong to it. The audio menu on the TV lists those tracks.
+- A broadcast gets a playlist that slides along: 40 seconds on disk, old
+  segments deleted, for as long as the TV keeps asking.
+- If ffmpeg loses the source it is started again where the playlist left
+  off. Three starts in a row that fail within 20 seconds, or a source that
+  turns out to have ended, close the stream, and the TV stops cleanly.
+- As a last resort the TV can ask for the video re-encoded to H.264
+  (`v=h264`, 1080p at most). That is heavy, and only tried when the copy and
+  the TV's browser engine both failed.
+
+The stream is fetched by the server, not by the TV. A stream that only
+answers in one country has to be reachable from where the server is.
+
+**Where the server may connect to.** A paired TV can name any address here,
+and the playlist behind it names more. So ffmpeg does not connect by itself:
+it goes through a small proxy inside the server that checks every connection
+at the moment it is made. Refused are the machine the server runs on
+(loopback), link-local addresses and multicast. Your LAN is allowed, so a
+tuner or a media server on it works as a source. ffmpeg is also limited to
+http and https: a playlist cannot make it read a file.
+
+**On an Android phone** the bundled ffmpeg is built without TLS, so it
+cannot read `https://` itself. The server notices that at startup and reads
+https for it: ffmpeg is handed plain `http://` addresses that only reach the
+proxy on the same machine, the proxy fetches them over https (checking the
+certificate), and rewrites the `https://` addresses inside playlists and
+redirects on their way back. Everything on the network stays https. Setting
+`TESSEL_PROXY_TLS=1` asks for the same with any ffmpeg.
+
 ## Hardware acceleration
 
 The encoder is **auto-detected at startup** — it picks the fastest H.264 encoder

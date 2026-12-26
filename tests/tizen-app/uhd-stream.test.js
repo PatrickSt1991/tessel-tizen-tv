@@ -19,7 +19,7 @@ var SRC = fs.readFileSync(path.join(__dirname, '../../tizen-app/js/player.js'), 
 /* avAskUhdDecoder() as it is in player.js, with the TV stood in for. */
 function asker(tv) {
     var from = SRC.indexOf('    var streamHint = null;');
-    var to   = SRC.indexOf('    function avOpen(url, onFallback) {');
+    var to   = SRC.indexOf('    function avOpen(url, onFallback, errorsOnly) {');
     assert.ok(from > 0 && to > from, 'avAskUhdDecoder is in player.js, before avOpen');
     var sniff = /    function sniffStreamType\(url\) \{[\s\S]*?\n    \}\n/.exec(SRC);
     var local = /    function isLocalUrl\(url\) \{[\s\S]*?\n    \}\n/.exec(SRC);
@@ -83,6 +83,17 @@ test('a manifest that was read decides: nothing above 1080p needs nothing, 2160p
     assert.deepStrictEqual(ask(HLS, 2160), NEW);
     assert.match(ask.log[0], /asked with ADAPTIVE_INFO \(HLS, manifest up to 2160p, UHD panel yes\)/);
     assert.deepStrictEqual(ask(HLS, 0), NEW, 'a manifest without RESOLUTION says nothing');
+});
+
+test('a web stream through the transcode server is asked for by what the app says of it', function () {
+    var ask = asker({ noProductInfo: true });
+    var viaBox = 'http://192.168.1.20:8200/play?stream=https%3A%2F%2Fexample.com%2Fa%2Findex.m3u8&token=t';
+    assert.deepStrictEqual(ask(viaBox, 2160), NEW, 'HLS behind an address that does not look like it');
+    assert.match(ask.log[0], /asked with ADAPTIVE_INFO \(HLS, manifest up to 2160p/);
+    assert.deepStrictEqual(ask(viaBox, 1080), []);
+    assert.deepStrictEqual(ask(viaBox), [], 'a film through the server, nothing said: left alone as before');
+    assert.deepStrictEqual(ask(viaBox, 0), []);
+    assert.deepStrictEqual(ask.log, []);
 });
 
 test('a TV that cannot say what panel it has is asked when the manifest has 2160p, and not otherwise', function () {
