@@ -66,6 +66,25 @@ type Plan struct {
 	Reason    string // human-readable, for logs and the web UI
 
 	mi *MediaInfo
+
+	// For a web stream (stream.go); all zero for a file.
+	ua       string // User-Agent the stream is asked for with
+	live     bool   // sliding-window playlist that goes on until the source stops
+	startSeg int    // first segment number, above 0 when ffmpeg is started again
+}
+
+// ForceH264 turns a plan into one that re-encodes the video whatever its
+// codec: the last resort for a web stream the TV turns down even as a copy.
+func (p Plan) ForceH264() Plan {
+	if p.mi == nil || p.mi.VideoCodec == "" || !p.CopyVideo {
+		return p
+	}
+	p.CopyVideo = false
+	p.Reason = "transcode video " + p.mi.VideoCodec + "→h264 (asked for by the TV)"
+	if !p.CopyAudio {
+		p.Reason += ", audio " + p.mi.AudioCodec + "→" + p.AudioEnc
+	}
+	return p
 }
 
 // DirectPlayable reports whether the plan is a pure remux: both streams go

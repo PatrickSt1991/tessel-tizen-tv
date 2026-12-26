@@ -1137,7 +1137,13 @@ var Player = (function () {
     }
     function avAskUhdDecoder(url) {
         var type = sniffStreamType(url);
-        if (type !== 'HLS' && type !== 'DASH' && type !== 'SMOOTH') return;
+        if (type !== 'HLS' && type !== 'DASH' && type !== 'SMOOTH') {
+            /* A web stream through the transcode server (issue #255) is HLS
+             * behind an address that does not look like it.  The app says
+             * how tall it is; without that word it is left alone, as ever. */
+            if (!(streamHint && streamHint.url === url && streamHint.maxHeight > 0)) return;
+            type = 'HLS';
+        }
         function note(s) { if (typeof Debug !== 'undefined') Debug.player('AV UHD decoder ' + s); }
         var top = streamHint && streamHint.url === url ? streamHint.maxHeight : 0;
         var listed = top ? 'manifest up to ' + top + 'p' : 'manifest not read';
@@ -2262,12 +2268,18 @@ var Player = (function () {
                     if (v) v.style.display = 'block';
                     h5Open(url, opts);
                 });
-            } else if (streamType === 'HLS' && typeof HlsFallback !== 'undefined' &&
+            } else if (streamType === 'HLS' && opts.hlsWay === 'mse' && typeof HlsFallback !== 'undefined') {
+                /* app.js already knows AVPlay refuses this stream (hls-ways.js)
+                 * and asks for the browser engine straight away. */
+                openHlsOverMse(url, opts, opts.hlsReason || 'AVPlay refused this stream before');
+            } else if (streamType === 'HLS' && typeof HlsFallback !== 'undefined' && opts.hlsWay !== 'avplay' &&
                        (!opts.sourceUri || opts.sourceUri === url)) {
                 /* A stream from the web that AVPlay refuses is tried once
                  * more through the browser engine (issue #255).  Not for
                  * what the transcode server or a proxy sends: that is made
-                 * for AVPlay.  Any other error is reported as it always was. */
+                 * for AVPlay.  Any other error is reported as it always was.
+                 * With hlsWay 'avplay' the caller decides what comes next
+                 * and gets the refusal as an error. */
                 var hlsTried = false;
                 avOpen(url, function (reason) {
                     if (hlsTried) return;           // AVPlay reports a refusal twice

@@ -835,6 +835,10 @@
                        : (msg && msg.message ? msg.message : JSON.stringify(msg));
             if (typeof Debug !== 'undefined') Debug.error('player onerror: ' + text);
             probeHlsAfterError();
+            // A web HLS stream has more than one way to be played (issue #255).
+            var hlsStep = hlsWayFailed(text);
+            if (hlsStep === true) return;
+            if (hlsStep) text = hlsStep;
             if (retryThroughServer('player error: ' + text)) return;
             // If the failing URL is an SMB or WebDAV proxy stream, drain the
             // service's ring-buffer log to the PC listener so we can diagnose
@@ -871,6 +875,8 @@
         });
         Player.setListener('onprogress', function (p) {
             lastProgress = { time: (p && p.time) || 0, duration: (p && p.duration) || 0 };
+            if (hlsChain && !hlsChain.noted && lastProgress.time > 0 && hlsChain.uri === state.playingUri)
+                HlsWays.played(hlsChain);   // this way works: start there next time
             if (lastProgress.duration && !durationNoted) {
                 durationNoted = true;
                 noteDuration(lastProgress.duration);
@@ -2521,6 +2527,7 @@
         state.directFallback = null;
         state.openedUrl = null;
         state.failedUri = null;
+        beginHlsChain(uri, title, opts);
         // Another file, or the same one opened afresh, starts the reopen count over.
         if (!opts.resume) state.dropRetries = null;
         updateNextPrevButtons();
@@ -2587,10 +2594,17 @@
                     opened(withAudio, route, serverAudio);
                 });
             };
-            var opened = function (openUrl, route, serverAudio) {
+            var opened = function (openUrl, route, serverAudio, hls) {
                 // Arming the relay or probing is async; the user may have
                 // backed out or started something else in the meantime.
                 if (state.playingUri !== uri) return;
+                if (hls) {
+                    HlsWays.opened(hls.chain);
+                    // Through the server the manifest is the server's own and
+                    // names no picture size: the UHD decoder question goes by
+                    // what the stream's own manifest listed.
+                    if (hls.height) Player.hintStream(openUrl, { maxHeight: hls.height });
+                }
                 state.directFallback = (route && route.fallback)
                     ? { uri: uri, title: title, opts: opts } : null;
                 state.openedUrl = openUrl;
@@ -2602,12 +2616,39 @@
                     subtitles: opts.subtitles || [],
                     file:      opts.file || null,
                     serverAudio: serverAudio || null,
+                    // A web HLS stream: which way the player is to take.
+                    hlsWay:    hls ? hls.player : null,
+                    hlsReason: hls ? hls.reason : null,
                     // Where embedded subtitles are read from.  On the direct
                     // route that's the file itself — `uri` would be the
                     // server's /play URL, and reading it starts a transcode.
                     sourceUri: state.directFallback ? openUrl : uri
                 });
             };
+            /* A web HLS stream goes the way its chain says (issue #255). */
+            var chain = hlsChain && hlsChain.uri === uri ? hlsChain : null;
+            if (chain && chain.way.indexOf('server') === 0) {
+                var h264 = chain.way === 'server-h264';
+                var viaBox = TranscodeServer.streamPlayUrl(uri, { h264: h264, maxHeight: h264 ? 1080 : 0 });
+                if (viaBox) {
+                    if (typeof Debug !== 'undefined')
+                        Debug.player('HLS: through the transcode server' + (h264 ? ', re-encoded to H.264' : ', video and audio copied'));
+                    var height = h264 ? Math.min(hlsHeightOf(uri), 1080) : hlsHeightOf(uri);
+                    audioFor(viaBox, preferredServerAudio, function (withAudio, serverAudio) {
+                        opened(withAudio, null, serverAudio, { chain: chain, player: null, height: height });
+                    });
+                    return;
+                }
+                // The server was unpaired in the meantime: on to the next way.
+                HlsWays.opened(chain);
+                if (hlsWayFailed('no transcode server for web streams') === true) return;
+                chain = null;
+            }
+            if (chain) {
+                opened(uri, null, null, { chain: chain, player: chain.way === 'mse' ? 'mse' : 'avplay',
+                                          reason: chain.directError });
+                return;
+            }
             resolve(uri, routed);
         }, 50);
 
@@ -2629,12 +2670,14 @@
 
             if (elapsed > 20000 && state !== 'PLAYING' && state !== 'PAUSED' && !bufferingRecent) {
                 clearInterval(openWatchdog);
+                if (hlsWayFailed('stuck loading, state ' + state) === true) return;
                 if (retryThroughServer('stuck loading, AVPlay state ' + state)) return;
                 showError(I18n.t('player.stuck', state), 'codec');
                 return;
             }
             if (elapsed > 10000 && state === 'PLAYING' && (!time || time === 0) && !bufferingRecent) {
                 clearInterval(openWatchdog);
+                if (hlsWayFailed('playhead not advancing') === true) return;
                 if (retryThroughServer('playhead not advancing')) return;
                 showError(I18n.t('player.stalled'));
                 return;
@@ -2844,6 +2887,62 @@
             background: state.background,
             resume:     { pos: pos, paused: paused }
         });
+    }
+
+    /* ── The ways to play a web HLS stream (issue #255) ──────────────
+     * hls-ways.js says which way to try: the TV's own player, the paired
+     * transcode server, the browser engine, the server re-encoding.  Here
+     * the chain is kept for the address that is playing, and the address is
+     * opened again when a way fails.
+     *
+     * hlsWayFailed answers true when it has taken care of the error (the
+     * next way is being opened), a text when every way failed (the error to
+     * show: the refusal of the TV's own player), and false when the error
+     * is not about this at all. */
+    var hlsChain = null;            // HlsWays chain of state.playingUri, plus title and opts
+    function serverPlaysStreams() {
+        return typeof TranscodeServer !== 'undefined' && !!TranscodeServer.playsStreams && TranscodeServer.playsStreams();
+    }
+    function beginHlsChain(uri, title, opts) {
+        if (opts._hlsChain && hlsChain && hlsChain.uri === uri) return;     // the same stream, another way
+        hlsChain = null;
+        if (typeof HlsWays === 'undefined' || typeof HlsFallback === 'undefined') return;
+        if ((typeof TranscodeServer !== 'undefined' && TranscodeServer.isPlayUrl(uri)) || isProxyStream(uri)) return;
+        hlsChain = HlsWays.begin(uri, serverPlaysStreams());
+        if (!hlsChain) return;
+        hlsChain.title = title;
+        hlsChain.opts = opts;
+        if (hlsChain.way !== 'direct' && typeof Debug !== 'undefined')
+            Debug.player('HLS: ' + hlsChain.host + ' played last time through ' + hlsChain.way + ', starting there');
+    }
+    function hlsWayFailed(text) {
+        var c = hlsChain;
+        if (!c || c.uri !== state.playingUri) return false;
+        var was = c.way;
+        var r = HlsWays.failed(c, text, lastProgress.time > 0);
+        if (!r) return false;
+        if (r.ignore) return true;
+        if (r.give) {
+            if (typeof Debug !== 'undefined') Debug.player('HLS: ' + was + ' failed (' + text + '), no other way left');
+            hlsChain = null;
+            return r.give;
+        }
+        if (typeof Debug !== 'undefined')
+            Debug.player(r.next ? 'HLS: ' + was + ' failed (' + text + '), trying ' + r.next
+                                : 'HLS: ' + was + ' broke off (' + text + '), opening it again');
+        clearInterval(openWatchdog);
+        try { Player.stop(); } catch (e) {}
+        if (r.next && r.next.indexOf('server') === 0) UI.toast(I18n.t('player.viaServer'));
+        var again = {};
+        for (var k in c.opts) again[k] = c.opts[k];
+        again.askResume = false;    // already answered for this open
+        again._hlsChain = true;
+        playUri(c.uri, c.title, again);
+        return true;
+    }
+    /* How tall the stream's best picture is, when its manifest was read. */
+    function hlsHeightOf(uri) {
+        return hlsSeen && hlsSeen.url === uri ? (hlsSeen.info.maxHeight || 0) : 0;
     }
 
     function retryThroughServer(why) {

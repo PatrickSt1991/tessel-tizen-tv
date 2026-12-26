@@ -101,17 +101,29 @@ HEVC in fragmented MP4, already at its lowest quality (640x360), with
 same kind of source play.
 
 When the TV's player refuses an HLS stream from the web this way, Tessel
-plays the same address a second way: through the TV's browser engine
-(Media Source Extensions), with HLS.js reading the playlists. This needs
-no setting. What to know about it:
+tries the same address in other ways, in this order. None of it needs a
+setting.
 
-- On sets up to 2020 the browser engine stops at Full HD, so a 2160p
-  stream plays at its 1080p quality.
-- The audio menu lists the stream's audio tracks.
-- The debug log says `HLS over MSE:` on every line about it, including
-  whether the TV's browser engine takes HEVC at all.
+1. **Through the paired transcode server**, if there is one (server API 6
+   or later). The server reads the stream and sends the same video and
+   audio as MPEG-TS, which the TV's player takes. Full quality, 2160p
+   included. The server fetches the stream, so it has to be reachable from
+   where the server is.
+2. **Through the TV's browser engine** (Media Source Extensions), with
+   HLS.js reading the playlists. No server needed. On sets up to 2020 the
+   browser engine stops at Full HD, so a 2160p stream plays at its 1080p
+   quality.
+3. **Through the server, re-encoded to H.264**, 1080p at most: for a TV
+   that takes the stream in no other form. Heavy for the server.
 
-If that fails as well and every quality is HEVC in fragmented MP4, the
-error says so. The network and the address are not the cause then. If
-the source also offers the stream as H.264 or as MPEG-TS, use that
-address.
+The way that played is remembered per host, so the next stream from the
+same source starts there. If it stops working it is forgotten and the list
+is gone through again. The audio menu lists the stream's audio tracks in
+every way.
+
+The debug log has a line starting with `HLS:` for every way tried, and
+`HLS over MSE:` for what the browser engine made of it.
+
+If every way fails and every quality is HEVC in fragmented MP4, the error
+says so. The network and the address are not the cause then. If the source
+also offers the stream as H.264 or as MPEG-TS, use that address.

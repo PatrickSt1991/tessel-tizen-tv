@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/config"
+	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/egress"
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/smb"
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/transcode"
 	"github.com/PatrickSt1991/tessel-tizen-tv/transcode-server/internal/web"
@@ -74,6 +75,14 @@ func main() {
 		log.Fatalf("manager: %v", err)
 	}
 	srv.SetManager(mgr)
+
+	// Web streams are read through a proxy of our own that checks every
+	// address ffmpeg connects to. Without it they are refused.
+	if px, err := egress.Start(); err != nil {
+		log.Printf("web streams are off: the egress proxy did not start: %v", err)
+	} else {
+		mgr.SetEgress(px.URL())
+	}
 
 	addr := fmt.Sprintf(":%d", port)
 	httpSrv := &http.Server{
