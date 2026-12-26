@@ -341,3 +341,38 @@ func TestRecordedStreamIsNotRestartedAsLive(t *testing.T) {
 		t.Errorf("Live=%v Mapped=%v CopyVideo=%v", mi.Live, mi.Mapped, plan.CopyVideo)
 	}
 }
+
+func TestFFmpegWithoutTLSIsNoticed(t *testing.T) {
+	with := "Supported file protocols:\nInput:\n  crypto\n  file\n  http\n  https\n  tcp\n  tls\nOutput:\n  file\n  http\n  https\n"
+	without := "Supported file protocols:\nInput:\n  crypto\n  file\n  http\n  httpproxy\n  tcp\nOutput:\n  file\n  https\n"
+	if !protocolsHaveHTTPS(with) {
+		t.Error("https is in the input list")
+	}
+	if protocolsHaveHTTPS(without) {
+		t.Error("https as an output only, or as part of another name, is not reading https")
+	}
+	if protocolsHaveHTTPS("") {
+		t.Error("an empty list has no https")
+	}
+}
+
+func TestStreamAddressGoesThroughPlainHTTPWhenAsked(t *testing.T) {
+	m, err := NewManager(&Caps{}, t.TempDir(), func(Source) string { return "raw" }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := StreamSource("https://example.com/a.m3u8", "", 0, false)
+	if got := m.input(src); got != "https://example.com/a.m3u8" {
+		t.Errorf("input %q: an ffmpeg with TLS gets the address as it is", got)
+	}
+	m.SetPlainHTTP(func(s string) string { return strings.Replace(s, "https://example.com", "http://example.com:443", 1) })
+	if got := m.input(src); got != "http://example.com:443/a.m3u8" {
+		t.Errorf("input %q", got)
+	}
+	if got := m.input(SMBSource("", "Movies/x.mkv")); got != "raw" {
+		t.Errorf("a share file is not a stream: %q", got)
+	}
+	if src.Label() != "[stream] https://example.com/a.m3u8" {
+		t.Errorf("the log names the stream by its own address: %q", src.Label())
+	}
+}

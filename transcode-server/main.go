@@ -82,6 +82,13 @@ func main() {
 		log.Printf("web streams are off: the egress proxy did not start: %v", err)
 	} else {
 		mgr.SetEgress(px.URL())
+		// An ffmpeg without TLS (the Android app's) gets https read for it.
+		// TESSEL_PROXY_TLS=1 asks for the same with any ffmpeg.
+		if caps.NoHTTPS || os.Getenv("TESSEL_PROXY_TLS") == "1" {
+			px.TerminateTLS()
+			mgr.SetPlainHTTP(px.PlainURL)
+			log.Printf("https for web streams is read by the server itself (ffmpeg has no https: %v)", caps.NoHTTPS)
+		}
 	}
 
 	addr := fmt.Sprintf(":%d", port)

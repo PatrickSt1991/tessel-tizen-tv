@@ -141,15 +141,16 @@ func (c *Caps) Inspect(ctx context.Context, url string) (*MediaInfo, error) {
 
 // InspectStream is Inspect for a web stream: ffprobe reads it through the
 // egress proxy with the stream's input options, lists the programs as well,
-// and pickStreams chooses what is played. A live HLS stream with many
-// qualities takes ffprobe a while, hence the longer limit.
-func (c *Caps) InspectStream(ctx context.Context, src Source, proxy string) (*MediaInfo, error) {
+// and pickStreams chooses what is played. in is the address ffprobe opens,
+// which is the stream's own unless the proxy reads https for it. A live HLS
+// stream with many qualities takes ffprobe a while, hence the longer limit.
+func (c *Caps) InspectStream(ctx context.Context, in string, src Source, proxy string) (*MediaInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 
 	args := []string{"-hide_banner", "-loglevel", "error"}
 	args = append(args, streamInputArgs(src.UA)...)
-	args = append(args, "-print_format", "json", "-show_streams", "-show_programs", "-show_format", src.Stream)
+	args = append(args, "-print_format", "json", "-show_streams", "-show_programs", "-show_format", in)
 	cmd := exec.CommandContext(ctx, c.FFprobe, args...)
 	cmd.Env = streamEnv(proxy)
 	var stderr bytes.Buffer

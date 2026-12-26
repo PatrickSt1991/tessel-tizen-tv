@@ -16,12 +16,22 @@
 // The proxy asks for a password that only this process and the ffmpeg it
 // starts know, so another program on the same machine (another app on a
 // phone, say) cannot borrow it to reach the network.
+//
+// It can also speak https for an ffmpeg that cannot (TerminateTLS): the
+// ffmpeg in the Android app is built without a TLS library. ffmpeg is then
+// only ever given http addresses, and this proxy fetches them over https,
+// checking the certificate as any Go client does. See PlainURL for how an
+// address says which of the two it is.
 package egress
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -30,8 +40,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -55,6 +69,11 @@ type Proxy struct {
 	secret string
 	dialer *net.Dialer
 	rp     *httputil.ReverseProxy
+	tr     *http.Transport
+
+	terminate atomic.Bool // speak https for ffmpeg (TerminateTLS)
+	mu        sync.Mutex
+	tlsPorts  map[string]bool // "host:port" that is https on a port other than 443
 }
 
 // Start listens on a free loopback port and serves until Close.
@@ -72,7 +91,7 @@ func StartWith(allow func(net.IP) bool) (*Proxy, error) {
 		ln.Close()
 		return nil, err
 	}
-	p := &Proxy{ln: ln, secret: hex.EncodeToString(raw)}
+	p := &Proxy{ln: ln, secret: hex.EncodeToString(raw), tlsPorts: map[string]bool{}}
 	p.dialer = &net.Dialer{
 		Timeout:   15 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -89,20 +108,34 @@ func StartWith(allow func(net.IP) bool) (*Proxy, error) {
 			return nil
 		},
 	}
+	p.tr = &http.Transport{
+		Proxy:                 nil, // straight out: the check is on our own dial
+		DialContext:           p.dialer.DialContext,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		IdleConnTimeout:       60 * time.Second,
+		MaxIdleConnsPerHost:   4,
+		DisableCompression:    true, // ffmpeg gets the bytes the origin sent
+	}
 	p.rp = &httputil.ReverseProxy{
 		// The request already names its destination in full, as a proxy
-		// request does. Only our own header must not travel on.
+		// request does. Our own header must not travel on, and neither may
+		// the header a reverse proxy adds to say who asked: the origin is to
+		// see a client, not a proxy on 127.0.0.1.
 		Director: func(r *http.Request) {
 			r.Header.Del("Proxy-Authorization")
 			r.Header.Del("Proxy-Connection")
+			r.Header["X-Forwarded-For"] = nil
+			if p.terminate.Load() {
+				p.toTLS(r)
+			}
 		},
-		Transport: &http.Transport{
-			Proxy:                 nil, // straight out: the check is on our own dial
-			DialContext:           p.dialer.DialContext,
-			ResponseHeaderTimeout: 30 * time.Second,
-			IdleConnTimeout:       60 * time.Second,
-			MaxIdleConnsPerHost:   4,
-			DisableCompression:    true, // ffmpeg gets the bytes the origin sent
+		Transport: p.tr,
+		ModifyResponse: func(res *http.Response) error {
+			if p.terminate.Load() {
+				p.plainResponse(res)
+			}
+			return nil
 		},
 		FlushInterval: -1, // a live stream is passed on as it arrives
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -121,6 +154,145 @@ func StartWith(allow func(net.IP) bool) (*Proxy, error) {
 // URL is what ffmpeg's http_proxy is set to.
 func (p *Proxy) URL() string {
 	return "http://tessel:" + p.secret + "@" + p.ln.Addr().String()
+}
+
+// ── https for an ffmpeg without TLS ─────────────────────────────────────────
+
+// TerminateTLS has the proxy speak https on ffmpeg's behalf. From then on
+// the stream address has to be given to ffmpeg through PlainURL.
+func (p *Proxy) TerminateTLS() { p.terminate.Store(true) }
+
+// Trust replaces the certificate authorities https origins are checked
+// against. Tests use it for a test server's own certificate.
+func (p *Proxy) Trust(pool *x509.CertPool) {
+	p.tr.TLSClientConfig = &tls.Config{RootCAs: pool}
+}
+
+// PlainURL is the http address ffmpeg is given for an https one, when the
+// proxy terminates TLS. The port carries the meaning: https://host/x becomes
+// http://host:443/x, and nothing speaks plain http on 443, so a request for
+// port 443 is one to make over https. An https address on another port keeps
+// its port and is remembered. Any other address comes back as it was.
+func (p *Proxy) PlainURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
+		return raw
+	}
+	u.Scheme = "http"
+	u.Host = p.plainAuthority(u.Hostname(), u.Port())
+	return u.String()
+}
+
+func (p *Proxy) plainAuthority(host, port string) string {
+	if port == "" {
+		port = "443"
+	}
+	if port != "443" {
+		p.mu.Lock()
+		if len(p.tlsPorts) < 4096 { // a bound, not a cache: playlists name few hosts
+			p.tlsPorts[strings.ToLower(net.JoinHostPort(host, port))] = true
+		}
+		p.mu.Unlock()
+	}
+	return net.JoinHostPort(host, port)
+}
+
+// toTLS turns a request ffmpeg made over http into the https one it stands
+// for, if it does stand for one. The stream is asked for uncompressed, so a
+// playlist can be read on its way back.
+func (p *Proxy) toTLS(r *http.Request) {
+	r.Header.Del("Accept-Encoding")
+	host, port := r.URL.Hostname(), r.URL.Port()
+	if port == "" {
+		return // http on its usual port: plain http
+	}
+	if port != "443" {
+		p.mu.Lock()
+		known := p.tlsPorts[strings.ToLower(net.JoinHostPort(host, port))]
+		p.mu.Unlock()
+		if !known {
+			return
+		}
+	}
+	r.URL.Scheme = "https"
+	if port == "443" {
+		// As a browser would write it: no port in the Host header.
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+		r.URL.Host = host
+	}
+	r.Host = r.URL.Host
+}
+
+// httpsRef finds an https address by its start: the scheme and the
+// authority, which is all that has to change.
+var httpsRef = regexp.MustCompile(`(?i)https://([^/?#\s"'<>,]+)`)
+
+// plainText rewrites every https address in a playlist to its PlainURL form.
+func (p *Proxy) plainText(body []byte) []byte {
+	return httpsRef.ReplaceAllFunc(body, func(m []byte) []byte {
+		auth := string(m[len("https://"):])
+		userinfo := ""
+		if i := strings.LastIndex(auth, "@"); i >= 0 {
+			userinfo, auth = auth[:i+1], auth[i+1:]
+		}
+		host, port := auth, ""
+		if h, pt, err := net.SplitHostPort(auth); err == nil {
+			host, port = h, pt
+		} else {
+			host = strings.Trim(host, "[]")
+		}
+		if host == "" {
+			return m
+		}
+		if port != "" {
+			if _, err := strconv.Atoi(port); err != nil {
+				return m
+			}
+		}
+		return []byte("http://" + userinfo + p.plainAuthority(host, port))
+	})
+}
+
+// maxPlaylist is the most of a playlist that is read to be rewritten. A
+// playlist of a day-long recording is a few megabytes.
+const maxPlaylist = 16 << 20
+
+// plainResponse makes what comes back fit an ffmpeg that only knows http: a
+// redirect to https, and the https addresses a playlist lists for its
+// variants, segments and keys.
+func (p *Proxy) plainResponse(res *http.Response) {
+	if loc := res.Header.Get("Location"); loc != "" {
+		res.Header.Set("Location", p.PlainURL(loc))
+	}
+	if res.Body == nil || res.Request == nil || res.Request.Method != http.MethodGet {
+		return
+	}
+	br := bufio.NewReader(res.Body)
+	head, _ := br.Peek(7)
+	ct := strings.ToLower(res.Header.Get("Content-Type"))
+	path := strings.ToLower(res.Request.URL.Path)
+	isPlaylist := bytes.HasPrefix(head, []byte("#EXTM3U")) || strings.Contains(ct, "mpegurl") ||
+		strings.HasSuffix(path, ".m3u8") || strings.HasSuffix(path, ".m3u")
+	if !isPlaylist || res.Header.Get("Content-Encoding") != "" {
+		// Media, or something we cannot read: passed on as it comes.
+		res.Body = struct {
+			io.Reader
+			io.Closer
+		}{br, res.Body}
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(br, maxPlaylist))
+	res.Body.Close()
+	if err != nil {
+		body = nil
+	}
+	body = p.plainText(body)
+	res.Body = io.NopCloser(bytes.NewReader(body))
+	res.ContentLength = int64(len(body))
+	res.Header.Set("Content-Length", strconv.Itoa(len(body)))
+	res.Header.Del("ETag") // not the bytes the origin sent any more
 }
 
 // Close stops the proxy and the connections going through it.

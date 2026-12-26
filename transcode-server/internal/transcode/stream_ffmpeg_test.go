@@ -5,6 +5,7 @@ package transcode
 
 import (
 	"context"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -227,6 +228,67 @@ func TestRealFFmpegPlaysALiveHevcFmp4Stream(t *testing.T) {
 	}
 	if requests == 0 {
 		t.Error("the stream was never asked for")
+	}
+
+	// ── an ffmpeg without TLS: the proxy reads https for it ────────────────
+	// ffmpeg is handed an http address and never opens a TLS connection
+	// itself; the origin only speaks https. The playlists it gets back name
+	// their segments with https addresses of this same origin.
+	abs := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, ".m3u8") {
+			files.ServeHTTP(w, r)
+			return
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(r.URL.Path)))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		base := "https://" + r.Host + r.URL.Path[:strings.LastIndex(r.URL.Path, "/")+1]
+		lines := strings.Split(string(raw), "\n")
+		for i, ln := range lines {
+			if t := strings.TrimSpace(ln); t != "" && !strings.HasPrefix(t, "#") {
+				lines[i] = base + t // every reference absolute, and https
+			} else if strings.HasPrefix(t, "#EXT-X-MAP:URI=\"") {
+				lines[i] = strings.Replace(t, "URI=\"", "URI=\""+base, 1)
+			} else if strings.HasPrefix(t, "#EXT-X-MEDIA:") {
+				lines[i] = strings.Replace(t, "URI=\"", "URI=\""+base, 1)
+			}
+		}
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		w.Write([]byte(strings.Join(lines, "\n")))
+	})
+	tlsOnly := httptest.NewTLSServer(abs)
+	defer tlsOnly.Close()
+	term, err := egress.StartWith(func(net.IP) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(tlsOnly.Certificate())
+	term.Trust(pool)
+	term.TerminateTLS()
+	m3, _ := NewManager(caps, t.TempDir(), func(Source) string { return "" }, nil)
+	m3.SetEgress(term.URL())
+	m3.SetPlainHTTP(term.PlainURL)
+	viaProxyTLS := StreamSource(tlsOnly.URL+"/master.m3u8", "TesselTest/1.0", 0, false)
+	if in := m3.input(viaProxyTLS); !strings.HasPrefix(in, "http://") {
+		t.Fatalf("ffmpeg would be given %q", in)
+	}
+	s4, err := m3.EnsureSession(ctx, viaProxyTLS, -1)
+	if err != nil {
+		t.Fatalf("https read by the proxy: %v", err)
+	}
+	got = probeFile(t, newestSegment(t, s4))
+	t.Logf("https read by the proxy for ffmpeg: %s", got)
+	if !strings.Contains(got, "codec_name=hevc|height=360") || !strings.Contains(got, "codec_name=aac") {
+		t.Errorf("segment is %s, want HEVC 360p and AAC", got)
+	}
+	for _, a := range strings.Fields(strings.Join(s4.cmd.Args, " ")) {
+		if strings.HasPrefix(a, "https://") {
+			t.Errorf("ffmpeg was started with an https address: %s", a)
+		}
 	}
 
 	// ── and the real rule: loopback is refused ─────────────────────────────

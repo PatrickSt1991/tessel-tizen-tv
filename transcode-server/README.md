@@ -447,9 +447,13 @@ at the moment it is made. Refused are the machine the server runs on
 tuner or a media server on it works as a source. ffmpeg is also limited to
 http and https: a playlist cannot make it read a file.
 
-**On an Android phone** the bundled ffmpeg is built without TLS, so only
-`http://` streams can be read there. For an `https://` stream the TV moves on
-to its browser engine by itself.
+**On an Android phone** the bundled ffmpeg is built without TLS, so it
+cannot read `https://` itself. The server notices that at startup and reads
+https for it: ffmpeg is handed plain `http://` addresses that only reach the
+proxy on the same machine, the proxy fetches them over https (checking the
+certificate), and rewrites the `https://` addresses inside playlists and
+redirects on their way back. Everything on the network stays https. Setting
+`TESSEL_PROXY_TLS=1` asks for the same with any ffmpeg.
 
 ## Hardware acceleration
 

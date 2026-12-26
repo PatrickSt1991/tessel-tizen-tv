@@ -48,6 +48,9 @@ type Manager struct {
 	// egress is the proxy ffmpeg reads web streams through ("" until
 	// SetEgress: web streams are then refused).
 	egress string
+	// plain, when set, turns a stream's https address into the http one the
+	// proxy fetches over https: for an ffmpeg that cannot read https itself.
+	plain func(string) string
 
 	// startMu makes starting a session one thing at a time. A live playlist
 	// is asked for every few seconds; without this, two of those requests
@@ -62,6 +65,10 @@ type Manager struct {
 
 // SetEgress names the proxy web streams are read through (egress.Proxy.URL).
 func (m *Manager) SetEgress(proxyURL string) { m.egress = proxyURL }
+
+// SetPlainHTTP has every stream address go through fn before ffmpeg sees it
+// (egress.Proxy.PlainURL, with the proxy set to TerminateTLS).
+func (m *Manager) SetPlainHTTP(fn func(string) string) { m.plain = fn }
 
 type probed struct {
 	mi *MediaInfo
@@ -148,6 +155,9 @@ func (s Source) Label() string {
 // input resolves what ffmpeg actually opens.
 func (m *Manager) input(s Source) string {
 	if s.Stream != "" {
+		if m.plain != nil {
+			return m.plain(s.Stream)
+		}
 		return s.Stream
 	}
 	if s.URL != "" {
@@ -396,7 +406,7 @@ func (m *Manager) inspect(ctx context.Context, src Source) (*MediaInfo, error) {
 		if m.egress == "" {
 			return nil, errNoStreams
 		}
-		mi, err = m.caps.InspectStream(ctx, src, m.egress)
+		mi, err = m.caps.InspectStream(ctx, m.input(src), src, m.egress)
 	} else {
 		mi, err = m.caps.Inspect(ctx, m.input(src))
 	}
