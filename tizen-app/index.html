@@ -440,6 +440,10 @@
                 <div class="settings-label" data-i18n="settings.audioLang">Preferred audio language</div>
                 <div class="settings-value" id="setting-audio-lang-value">Auto</div>
             </button>
+            <button class="settings-row" data-action="setting-audio-lang2" data-help="settings.desc.audioLang2">
+                <div class="settings-label" data-i18n="settings.audioLang2">Second audio language</div>
+                <div class="settings-value" id="setting-audio-lang2-value">Off</div>
+            </button>
             <button class="settings-row" data-action="setting-resume-mode" data-help="settings.desc.resume">
                 <div class="settings-label" data-i18n="settings.resume">Resume playback</div>
                 <div class="settings-value" id="setting-resume-mode-value">Ask</div>
@@ -528,6 +532,10 @@
             <button class="settings-row" data-action="setting-subtitle-ass" data-help="settings.desc.subAss">
                 <div class="settings-label" data-i18n="settings.subAss">ASS subtitles</div>
                 <div class="settings-value" id="setting-subtitle-ass-value">Simple</div>
+            </button>
+            <button class="settings-row" data-action="setting-subtitle-ass-hold" data-help="settings.desc.subAssHold">
+                <div class="settings-label" data-i18n="settings.subAssHold">Wait for typeset subtitles</div>
+                <div class="settings-value" id="setting-subtitle-ass-hold-value">Off</div>
             </button>
         </div>
 
@@ -705,6 +713,7 @@
 <!-- ── Toast / status flash ──────────────────────────────────────────── -->
 <div id="toast" class="toast hidden"></div>
 
+<script src="js/durable-store.js"></script>
 <script src="js/debug.js"></script>
 <script src="js/remote.js"></script>
 <script src="js/ui.js"></script>

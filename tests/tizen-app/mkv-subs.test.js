@@ -706,8 +706,13 @@ test('extractTrack hands an ASS track over as its script too, drawings included'
     ])];
     var ass = { header: '', lines: [] };
 
-    await extractTrack(stubReader(cueIndexedFile(entries, clusters, {})), 2, { ass: ass });
+    var res = await extractTrack(stubReader(cueIndexedFile(entries, clusters, {})), 2, { ass: ass });
 
+    /* The drawing makes no cue, and is no hole in the track for that: a
+     * script counted in cues looked half unread (issue #241). */
+    assert.strictEqual(res.cues.length, 1, 'the drawing has no text to make a cue of');
+    assert.strictEqual(res.expected, 2);
+    assert.strictEqual(res.read, 2, 'both lines were read');
     assert.strictEqual(ass.header, priv);
     assert.deepStrictEqual(ass.lines.map(function (l) { return [l.start, l.end, l.raw]; }).sort(),
         [[500, 3500, talk], [1000, 3000, sign]].sort());
@@ -807,4 +812,120 @@ test('MKV over a URL lists its tracks from a server that reads bytes=0-0 as the 
     } finally {
         global.XMLHttpRequest = saved;
     }
+});
+
+/* ── The whole file at once: only a file known to be small (issue #273) ──
+ *
+ * extract() asked for the film and dropped it at the first progress event
+ * when that event's total was over the limit.  A 3.3 GB episode on a USB
+ * disk closed the app: nothing else stood between the film and memory. */
+
+/* A file:// load as the WebView does it: progress events, then the body.
+ * `total` is what the events say the size is; false for an engine that
+ * gives none. */
+function wholeFileXhr(file, total) {
+    var made = [];
+    function Xhr() { this.aborted = false; made.push(this); }
+    Xhr.made = made;
+    Xhr.prototype.open  = function () {};
+    Xhr.prototype.abort = function () { this.aborted = true; };
+    Xhr.prototype.send  = function () {
+        var self = this, loaded = 0, step = Math.ceil(file.length / 4);
+        function part() {
+            if (self.aborted) return;
+            loaded = Math.min(loaded + step, file.length);
+            self.onprogress({ lengthComputable: total !== false, total: total === false ? 0 : total, loaded: loaded });
+            if (self.aborted) return;
+            if (loaded < file.length) { setImmediate(part); return; }
+            self.response = file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
+            self.onload();
+        }
+        setImmediate(part);
+    };
+    return Xhr;
+}
+function extractWhole(uri, opts) {
+    var out = {};
+    out.done = new Promise(function (resolve) {
+        out.handle = MkvSubs.extract(uri, function (err, subs) { resolve({ err: err, subs: subs }); }, opts);
+    });
+    return out;
+}
+function sizeOnly(size, err) {
+    return { getSize: function (cb) { setImmediate(function () { cb(err || null, size); }); },
+             readRange: function () { throw new Error('the size is all that is asked for'); } };
+}
+async function withXhr(Xhr, fn) {
+    var saved = global.XMLHttpRequest;
+    global.XMLHttpRequest = Xhr;
+    try { return await fn(); } finally { global.XMLHttpRequest = saved; }
+}
+
+test('a small MKV is loaded whole and gives every text track', async function () {
+    var file = bilingualFile({ videoBytes: 1024 });
+    var Xhr = wholeFileXhr(file, file.length);
+    var res = await withXhr(Xhr, function () {
+        return extractWhole('file:///opt/media/USBDriveA1/small.mkv', { sizeFrom: sizeOnly(file.length) }).done;
+    });
+    assert.ifError(res.err);
+    assert.strictEqual(res.subs.length, 2);
+    assert.ok(/Tiếng Việt 5/.test(res.subs[1].srt));
+});
+
+test('a film over the limit is not requested at all', async function () {
+    var Xhr = wholeFileXhr(Buffer.alloc(16), false);
+    var res = await withXhr(Xhr, function () {
+        return extractWhole('file:///opt/media/USBDriveA1/Peacemaker.S02E05.2160p.mkv',
+                            { sizeFrom: sizeOnly(3586297856) }).done;      // 3.34 GiB
+    });
+    assert.ok(/too large for in-memory extraction: 3420 MB > 200 MB/.test(res.err.message), res.err.message);
+    assert.strictEqual(Xhr.made.length, 0, 'no request was made for it');
+});
+
+test('nor is a file whose size nobody can say', async function () {
+    var Xhr = wholeFileXhr(Buffer.alloc(16), false);
+    await withXhr(Xhr, async function () {
+        var a = await extractWhole('file:///a.mkv', { sizeFrom: sizeOnly(0, new Error('resolve failed')) }).done;
+        assert.ok(/size is not known: resolve failed/.test(a.err.message), a.err.message);
+        var b = await extractWhole('file:///b.mkv', { sizeFrom: sizeOnly(-708669440) }).done;   // a size gone through 32 bits
+        assert.ok(/size is not known/.test(b.err.message));
+        var c = await extractWhole('file:///c.mkv').done;       // nothing here can read a file:// address
+        assert.ok(/size is not known/.test(c.err.message));
+    });
+    assert.strictEqual(Xhr.made.length, 0);
+});
+
+test('a load that goes on past the size it was given is dropped, total or no total', async function () {
+    // The file grew, or the size was wrong: 4 MB arrive for a file said to be 1 MB.
+    var file = Buffer.alloc(4 * 1024 * 1024);
+    var Xhr = wholeFileXhr(file, false);
+    var res = await withXhr(Xhr, function () {
+        return extractWhole('file:///grown.mkv', { sizeFrom: sizeOnly(1024 * 1024) }).done;
+    });
+    assert.ok(/ran past its size/.test(res.err.message), res.err.message);
+    assert.strictEqual(Xhr.made[0].aborted, true);
+    assert.strictEqual(Xhr.made[0].response, undefined, 'dropped before the body was in');
+});
+
+test('leaving the player stops the load', async function () {
+    var file = bilingualFile({ videoBytes: 1024 });
+    var Xhr = wholeFileXhr(file, file.length);
+    await withXhr(Xhr, async function () {
+        var called = false;
+        var handle = MkvSubs.extract('file:///small.mkv', function () { called = true; }, { sizeFrom: sizeOnly(file.length) });
+        await new Promise(setImmediate);        // the size is in, the request is out
+        await new Promise(setImmediate);
+        assert.strictEqual(Xhr.made.length, 1);
+        handle.cancel();
+        assert.strictEqual(Xhr.made[0].aborted, true);
+        await new Promise(function (r) { setTimeout(r, 20); });
+        assert.strictEqual(called, false, 'and nothing is reported for it');
+
+        // Cancelled while the size was still being asked: no request follows.
+        var early = MkvSubs.extract('file:///small.mkv', function () { called = true; }, { sizeFrom: sizeOnly(file.length) });
+        early.cancel();
+        await new Promise(function (r) { setTimeout(r, 20); });
+        assert.strictEqual(Xhr.made.length, 1);
+        assert.strictEqual(called, false);
+    });
 });

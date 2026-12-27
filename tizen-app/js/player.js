@@ -596,15 +596,50 @@ var Player = (function () {
      * this TV the track goes back to the overlay, with a notice. */
     var assSub = null;             // the subtitle AssRender is showing
     var assSentLines = 0, assSentAt = 0;
+    var assCjk = false, assCjkSeen = 0;   // Japanese text among the lines, and how many were looked at
     var assRectNow = null, assTicks = 0;
     var containerLayout = null;    // the open MKV's layout, for its fonts
     var containerFonts  = null;    // those fonts once read; [] when it has none
     var containerFontsToken = 0;
-    var containerFontsSince = 0;   // when their read began
+    var containerFontsAskedAt = -1; // when a takeover first had to wait for them; -1 when none has
     var containerFontsWaiter = null;   // a takeover that is waiting for them
     var FONT_WAIT_MS = 4000;       // how long a takeover waits for the file's fonts
     var ASS_RESEND_MS = 2000;      // an MKV track still being read: its text is sent again this often
     var ASS_FIRST_RESEND_MS = 500; // and the first time sooner: it may have started on a handful of lines
+
+    /* ── Holding the start for a typeset track (issue #241) ─────────────
+     *
+     * An ASS track is read out of the file while the film already plays, so
+     * a film that opens on a screen full of signs shows the TV's plain
+     * lines until the fonts and first lines are in: a moment from a fast
+     * disk, seconds from a USB hard disk.  With the setting on the film is
+     * paused at its start for that time, as Kodi waits before it plays.
+     * Never longer than SUB_HOLD_MAX_MS, and anything the viewer does ends
+     * it.  The app is not told the film is paused: it shows its loading
+     * circle, and the play button stays what it was. */
+    var SUB_HOLD_MAX_MS   = 10000;
+    var SUB_HOLD_START_MS = 15000;      // only at the start of a film, not on a track picked later
+    var subHoldTimer = null;
+    function beginSubHold() {
+        if (subHoldTimer || backend !== BACKEND_AVPLAY) return;
+        if (typeof Settings === 'undefined' || Settings.get('subtitleAssHold') !== true) return;
+        try {
+            if (av().getState() !== 'PLAYING' || av().getCurrentTime() > SUB_HOLD_START_MS) return;
+            av().pause();
+        } catch (e) { return; }
+        subHoldTimer = setTimeout(function () { endSubHold('they took too long'); }, SUB_HOLD_MAX_MS);
+        emit('onbuffering', true);
+        if (typeof Debug !== 'undefined') Debug.player('ASS: the film waits for its subtitles');
+    }
+    /* stay: leave the film as it is (the viewer paused it, or it is being closed). */
+    function endSubHold(why, stay) {
+        if (!subHoldTimer) return;
+        clearTimeout(subHoldTimer);
+        subHoldTimer = null;
+        emit('onbuffering', false);
+        if (!stay) { try { if (av().getState() === 'PAUSED') av().play(); } catch (e) {} }
+        if (typeof Debug !== 'undefined') Debug.player('ASS: the film goes on (' + why + ')');
+    }
 
     function assWanted(sub) {
         if (!sub || typeof AssRender === 'undefined' || !AssRender.wanted()) return false;
@@ -632,6 +667,7 @@ var Player = (function () {
             if (assSub !== sub) return;
             if (typeof Debug !== 'undefined') Debug.warn('ASS full typesetting failed (' + why + '), painting the track the simple way');
             emit('onsubnotice', I18n.t('subs.assFullFailed'));
+            endSubHold('full typesetting failed');
             startExternalSubtitle(sub);        // AssRender.wanted() is false from here on
         }
         function begin(text) {
@@ -642,7 +678,8 @@ var Player = (function () {
             AssRender.start({
                 content: text,
                 rect:    assRectNow,
-                fonts:   (containerFonts || []).map(function (f) { return f.data; })
+                fonts:   (containerFonts || []).map(function (f) { return f.data; }),
+                onReady: function () { if (assSub === sub) endSubHold('subtitles ready'); }
             }, fallBack);
             if (typeof Debug !== 'undefined')
                 Debug.player('ASS full typesetting: ' + (sub.name || sub.ext) + ', ' + text.length + ' chars, ' +
@@ -652,6 +689,8 @@ var Player = (function () {
             assPoll();
         }
         if (sub._ass) {
+            assCjk = false; assCjkSeen = 0;
+            assJapaneseCameIn(sub);
             assSentLines = sub._ass.lines.length;
             assSentAt = Date.now() - (sub.status === 'extracting' ? ASS_RESEND_MS - ASS_FIRST_RESEND_MS : 0);
             begin(AssRender.buildAss(sub._ass.header, sub._ass.lines));
@@ -667,6 +706,21 @@ var Player = (function () {
             begin(text);
         });
     }
+    /* Whether the lines read since the last look are the first with
+     * Japanese in them.  The renderer picks its fallback font from the text
+     * it is started with, and a track taken over on its first few lines
+     * may have none yet: kana and kanji then stood as boxes until the next
+     * resend, up to two seconds later (issue #241).  Such lines are sent
+     * on at once instead. */
+    function assJapaneseCameIn(sub) {
+        if (assCjk || !sub._ass || !AssRender.hasCjk) return false;
+        var lines = sub._ass.lines;
+        if (assCjkSeen > lines.length) assCjkSeen = 0;      // the read started over
+        for (var i = assCjkSeen; i < lines.length && !assCjk; i++)
+            assCjk = AssRender.hasCjk(lines[i].raw);
+        assCjkSeen = lines.length;
+        return assCjk;
+    }
     function assPoll() {
         var sub = assSub;
         if (!sub || typeof AssRender === 'undefined') return;
@@ -678,7 +732,8 @@ var Player = (function () {
             paused = !!h5el().paused;
         }
         // A track that is still being read out of the MKV: what has come in since.
-        if (sub._ass && sub._ass.lines.length !== assSentLines && Date.now() - assSentAt >= ASS_RESEND_MS) {
+        if (sub._ass && sub._ass.lines.length !== assSentLines &&
+            (assJapaneseCameIn(sub) || Date.now() - assSentAt >= ASS_RESEND_MS)) {
             assSentLines = sub._ass.lines.length;
             assSentAt = Date.now();
             AssRender.setContent(AssRender.buildAss(sub._ass.header, sub._ass.lines));
@@ -712,11 +767,17 @@ var Player = (function () {
         });
     }
     /* A read that is still going and may yet be in time: the renderer is
-     * better started with the fonts than given them afterwards. */
+     * better started with the fonts than given them afterwards.
+     *
+     * The wait counts from the first time a takeover asks, not from when
+     * the read began.  The read begins with the header, and a USB hard disk
+     * that is busy opening the film can take eight seconds over that: the
+     * wait was over before there was a line to draw, and the renderer
+     * started without the fonts two seconds before they came (issue #241). */
     function containerFontsOnTheWay() {
-        return !containerFonts && !!containerLayout &&
-               containerFontsToken === lastContainerListToken &&
-               Date.now() - containerFontsSince < FONT_WAIT_MS;
+        if (containerFonts || !containerLayout || containerFontsToken !== lastContainerListToken) return false;
+        if (containerFontsAskedAt < 0) containerFontsAskedAt = Date.now();
+        return Date.now() - containerFontsAskedAt < FONT_WAIT_MS;
     }
     function loadContainerFonts() {
         if (!containerLayout || !subsSource) return;
@@ -724,7 +785,7 @@ var Player = (function () {
         if (typeof MkvSubs === 'undefined' || !MkvSubs.readFonts) return;
         if (!containerFontsWanted()) return;
         var token = containerFontsToken = lastContainerListToken;
-        containerFontsSince = Date.now();
+        containerFontsAskedAt = -1;
         MkvSubs.readFonts(subsSource.file || subsSource.uri, containerLayout, function (err, fonts) {
             if (token !== lastContainerListToken) return;      // another file opened
             containerFonts = fonts || [];
@@ -1084,7 +1145,9 @@ var Player = (function () {
                 if (typeof Debug !== 'undefined' && now - avLastDebugT > 5000) {
                     var stuck = (s === 'PLAYING' && t === avLastDebugPos) ?
                         (avBufferingActive ? ' (BUFFERING)' : ' (NOT ADVANCING — unsupported codec)') : '';
-                    Debug.player('AV progress state=' + s + ' time=' + t + 'ms dur=' + d + 'ms' + stuck);
+                    var mem = Debug.memory ? Debug.memory() : '';
+                    Debug.player('AV progress state=' + s + ' time=' + t + 'ms dur=' + d + 'ms' + stuck +
+                                 (mem ? ' ' + mem : ''));
                     avLastDebugT = now; avLastDebugPos = t;
                 }
                 /* Watchdog: AVPlay sometimes reports PLAYING for a local
@@ -1365,6 +1428,7 @@ var Player = (function () {
             if (err) {
                 if (typeof Debug !== 'undefined')
                     Debug.warn('MKV header track list: ' + (err.message || err));
+                loadMkvWholeIfNeeded(null);
                 return;
             }
             containerTracks = tracks;
@@ -1375,8 +1439,10 @@ var Player = (function () {
             containerSubTracks = tracks.filter(MkvSubs.isSubtitleTrack);
             if (typeof Debug !== 'undefined')
                 Debug.player('MKV header declares ' + containerSubTracks.length +
-                             ' subtitle track(s)');
+                             ' subtitle track(s)' +
+                             (layout && layout.size > 0 ? ', file ' + Math.round(layout.size / 1048576) + ' MB' : ''));
             emit('onsubsupdated');      // re-render the CC menu if it's open
+            loadMkvWholeIfNeeded(layout);
         });
     }
 
@@ -1491,6 +1557,7 @@ var Player = (function () {
     var activeTrackBackground = false;
 
     function cancelTrackExtraction(reason) {
+        endSubHold('the read was stopped: ' + reason);
         clearTimeout(nativeSubVerifyTimer);
         ++trackExtractToken;
         activeTrackBackground = false;
@@ -1723,13 +1790,22 @@ var Player = (function () {
         }, function (err, res) {
             if (token !== trackExtractToken) return;
             readOver = true;
+            /* Read to the end, or not at all: if the renderer is not up or
+             * on its way by now, there is nothing to wait for. */
+            if (err || !assSub) setTimeout(function () { if (!assSub) endSubHold('the track is not drawn by the renderer'); }, 0);
             activeTrackExtraction = null;
             activeTrackEntry      = null;
             entry._cueCount       = entry.cues.length;
 
             var expected = (res && res.expected) || 0;
+            /* How much of the track was read is counted in lines, not in
+             * cues: a typeset script is full of signs that are only a
+             * drawing, which make no cue.  Counted in cues, a One Pace
+             * episode read whole came to 1962 of 4466 and was handed back
+             * to the decoder ten seconds in (issue #241). */
+            var got = (res && res.read >= 0) ? res.read : entry.cues.length;
             if (early) {
-                if (err || entry.cues.length < expected * 0.9) {
+                if (err || got < expected * 0.9) {
                     /* A script with holes in it: the decoder still has the
                      * track selected, and gets it back. */
                     dropOnDemandEntry(entry);
@@ -1742,7 +1818,7 @@ var Player = (function () {
                     emit('onsubsupdated');
                     if (typeof Debug !== 'undefined')
                         Debug.warn('embedded sub: track ' + num + ' not readable from the container (' +
-                                   (err ? (err.message || err) : entry.cues.length + ' of ' + expected + ' cues') +
+                                   (err ? (err.message || err) : got + ' of ' + expected + ' lines') +
                                    '), back to the TV decoder');
                     return;
                 }
@@ -1757,11 +1833,11 @@ var Player = (function () {
                 activeTrackBackground = false;
                 /* Only a whole track is worth swapping to: the decoder's
                  * one-at-a-time lines beat a track with holes in it. */
-                if (err || !entry.cues.length || entry.cues.length < expected * 0.9) {
+                if (err || !entry.cues.length || got < expected * 0.9) {
                     if (typeof Debug !== 'undefined')
                         Debug.player('embedded sub: track ' + num + ' not readable from the ' +
                                      'container (' + (err ? (err.message || err)
-                                         : entry.cues.length + ' of ' + expected + ' cues') +
+                                         : got + ' of ' + expected + ' lines') +
                                      '), staying on the TV decoder');
                     return;
                 }
@@ -1799,6 +1875,7 @@ var Player = (function () {
                 Debug.player('on-demand sub track ' + num + ': ' + entry.cues.length + ' cues' +
                              (err ? ' (incomplete: ' + (err.message || err) + ')' : ''));
         });
+        if (background && assWanted(entry)) beginSubHold();
         return 'extracting';
     }
 
@@ -2013,8 +2090,10 @@ var Player = (function () {
      * which renders without seeking the playhead. */
     var lastExtractToken = 0;
     var activeEmbeddedSubExtraction = null;
+    var wholeMkvPending = null;     // { url, file }: an MKV on a drive whose header is being read
     function cancelEmbeddedSubExtraction(reason) {
         ++lastExtractToken;
+        wholeMkvPending = null;
         if (activeEmbeddedSubExtraction && activeEmbeddedSubExtraction.cancel) {
             activeEmbeddedSubExtraction.cancel(reason);
         }
@@ -2036,6 +2115,16 @@ var Player = (function () {
                                  'the picked one is read through the cue index');
                 return;
             }
+        }
+
+        if (label === 'MKV') {
+            /* Not read here.  Its tracks come from the header and the one
+             * that is picked is read through the cue index, a few hundred
+             * short reads, as for an MKV over a URL.  Only a file without a
+             * cue index is still loaded whole, and that is known once the
+             * header is in (loadMkvWholeIfNeeded). */
+            wholeMkvPending = { url: url, file: file || null };
+            return;
         }
 
         var token = ++lastExtractToken;
@@ -2107,10 +2196,36 @@ var Player = (function () {
                     if (typeof Debug !== 'undefined') Debug.warn(label + ' incremental sub extract failed: ' + (err.message || err));
                 }
             });
-            return;
         }
-        extractor.extract(url, function (err, subs) {
+    }
+
+    /* Every text track of an MKV on a drive at once, by loading the file
+     * whole: for a file of up to 200 MB that has no cue index, where no
+     * track can be read on its own.  It was done for every MKV at every
+     * open, which filled 200 MB of memory to make what the cue index gives
+     * for a few hundred short reads, and with a size check that could be
+     * missed took a whole film in (issue #273). */
+    function loadMkvWholeIfNeeded(layout) {
+        var pending = wholeMkvPending;
+        wholeMkvPending = null;
+        if (!pending || typeof MkvSubs === 'undefined' || !MkvSubs.extract) return;
+        if (layout) {
+            if (layout.cuesPos >= 0 || layout.cuesElementPos >= 0) return;      // read per track, when picked
+            if (!containerSubTracks.some(containerSubExtractable)) return;      // no text in it to read
+        }
+        if (typeof Debug !== 'undefined')
+            Debug.player('MKV ' + (layout ? 'has no cue index' : 'header not read') +
+                         ': its text tracks are read by loading the file whole, if it is small');
+        loadMkvWhole(pending.url, pending.file);
+    }
+    function loadMkvWhole(url, file) {
+        var label = 'MKV';
+        var token = ++lastExtractToken;
+        /* The handle is kept: leaving the player stops the load.  The size
+         * comes from the file itself where there is one. */
+        activeEmbeddedSubExtraction = MkvSubs.extract(url, function (err, subs) {
             if (token !== lastExtractToken) return;
+            activeEmbeddedSubExtraction = null;
             if (err) {
                 if (typeof Debug !== 'undefined') Debug.warn(label + ' sub extract failed: ' + (err.message || err));
                 return;
@@ -2124,7 +2239,7 @@ var Player = (function () {
 
             var remaining = subs.length;
             subs.forEach(function (s, i) {
-                extractor.writeSrtToTmp(s.srt, 'track' + i + '_' + (s.lang || 'unk'), function (werr, rec) {
+                MkvSubs.writeSrtToTmp(s.srt, 'track' + i + '_' + (s.lang || 'unk'), function (werr, rec) {
                     remaining--;
                     if (token !== lastExtractToken) return;
                     if (werr || !rec) {
@@ -2150,7 +2265,7 @@ var Player = (function () {
                     if (remaining === 0) onMp4SubExtractionDone();
                 });
             });
-        });
+        }, { sizeFrom: file || url }) || null;
     }
     // Old name kept as alias for any cached references.
     var extractAndAppendMp4Subs = extractAndAppendEmbeddedSubs;
@@ -2200,6 +2315,7 @@ var Player = (function () {
          * read-out ASS track never took over from the TV's decoder, so full
          * typesetting showed nothing until the player was left (issue #241). */
         currentExternalSub = null;
+        endSubHold('new file', true);
         cancelTrackExtraction('new file');
         subsSource = null;
         avNativeSubsAllowed = false;   // don't paint AVPlay's stray first-cue at file open
@@ -2294,6 +2410,7 @@ var Player = (function () {
     }
 
     function play() {
+        endSubHold('play', true);
         resumeSubtitleClear();
         if (backend === BACKEND_HTML5) { try { h5el().play(); } catch (e) {} emit('onstatechange', 'playing'); }
         else if (backend === BACKEND_AVPLAY) {
@@ -2302,6 +2419,7 @@ var Player = (function () {
         }
     }
     function pause() {
+        endSubHold('paused by the viewer', true);
         holdSubtitleClear();
         if (backend === BACKEND_HTML5) { try { h5el().pause(); } catch (e) {} emit('onstatechange', 'paused'); }
         else if (backend === BACKEND_AVPLAY) { try { av().pause(); } catch (e) {} emit('onstatechange', 'paused'); }
@@ -2312,6 +2430,7 @@ var Player = (function () {
         else                  play();
     }
     function stop() {
+        endSubHold('playback stopped', true);
         clearTimeout(h5OpenWatchdog);
         cancelEmbeddedSubExtraction('playback stopped');
         cancelTrackExtraction('playback stopped');
@@ -2341,6 +2460,7 @@ var Player = (function () {
         emit('onstatechange', 'stopped');
     }
     function seekRel(deltaMs) {
+        endSubHold('seek');
         dropHeldSubtitle();
         if (backend === BACKEND_HTML5) {
             var v = h5el();
@@ -2363,6 +2483,7 @@ var Player = (function () {
      * callers that track the playhead can't infer completion from time
      * samples alone.  Fires on failure too (there is nothing to wait for). */
     function seekTo(ms, onDone) {
+        endSubHold('seek');
         dropHeldSubtitle();
         var fired = false;
         var done = onDone ? function () {

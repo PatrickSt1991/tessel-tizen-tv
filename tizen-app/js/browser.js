@@ -491,7 +491,11 @@ var Browser = (function () {
         });
     }
     /* One ranged GET.  A server that ignores Range sends the whole file,
-     * which is cut to size here. */
+     * which is cut to size here.  Up to a point: a whole film sent in
+     * answer to a request for its first megabytes is not taken in to be
+     * cut afterwards.  HEAD_OVERRUN_BYTES past what was asked for, the
+     * request is dropped. */
+    var HEAD_OVERRUN_BYTES = 32 * 1024 * 1024;
     function readHeadHttp(url, maxBytes, cb) {
         var done = false;
         function finish(e, b, t) { if (!done) { done = true; cb(e, b, t); } }
@@ -501,6 +505,14 @@ var Browser = (function () {
             x.responseType = 'arraybuffer';
             x.timeout = 30000;
             x.setRequestHeader('Range', 'bytes=0-' + (maxBytes - 1));
+            x.onprogress = function (e) {
+                if (done || !e) return;
+                var size = e.lengthComputable ? Math.max(e.total, e.loaded) : e.loaded;
+                if (!(size > maxBytes + HEAD_OVERRUN_BYTES)) return;
+                finish(new Error('the server sent the whole file (' + Math.round(size / 1048576) +
+                                 ' MB) where its start was asked for'));
+                try { x.abort(); } catch (e2) {}
+            };
             x.onload = function () {
                 // 416: an empty file has no byte 0 to start the range at.
                 if (x.status === 416) { finish(null, new Uint8Array(0), 0); return; }
