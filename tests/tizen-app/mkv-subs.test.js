@@ -706,8 +706,13 @@ test('extractTrack hands an ASS track over as its script too, drawings included'
     ])];
     var ass = { header: '', lines: [] };
 
-    await extractTrack(stubReader(cueIndexedFile(entries, clusters, {})), 2, { ass: ass });
+    var res = await extractTrack(stubReader(cueIndexedFile(entries, clusters, {})), 2, { ass: ass });
 
+    /* The drawing makes no cue, and is no hole in the track for that: a
+     * script counted in cues looked half unread (issue #241). */
+    assert.strictEqual(res.cues.length, 1, 'the drawing has no text to make a cue of');
+    assert.strictEqual(res.expected, 2);
+    assert.strictEqual(res.read, 2, 'both lines were read');
     assert.strictEqual(ass.header, priv);
     assert.deepStrictEqual(ass.lines.map(function (l) { return [l.start, l.end, l.raw]; }).sort(),
         [[500, 3500, talk], [1000, 3000, sign]].sort());

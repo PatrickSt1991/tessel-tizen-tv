@@ -114,7 +114,8 @@ global.AssRender = {
     setContent: function (text) { render.sent.push(text); },
     addFonts:   function (list) { render.added.push(list); },
     setRect:    function () {},
-    sync:       function () {}
+    sync:       function () {},
+    hasCjk:     function (text) { return /[\u3040-\u30ff\u4e00-\u9fff]/.test(String(text)); }
 };
 
 var Player = require('../../tizen-app/js/player.js');
@@ -186,6 +187,38 @@ test('so does one that ends with holes in the script', function (t) {
     assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', false]);
 });
 
+test('a script read whole is whole, however few of its lines make a cue', function (t) {
+    openAndPick(t, true);
+    deliver(reads[0], 0, 24, 100);
+    // The other 76 lines are signs that are only a drawing: script lines, no cues.
+    for (var i = 24; i < 100; i++)
+        reads[0].opts.ass.lines.push({ start: i * 1000, end: i * 1000 + 900, raw: i + ',0,Sign,,0,0,0,,{\\p1}m 0 0 l 9 0 9 9{\\p0}' });
+    reads[0].opts.onCues(24, 100);
+    reads[0].cb(null, { cues: reads[0].opts.cues, expected: 100, read: 100 });
+
+    assert.strictEqual(render.on, true, 'the renderer keeps the track');
+    assert.deepStrictEqual(last('setSilentSubtitle'), ['setSilentSubtitle', true],
+                           'the decoder is not given it back');
+});
+
+test('Japanese among the lines read later is sent on at once, not at the next round', function (t) {
+    openAndPick(t, true);
+    deliver(reads[0], 0, 24, 2069);
+    deliver(reads[0], 24, 48, 2069);
+    t.mock.timers.tick(500);
+    assert.strictEqual(render.sent.length, 1, 'the first round');
+
+    reads[0].opts.ass.lines.push({ start: 60000, end: 62000, raw: '48,0,Default,,0,0,0,,\u30ef\u30f3\u30d4\u30fc\u30b9' });
+    reads[0].opts.onCues(49, 2069);
+    t.mock.timers.tick(250);
+    assert.strictEqual(render.sent.length, 2, 'not two seconds later');
+    assert.ok(/\u30ef\u30f3\u30d4\u30fc\u30b9/.test(render.sent[1]));
+
+    deliver(reads[0], 49, 73, 2069);
+    t.mock.timers.tick(250);
+    assert.strictEqual(render.sent.length, 2, 'the lines after it wait for their round again');
+});
+
 test('a whole read leaves the renderer on the track', function (t) {
     openAndPick(t, true);
     deliver(reads[0], 0, 24, 48);
@@ -251,6 +284,17 @@ test('fonts that take too long are not waited for', function (t) {
     fontReads[0](null, [FONT]);
     assert.deepStrictEqual(render.added, [[FONT.data]], 'and they are added when they do arrive');
     assert.strictEqual(render.started.length, 1);
+});
+
+test('the wait for the fonts counts from the first lines, not from the header', function (t) {
+    openAndPick(t, true, true);
+    t.mock.timers.tick(8500);                   // a hard disk busy opening the film
+    deliver(reads[0], 0, 24, 1189);
+    assert.strictEqual(render.started.length, 0, 'the fonts are still waited for');
+    t.mock.timers.tick(2100);
+    fontReads[0](null, [FONT]);
+    assert.strictEqual(render.started.length, 1);
+    assert.deepStrictEqual(render.fonts, [FONT.data], 'and the renderer starts with them');
 });
 
 test('fonts that arrive after a failed read start nothing', function (t) {

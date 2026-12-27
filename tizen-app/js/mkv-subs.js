@@ -1171,13 +1171,18 @@ var MkvSubs = (function () {
         function log(m)  { if (typeof Debug !== 'undefined') Debug.player('MKV track ' + trackNumber + ': ' + m); }
         function warn(m) { if (typeof Debug !== 'undefined') Debug.warn('MKV track ' + trackNumber + ': ' + m); }
 
-        function settle(err, expected) {
+        /* expected: the entries the index has for the track; read: how many
+         * of their blocks were found.  That is not cues.length: a line with
+         * nothing to show as text, such as an ASS sign that is only a
+         * drawing, is read and makes no cue. */
+        function settle(err, expected, read) {
             if (settled) return;
             settled = true;
             if (owns && reader && reader.close) { try { reader.close(); } catch (e) {} }
             reader = null;
             if (cancelled || typeof cb !== 'function') return;
-            cb(err || null, { cues: cues, cueCount: cues.length, expected: expected || cues.length });
+            cb(err || null, { cues: cues, cueCount: cues.length, expected: expected || cues.length,
+                              read: read >= 0 ? read : cues.length });
         }
         function fail(err) {
             warn(err.message || err);
@@ -1265,7 +1270,7 @@ var MkvSubs = (function () {
             if (first >= entries.length) first = 0;
             var order = entries.slice(first).concat(entries.slice(0, first));
 
-            var pos = 0, failures = 0, missed = 0, sinceCallback = 0, reads = 0;
+            var pos = 0, failures = 0, missed = 0, sinceCallback = 0, reads = 0, taken = 0;
             /* The cluster-header length the first block turned up at.  It is
              * the same for every cluster a muxer writes, so trying it first
              * both skips the scan and keeps a stray 0xA3 in the video bytes
@@ -1333,14 +1338,15 @@ var MkvSubs = (function () {
                      * blocks inside them, or a source that stopped
                      * answering.  Either way there is no track to paint,
                      * and the caller has to hear about it. */
-                    if (!cues.length) {
+                    if (!cues.length && !(ass && ass.lines.length)) {
                         fail(Error('cue index has no block positions for track ' + trackNumber +
                                    ' (' + entries.length + ' entries, none readable)'));
                         return;
                     }
                     log('extracted ' + cues.length + ' cues of ' + entries.length +
+                        (taken !== cues.length ? ' (' + taken + ' lines read)' : '') +
                         (missed ? ' (' + missed + ' unreadable)' : ''));
-                    settle(null, entries.length);
+                    settle(null, entries.length, taken);
                     return;
                 }
 
@@ -1378,7 +1384,7 @@ var MkvSubs = (function () {
                     for (var k = pos; k < order.length; k++) {
                         var e2 = order[k];
                         if (e2.done || e2.at < start || e2.at >= end) continue;
-                        if (take(view, start, e2)) { e2.done = true; sinceCallback++; }
+                        if (take(view, start, e2)) { e2.done = true; sinceCallback++; taken++; }
                         else if (k === pos)        { e2.done = true; missed++; }
                     }
                     if (sinceCallback >= batch) announce();

@@ -596,11 +596,12 @@ var Player = (function () {
      * this TV the track goes back to the overlay, with a notice. */
     var assSub = null;             // the subtitle AssRender is showing
     var assSentLines = 0, assSentAt = 0;
+    var assCjk = false, assCjkSeen = 0;   // Japanese text among the lines, and how many were looked at
     var assRectNow = null, assTicks = 0;
     var containerLayout = null;    // the open MKV's layout, for its fonts
     var containerFonts  = null;    // those fonts once read; [] when it has none
     var containerFontsToken = 0;
-    var containerFontsSince = 0;   // when their read began
+    var containerFontsAskedAt = -1; // when a takeover first had to wait for them; -1 when none has
     var containerFontsWaiter = null;   // a takeover that is waiting for them
     var FONT_WAIT_MS = 4000;       // how long a takeover waits for the file's fonts
     var ASS_RESEND_MS = 2000;      // an MKV track still being read: its text is sent again this often
@@ -652,6 +653,8 @@ var Player = (function () {
             assPoll();
         }
         if (sub._ass) {
+            assCjk = false; assCjkSeen = 0;
+            assJapaneseCameIn(sub);
             assSentLines = sub._ass.lines.length;
             assSentAt = Date.now() - (sub.status === 'extracting' ? ASS_RESEND_MS - ASS_FIRST_RESEND_MS : 0);
             begin(AssRender.buildAss(sub._ass.header, sub._ass.lines));
@@ -667,6 +670,21 @@ var Player = (function () {
             begin(text);
         });
     }
+    /* Whether the lines read since the last look are the first with
+     * Japanese in them.  The renderer picks its fallback font from the text
+     * it is started with, and a track taken over on its first few lines
+     * may have none yet: kana and kanji then stood as boxes until the next
+     * resend, up to two seconds later (issue #241).  Such lines are sent
+     * on at once instead. */
+    function assJapaneseCameIn(sub) {
+        if (assCjk || !sub._ass || !AssRender.hasCjk) return false;
+        var lines = sub._ass.lines;
+        if (assCjkSeen > lines.length) assCjkSeen = 0;      // the read started over
+        for (var i = assCjkSeen; i < lines.length && !assCjk; i++)
+            assCjk = AssRender.hasCjk(lines[i].raw);
+        assCjkSeen = lines.length;
+        return assCjk;
+    }
     function assPoll() {
         var sub = assSub;
         if (!sub || typeof AssRender === 'undefined') return;
@@ -678,7 +696,8 @@ var Player = (function () {
             paused = !!h5el().paused;
         }
         // A track that is still being read out of the MKV: what has come in since.
-        if (sub._ass && sub._ass.lines.length !== assSentLines && Date.now() - assSentAt >= ASS_RESEND_MS) {
+        if (sub._ass && sub._ass.lines.length !== assSentLines &&
+            (assJapaneseCameIn(sub) || Date.now() - assSentAt >= ASS_RESEND_MS)) {
             assSentLines = sub._ass.lines.length;
             assSentAt = Date.now();
             AssRender.setContent(AssRender.buildAss(sub._ass.header, sub._ass.lines));
@@ -712,11 +731,17 @@ var Player = (function () {
         });
     }
     /* A read that is still going and may yet be in time: the renderer is
-     * better started with the fonts than given them afterwards. */
+     * better started with the fonts than given them afterwards.
+     *
+     * The wait counts from the first time a takeover asks, not from when
+     * the read began.  The read begins with the header, and a USB hard disk
+     * that is busy opening the film can take eight seconds over that: the
+     * wait was over before there was a line to draw, and the renderer
+     * started without the fonts two seconds before they came (issue #241). */
     function containerFontsOnTheWay() {
-        return !containerFonts && !!containerLayout &&
-               containerFontsToken === lastContainerListToken &&
-               Date.now() - containerFontsSince < FONT_WAIT_MS;
+        if (containerFonts || !containerLayout || containerFontsToken !== lastContainerListToken) return false;
+        if (containerFontsAskedAt < 0) containerFontsAskedAt = Date.now();
+        return Date.now() - containerFontsAskedAt < FONT_WAIT_MS;
     }
     function loadContainerFonts() {
         if (!containerLayout || !subsSource) return;
@@ -724,7 +749,7 @@ var Player = (function () {
         if (typeof MkvSubs === 'undefined' || !MkvSubs.readFonts) return;
         if (!containerFontsWanted()) return;
         var token = containerFontsToken = lastContainerListToken;
-        containerFontsSince = Date.now();
+        containerFontsAskedAt = -1;
         MkvSubs.readFonts(subsSource.file || subsSource.uri, containerLayout, function (err, fonts) {
             if (token !== lastContainerListToken) return;      // another file opened
             containerFonts = fonts || [];
@@ -1728,8 +1753,14 @@ var Player = (function () {
             entry._cueCount       = entry.cues.length;
 
             var expected = (res && res.expected) || 0;
+            /* How much of the track was read is counted in lines, not in
+             * cues: a typeset script is full of signs that are only a
+             * drawing, which make no cue.  Counted in cues, a One Pace
+             * episode read whole came to 1962 of 4466 and was handed back
+             * to the decoder ten seconds in (issue #241). */
+            var got = (res && res.read >= 0) ? res.read : entry.cues.length;
             if (early) {
-                if (err || entry.cues.length < expected * 0.9) {
+                if (err || got < expected * 0.9) {
                     /* A script with holes in it: the decoder still has the
                      * track selected, and gets it back. */
                     dropOnDemandEntry(entry);
@@ -1742,7 +1773,7 @@ var Player = (function () {
                     emit('onsubsupdated');
                     if (typeof Debug !== 'undefined')
                         Debug.warn('embedded sub: track ' + num + ' not readable from the container (' +
-                                   (err ? (err.message || err) : entry.cues.length + ' of ' + expected + ' cues') +
+                                   (err ? (err.message || err) : got + ' of ' + expected + ' lines') +
                                    '), back to the TV decoder');
                     return;
                 }
@@ -1757,11 +1788,11 @@ var Player = (function () {
                 activeTrackBackground = false;
                 /* Only a whole track is worth swapping to: the decoder's
                  * one-at-a-time lines beat a track with holes in it. */
-                if (err || !entry.cues.length || entry.cues.length < expected * 0.9) {
+                if (err || !entry.cues.length || got < expected * 0.9) {
                     if (typeof Debug !== 'undefined')
                         Debug.player('embedded sub: track ' + num + ' not readable from the ' +
                                      'container (' + (err ? (err.message || err)
-                                         : entry.cues.length + ' of ' + expected + ' cues') +
+                                         : got + ' of ' + expected + ' lines') +
                                      '), staying on the TV decoder');
                     return;
                 }
