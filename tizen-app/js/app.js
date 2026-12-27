@@ -1106,6 +1106,7 @@
             case 'setting-folder-play':   openFolderPlayPicker(); break;
             case 'setting-key-hints':     openKeyHintsPicker(); break;
             case 'setting-skip-chapters': openSkipChaptersPicker(); break;
+            case 'setting-subtitle-ass-hold': openSubAssHoldPicker(); break;
             case 'setting-show-meta':     openShowMetaPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-time-format':   openTimeFormatPicker(); break;
@@ -3862,7 +3863,8 @@
      * has three values. */
     var SWITCH_VALUES = ['setting-auto-play-value', 'setting-save-subs-value', 'setting-shared-history-value', 'setting-recent-value',
                          'setting-shuffle-value', 'setting-show-hidden-value', 'setting-file-ops-value', 'setting-folder-play-value',
-                         'setting-key-hints-value', 'setting-skip-chapters-value', 'setting-show-meta-value', 'setting-show-support-value'];
+                         'setting-key-hints-value', 'setting-skip-chapters-value', 'setting-show-meta-value', 'setting-show-support-value',
+                         'setting-subtitle-ass-hold-value'];
     function drawSettingsSwitches() {
         var on = I18n.t('common.on');
         SWITCH_VALUES.forEach(function (id) {
@@ -3936,6 +3938,7 @@
         document.getElementById('setting-save-subs-value').textContent     = I18n.t(Settings.get('saveSubtitles') ? 'common.on' : 'common.off');
         document.getElementById('setting-key-hints-value').textContent     = I18n.t(Settings.get('keyHints') ? 'common.on' : 'common.off');
         document.getElementById('setting-skip-chapters-value').textContent = I18n.t(Settings.get('skipChapters') ? 'common.on' : 'common.off');
+        document.getElementById('setting-subtitle-ass-hold-value').textContent = I18n.t(Settings.get('subtitleAssHold') ? 'common.on' : 'common.off');
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         tmdbKeyState();
         osubKeyState();
@@ -4276,6 +4279,18 @@
     /* The line under the player's buttons that names the keys (issue #219). */
     function applyKeyHints() {
         document.getElementById('osd-keys').classList.toggle('hidden', Settings.get('keyHints') === false);
+    }
+    function openSubAssHoldPicker() {
+        pickerSetting = 'subtitleAssHold';
+        var cur = Settings.get('subtitleAssHold') ? 'on' : 'off';
+        openPicker(I18n.t('settings.subAssHold'), [
+            { code: 'on',  name: I18n.t('common.on') },
+            { code: 'off', name: I18n.t('common.off') }
+        ], cur, function (val) {
+            Settings.set('subtitleAssHold', val === 'on');
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.subAssHold'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
+        });
     }
     function openSkipChaptersPicker() {
         pickerSetting = 'skipChapters';

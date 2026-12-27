@@ -121,6 +121,11 @@ var Settings = (function () {
         subtitlePosition: 'bottom',    // 'bottom' | 'middle' | 'top'
         subtitleBg:       'none',      // 'none' | 'box'  (translucent box behind text)
         subtitleAss:      'simple',    // 'simple' | 'full': how an ASS track is drawn (issue #241)
+        // With 'full': hold the film at its start until the track's fonts
+        // and first lines are read and the renderer is up, as Kodi does,
+        // so the opening signs are right from the first frame.  Off: the
+        // film starts at once and the TV's plain lines show for a moment.
+        subtitleAssHold:  false,
         // ── Video geometry ────────────────────────────────────────────────
         // How the picture is fitted to the screen: see AspectRatio below.
         aspectMode:       'fit',       // 'fit' | 'fill' | 'stretch'

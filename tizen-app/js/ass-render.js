@@ -141,13 +141,15 @@ var AssRender = (function () {
         canvas.style.width = rect.w + 'px'; canvas.style.height = rect.h + 'px';
     }
 
-    /* opts: { content (the .ass text), fonts ([Uint8Array]), rect ({x,y,w,h}) }.
+    /* opts: { content (the .ass text), fonts ([Uint8Array]), rect ({x,y,w,h}),
+     * onReady (optional: the renderer is up and has been asked for its first frame) }.
      * onFail(reason) runs at most once, when the renderer can't be used. */
     function start(opts, onFail) {
         stop();
         var my = ++token;
         var cjk = hasCjk(opts.content);
-        current = { rect: opts.rect || null, fonts: (opts.fonts || []).slice(), onFail: onFail, cjk: cjk };
+        current = { rect: opts.rect || null, fonts: (opts.fonts || []).slice(), onFail: onFail, cjk: cjk,
+                    onReady: opts.onReady || null };
         pendingContent = null;
         pendingFonts = [];
 
@@ -216,6 +218,7 @@ var AssRender = (function () {
                 readyAt = Date.now();
                 tick = setInterval(frame, Math.round(1000 / FPS));
                 frame();
+                if (typeof opts.onReady === 'function') { try { opts.onReady(); } catch (e) {} }
             });
             readyTimer = setTimeout(function () { if (inst === mine && !ready) fail('no answer from the renderer'); }, READY_WAIT_MS);
             frames = 0; skipped = 0;
@@ -255,7 +258,7 @@ var AssRender = (function () {
         if (current && !current.cjk && hasCjk(text)) {
             var c = current;
             dbg('Japanese text in the track, starting again with the Japanese fallback font');
-            start({ content: text, rect: c.rect, fonts: c.fonts }, c.onFail);
+            start({ content: text, rect: c.rect, fonts: c.fonts, onReady: c.onReady }, c.onFail);
             return;
         }
         if (!ready) { pendingContent = text; return; }

@@ -607,6 +607,40 @@ var Player = (function () {
     var ASS_RESEND_MS = 2000;      // an MKV track still being read: its text is sent again this often
     var ASS_FIRST_RESEND_MS = 500; // and the first time sooner: it may have started on a handful of lines
 
+    /* ── Holding the start for a typeset track (issue #241) ─────────────
+     *
+     * An ASS track is read out of the file while the film already plays, so
+     * a film that opens on a screen full of signs shows the TV's plain
+     * lines until the fonts and first lines are in: a moment from a fast
+     * disk, seconds from a USB hard disk.  With the setting on the film is
+     * paused at its start for that time, as Kodi waits before it plays.
+     * Never longer than SUB_HOLD_MAX_MS, and anything the viewer does ends
+     * it.  The app is not told the film is paused: it shows its loading
+     * circle, and the play button stays what it was. */
+    var SUB_HOLD_MAX_MS   = 10000;
+    var SUB_HOLD_START_MS = 15000;      // only at the start of a film, not on a track picked later
+    var subHoldTimer = null;
+    function beginSubHold() {
+        if (subHoldTimer || backend !== BACKEND_AVPLAY) return;
+        if (typeof Settings === 'undefined' || Settings.get('subtitleAssHold') !== true) return;
+        try {
+            if (av().getState() !== 'PLAYING' || av().getCurrentTime() > SUB_HOLD_START_MS) return;
+            av().pause();
+        } catch (e) { return; }
+        subHoldTimer = setTimeout(function () { endSubHold('they took too long'); }, SUB_HOLD_MAX_MS);
+        emit('onbuffering', true);
+        if (typeof Debug !== 'undefined') Debug.player('ASS: the film waits for its subtitles');
+    }
+    /* stay: leave the film as it is (the viewer paused it, or it is being closed). */
+    function endSubHold(why, stay) {
+        if (!subHoldTimer) return;
+        clearTimeout(subHoldTimer);
+        subHoldTimer = null;
+        emit('onbuffering', false);
+        if (!stay) { try { if (av().getState() === 'PAUSED') av().play(); } catch (e) {} }
+        if (typeof Debug !== 'undefined') Debug.player('ASS: the film goes on (' + why + ')');
+    }
+
     function assWanted(sub) {
         if (!sub || typeof AssRender === 'undefined' || !AssRender.wanted()) return false;
         if (sub._ass) return !!sub._ass.header;
@@ -633,6 +667,7 @@ var Player = (function () {
             if (assSub !== sub) return;
             if (typeof Debug !== 'undefined') Debug.warn('ASS full typesetting failed (' + why + '), painting the track the simple way');
             emit('onsubnotice', I18n.t('subs.assFullFailed'));
+            endSubHold('full typesetting failed');
             startExternalSubtitle(sub);        // AssRender.wanted() is false from here on
         }
         function begin(text) {
@@ -643,7 +678,8 @@ var Player = (function () {
             AssRender.start({
                 content: text,
                 rect:    assRectNow,
-                fonts:   (containerFonts || []).map(function (f) { return f.data; })
+                fonts:   (containerFonts || []).map(function (f) { return f.data; }),
+                onReady: function () { if (assSub === sub) endSubHold('subtitles ready'); }
             }, fallBack);
             if (typeof Debug !== 'undefined')
                 Debug.player('ASS full typesetting: ' + (sub.name || sub.ext) + ', ' + text.length + ' chars, ' +
@@ -1521,6 +1557,7 @@ var Player = (function () {
     var activeTrackBackground = false;
 
     function cancelTrackExtraction(reason) {
+        endSubHold('the read was stopped: ' + reason);
         clearTimeout(nativeSubVerifyTimer);
         ++trackExtractToken;
         activeTrackBackground = false;
@@ -1753,6 +1790,9 @@ var Player = (function () {
         }, function (err, res) {
             if (token !== trackExtractToken) return;
             readOver = true;
+            /* Read to the end, or not at all: if the renderer is not up or
+             * on its way by now, there is nothing to wait for. */
+            if (err || !assSub) setTimeout(function () { if (!assSub) endSubHold('the track is not drawn by the renderer'); }, 0);
             activeTrackExtraction = null;
             activeTrackEntry      = null;
             entry._cueCount       = entry.cues.length;
@@ -1835,6 +1875,7 @@ var Player = (function () {
                 Debug.player('on-demand sub track ' + num + ': ' + entry.cues.length + ' cues' +
                              (err ? ' (incomplete: ' + (err.message || err) + ')' : ''));
         });
+        if (background && assWanted(entry)) beginSubHold();
         return 'extracting';
     }
 
@@ -2274,6 +2315,7 @@ var Player = (function () {
          * read-out ASS track never took over from the TV's decoder, so full
          * typesetting showed nothing until the player was left (issue #241). */
         currentExternalSub = null;
+        endSubHold('new file', true);
         cancelTrackExtraction('new file');
         subsSource = null;
         avNativeSubsAllowed = false;   // don't paint AVPlay's stray first-cue at file open
@@ -2368,6 +2410,7 @@ var Player = (function () {
     }
 
     function play() {
+        endSubHold('play', true);
         resumeSubtitleClear();
         if (backend === BACKEND_HTML5) { try { h5el().play(); } catch (e) {} emit('onstatechange', 'playing'); }
         else if (backend === BACKEND_AVPLAY) {
@@ -2376,6 +2419,7 @@ var Player = (function () {
         }
     }
     function pause() {
+        endSubHold('paused by the viewer', true);
         holdSubtitleClear();
         if (backend === BACKEND_HTML5) { try { h5el().pause(); } catch (e) {} emit('onstatechange', 'paused'); }
         else if (backend === BACKEND_AVPLAY) { try { av().pause(); } catch (e) {} emit('onstatechange', 'paused'); }
@@ -2386,6 +2430,7 @@ var Player = (function () {
         else                  play();
     }
     function stop() {
+        endSubHold('playback stopped', true);
         clearTimeout(h5OpenWatchdog);
         cancelEmbeddedSubExtraction('playback stopped');
         cancelTrackExtraction('playback stopped');
@@ -2415,6 +2460,7 @@ var Player = (function () {
         emit('onstatechange', 'stopped');
     }
     function seekRel(deltaMs) {
+        endSubHold('seek');
         dropHeldSubtitle();
         if (backend === BACKEND_HTML5) {
             var v = h5el();
@@ -2437,6 +2483,7 @@ var Player = (function () {
      * callers that track the playhead can't infer completion from time
      * samples alone.  Fires on failure too (there is nothing to wait for). */
     function seekTo(ms, onDone) {
+        endSubHold('seek');
         dropHeldSubtitle();
         var fired = false;
         var done = onDone ? function () {
