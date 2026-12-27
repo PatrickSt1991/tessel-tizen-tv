@@ -2140,8 +2140,11 @@ var Player = (function () {
             });
             return;
         }
-        extractor.extract(url, function (err, subs) {
+        /* The handle is kept: leaving the player stops the load.  The size
+         * comes from the file itself where there is one. */
+        activeEmbeddedSubExtraction = extractor.extract(url, function (err, subs) {
             if (token !== lastExtractToken) return;
+            activeEmbeddedSubExtraction = null;
             if (err) {
                 if (typeof Debug !== 'undefined') Debug.warn(label + ' sub extract failed: ' + (err.message || err));
                 return;
@@ -2181,7 +2184,7 @@ var Player = (function () {
                     if (remaining === 0) onMp4SubExtractionDone();
                 });
             });
-        });
+        }, { sizeFrom: file || url }) || null;
     }
     // Old name kept as alias for any cached references.
     var extractAndAppendMp4Subs = extractAndAppendEmbeddedSubs;

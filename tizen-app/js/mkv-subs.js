@@ -16,7 +16,8 @@
  * text in this player.
  *
  * extract() still loads the whole file, so it is capped at
- * MAX_FULL_LOAD_BYTES.  listTracks() does not: it Range-reads just the
+ * MAX_FULL_LOAD_BYTES, and asks for the size before it reads a byte.
+ * listTracks() does not load it: it Range-reads just the
  * header, so the CC menu can list every track in a file far too big to
  * extract from.
  */
@@ -1438,42 +1439,94 @@ var MkvSubs = (function () {
     }
 
     /* ── Public ──────────────────────────────────────────────────────── */
-    function extract(file, cb) {
+    /* Every text track of a small file at once, by loading the file whole.
+     *
+     * The size is asked for first, and a file over MAX_FULL_LOAD_BYTES, or
+     * one whose size nobody can say, is not requested at all.  It used to
+     * be requested and dropped at the first progress event, on the event's
+     * own word for the total.  That event is the only thing that stood
+     * between a film and the WebView's memory: where it gave no total, a
+     * 3.3 GB episode was read in behind the picture, from the same USB
+     * disk the player was reading, until the TV ended the app (issue #273).
+     * The bytes that do arrive are counted too, against the size asked for.
+     *
+     * opts.sizeFrom: what to ask for the size when it is not `file`, a
+     * Tizen File or a range reader.  Returns a handle whose cancel() stops
+     * the load: a film is not read on after its player has closed. */
+    function extract(file, cb, opts) {
         var uri = (typeof file === 'string') ? file
-                : (typeof file.toURI === 'function') ? file.toURI()
+                : (file && typeof file.toURI === 'function') ? file.toURI()
                 : '';
-        if (!uri) { cb(new Error('no usable URI on file')); return; }
-        var xhr = new XMLHttpRequest();
-        try { xhr.open('GET', uri, true); } catch (e) { cb(e); return; }
-        xhr.responseType = 'arraybuffer';
-        var aborted = false;
-        xhr.onprogress = function (e) {
-            if (aborted) return;
-            if (e && e.lengthComputable && e.total > MAX_FULL_LOAD_BYTES) {
-                aborted = true;
-                try { xhr.abort(); } catch (_) {}
-                cb(new Error('MKV too large for in-memory extraction: ' +
-                             Math.round(e.total / 1048576) + ' MB > ' +
-                             Math.round(MAX_FULL_LOAD_BYTES / 1048576) + ' MB'));
+        var done = false, xhr = null;
+        function finish(err, subs) {
+            if (done) return;
+            done = true;
+            if (xhr) { try { xhr.abort(); } catch (_) {} }
+            xhr = null;
+            if (typeof cb === 'function') cb(err, subs);
+        }
+        var handle = {
+            cancel: function () {
+                if (done) return;
+                done = true;
+                if (xhr) { try { xhr.abort(); } catch (_) {} }
+                xhr = null;
             }
         };
-        xhr.onload = function () {
-            if (aborted) return;
-            if (!xhr.response) { cb(new Error('empty XHR response')); return; }
-            if (xhr.response.byteLength > MAX_FULL_LOAD_BYTES) {
-                cb(new Error('MKV too large: ' + xhr.response.byteLength + ' bytes'));
+        if (!uri) { finish(new Error('no usable URI on file')); return handle; }
+
+        function tooLarge(bytes) {
+            return new Error('MKV too large for in-memory extraction: ' +
+                             Math.round(bytes / 1048576) + ' MB > ' +
+                             Math.round(MAX_FULL_LOAD_BYTES / 1048576) + ' MB');
+        }
+        function load(size) {
+            xhr = new XMLHttpRequest();
+            var req = xhr;
+            try { req.open('GET', uri, true); } catch (e) { finish(e); return; }
+            req.responseType = 'arraybuffer';
+            req.onprogress = function (e) {
+                if (done || !e) return;
+                if (e.lengthComputable && e.total > MAX_FULL_LOAD_BYTES) finish(tooLarge(e.total));
+                else if (e.loaded > size + 65536)
+                    finish(new Error('MKV load ran past its size: ' + e.loaded + ' of ' + size + ' bytes'));
+            };
+            req.onload = function () {
+                if (done) return;
+                var buf = req.response;
+                xhr = null;
+                if (!buf) { finish(new Error('empty XHR response')); return; }
+                if (buf.byteLength > MAX_FULL_LOAD_BYTES) { finish(tooLarge(buf.byteLength)); return; }
+                try {
+                    var subs = parseMkv(buf);
+                    for (var i = 0; i < subs.length; i++) subs[i].srt = cuesToSrt(subs[i].cues);
+                    finish(null, subs);
+                } catch (e) { finish(e); }
+            };
+            req.onerror = function () { finish(new Error('XHR failed loading ' + uri)); };
+            req.send();
+        }
+
+        var sizeFrom = (opts && opts.sizeFrom) || file;
+        openRangeReader(sizeFrom, function (oerr, reader) {
+            if (done) { if (!oerr && reader !== sizeFrom && reader.close) { try { reader.close(); } catch (_) {} } return; }
+            if (oerr) {
+                finish(new Error('MKV not loaded whole, its size is not known: ' + (oerr.message || oerr)));
                 return;
             }
-            try {
-                var subs = parseMkv(xhr.response);
-                for (var i = 0; i < subs.length; i++) subs[i].srt = cuesToSrt(subs[i].cues);
-                cb(null, subs);
-            } catch (e) { cb(e); }
-        };
-        xhr.onerror = function () {
-            if (!aborted) cb(new Error('XHR failed loading ' + uri));
-        };
-        xhr.send();
+            reader.getSize(function (serr, size) {
+                if (reader !== sizeFrom && reader.close) { try { reader.close(); } catch (_) {} }
+                if (done) return;
+                if (serr || !(size > 0) || !Number.isSafeInteger(size)) {
+                    finish(new Error('MKV not loaded whole, its size is not known' +
+                                     (serr ? ': ' + (serr.message || serr) : '')));
+                    return;
+                }
+                if (size > MAX_FULL_LOAD_BYTES) { finish(tooLarge(size)); return; }
+                load(size);
+            });
+        });
+        return handle;
     }
 
     /* writeSrtToTmp is identical across formats — reuse Mp4Subs' helper. */

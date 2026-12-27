@@ -420,11 +420,16 @@ var Mp4Subs = (function () {
         var aborted = false;
         xhr.onprogress = function (e) {
             if (aborted) return;
-            if (e && e.lengthComputable && e.total > MAX_FULL_LOAD_BYTES) {
+            /* By the total when the event has one, and by what has come in
+             * when it has none: an event without a total must not let a
+             * whole film through (issue #273). */
+            var over = e && ((e.lengthComputable && e.total > MAX_FULL_LOAD_BYTES) ||
+                             e.loaded > MAX_FULL_LOAD_BYTES);
+            if (over) {
                 aborted = true;
                 try { xhr.abort(); } catch (_) {}
                 cb(new Error('file too large for in-memory extraction: ' +
-                             Math.round(e.total / 1048576) + ' MB > ' +
+                             Math.round((e.lengthComputable ? e.total : e.loaded) / 1048576) + ' MB > ' +
                              Math.round(MAX_FULL_LOAD_BYTES / 1048576) + ' MB'));
             }
         };
