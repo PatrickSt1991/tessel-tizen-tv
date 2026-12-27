@@ -28,7 +28,7 @@ function makeStore() {
 
 /* One start of the app over `store`, which is what the TV keeps between
  * starts.  Returns Debug and the page events debug.js listens for. */
-function start(store) {
+function start(store, disk) {
     var events = {};
     var doc = {
         readyState: 'complete', hidden: false,
@@ -46,10 +46,104 @@ function start(store) {
         XMLHttpRequest: function () {},
         Image: function () {}
     };
+    if (disk) sandbox.tizen = { filesystem: disk };
     vm.createContext(sandbox);
     vm.runInContext(SRC, sandbox);
     return { Debug: sandbox.module.exports, events: events, document: doc };
 }
+
+/* The app's own folder on a TV, as tizen.filesystem.openFile gives it:
+ * 'w' empties a file, 'a' adds to it, 'r' of a file that is not there
+ * throws. */
+function makeDisk() {
+    var files = {};
+    return {
+        files: files,
+        openFile: function (path, mode) {
+            if (mode === 'r' && !Object.prototype.hasOwnProperty.call(files, path)) throw new Error('NotFoundError');
+            if (mode === 'w') files[path] = '';
+            if (mode === 'a' && !Object.prototype.hasOwnProperty.call(files, path)) files[path] = '';
+            return {
+                writeString: function (text) { files[path] += text; },
+                readString:  function () { return files[path]; },
+                close:       function () {}
+            };
+        }
+    };
+}
+
+/* localStorage as the TV's engine keeps it: what was set is on disk only
+ * after commit(), and an app that is ended starts again with what was
+ * committed. */
+function makeLateStore() {
+    var live = makeStore(), onDisk = {};
+    live.commit  = function () { onDisk = JSON.parse(JSON.stringify(live.data)); };
+    live.restart = function () {
+        Object.keys(live.data).forEach(function (k) { delete live.data[k]; });
+        Object.keys(onDisk).forEach(function (k) { live.data[k] = onDisk[k]; });
+    };
+    return live;
+}
+
+test('on a TV the lines are in files, so what localStorage had not put on disk yet is not lost', function () {
+    var store = makeLateStore(), disk = makeDisk();
+    var a = start(store, disk);
+    a.Debug.browse('listDir /opt/media/USBDriveA1/Animes');
+    store.commit();                             // five seconds in
+    a.Debug.player('open url=file:///opt/media/USBDriveA1/film.mkv');
+    a.Debug.player('the last line before the TV ended the app');
+    store.restart();                            // ended before the next commit
+
+    var b = start(store, disk);
+    var text = b.Debug.exportCrashText({});
+    assert.ok(/\[BOOT\].*log kept in file/.test(text), 'the log says where it is kept');
+    assert.ok(/the last line before the TV ended the app\n$/.test(text), text);
+    assert.strictEqual(Object.keys(store.data).filter(function (k) { return /debuglog/.test(k); }).length, 0,
+                       'nothing of it in localStorage');
+});
+
+test('in files, too: kept until the next crash, a clean end leaves nothing, the newest lines stay', function () {
+    var store = makeStore(), disk = makeDisk();
+    var a = start(store, disk);
+    for (var i = 0; i < 2000; i++) a.Debug.player('line ' + i);
+    a.Debug.player('two\nlines in one');
+    a.Debug.player('the first crash');
+
+    var b = start(store, disk);
+    b.Debug.player('a quiet session');
+    b.Debug.endsCleanly(true);
+
+    var c = start(store, disk);
+    var text = c.Debug.exportCrashText({});
+    assert.ok(/the first crash\n$/.test(text), 'still the first crash');
+    assert.ok(/two lines in one/.test(text), 'a line stays one line');
+    assert.ok(/line 1999/.test(text));
+    assert.ok(!/\] line 100\n/.test(text), 'the oldest lines made room');
+    assert.ok(!/a quiet session/.test(text));
+    c.Debug.endsCleanly(true);
+    assert.ok(/the first crash/.test(start(store, disk).Debug.exportCrashText({})), 'and after a clean session');
+    assert.ok(Object.keys(disk.files).length <= 2 * 13 + 1, 'files: ' + Object.keys(disk.files).length);
+});
+
+test('a slot taken again does not show the lines of the session that had it before', function () {
+    var store = makeStore(), disk = makeDisk();
+    var a = start(store, disk);
+    for (var i = 0; i < 120; i++) a.Debug.player('old session line ' + i);
+    a.Debug.endsCleanly(true);
+    start(store, disk).Debug.player('the crash');           // the same slot, written over
+    var text = start(store, disk).Debug.exportCrashText({});
+    assert.ok(/the crash\n$/.test(text));
+    assert.ok(!/old session/.test(text), text);
+});
+
+test('a folder that cannot be written falls back to localStorage', function () {
+    var store = makeStore(), disk = makeDisk();
+    disk.openFile = function () { throw new Error('IOError'); };
+    start(store, disk).Debug.player('kept the old way');
+    var b = start(store, disk);
+    assert.ok(/kept the old way\n$/.test(b.Debug.exportCrashText({})));
+    assert.ok(/log kept in localStorage/.test(b.Debug.exportCrashText({})));
+});
 
 test('a first start has no earlier log to offer', function () {
     assert.strictEqual(start(makeStore()).Debug.crashLog(), null);

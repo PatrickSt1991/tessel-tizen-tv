@@ -37,3 +37,10 @@ closed or put in the background, its log is still there at the next start:
 unexpectedly** writes it to `tessel-log-<date>-<time>-crash.txt`, named after
 when that session started. The row only shows when there is such a log, and
 the log stays until the app closes unexpectedly again.
+
+The lines are kept in files in the app's own folder, one line added at a
+time. Not in localStorage: the TV's browser engine writes that to disk five
+seconds after the first change and then at most once a minute, and an app the
+TV ends loses the rest. The first line of a log says where it was kept
+(`log kept in file`); `localStorage` there means the folder could not be
+written, and the last minute before a crash may be missing.
