@@ -2373,7 +2373,12 @@
     }
 
     /* The bytes behind a URL, for a playlist typed on the URL screen.  A
-     * plain GET: an IPTV panel rarely answers Range requests. */
+     * plain GET: an IPTV panel rarely answers Range requests.
+     *
+     * The first MAX_PLAYLIST_BYTES are what is read; a longer answer is cut
+     * to that.  But an address that turns out to be a film or an endless
+     * stream is not taken in to find that out: past four times the limit
+     * the request is dropped. */
     function fetchBytes(url, cb) {
         var done = false;
         function finish(err, bytes) { if (!done) { done = true; cb(err, bytes); } }
@@ -2382,6 +2387,13 @@
             x.open('GET', url, true);
             x.responseType = 'arraybuffer';
             x.timeout = 20000;
+            x.onprogress = function (e) {
+                if (done || !e) return;
+                var size = e.lengthComputable ? Math.max(e.total, e.loaded) : e.loaded;
+                if (!(size > 4 * MAX_PLAYLIST_BYTES)) return;
+                finish(new Error('too large to be a playlist: ' + Math.round(size / 1048576) + ' MB'));
+                try { x.abort(); } catch (e2) {}
+            };
             x.onload = function () {
                 if (x.status < 200 || x.status >= 300) { finish(new Error('HTTP ' + x.status)); return; }
                 var b = new Uint8Array(x.response || new ArrayBuffer(0));
