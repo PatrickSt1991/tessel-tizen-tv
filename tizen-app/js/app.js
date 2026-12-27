@@ -1087,6 +1087,7 @@
             case 'setting-ui-lang':       openUiLangPicker(); break;
             case 'setting-start-screen':  openStartScreenPicker(); break;
             case 'setting-audio-lang':    openLangPicker('audioLang',    I18n.t('settings.audioLang'), LanguageList.forAudio());    break;
+            case 'setting-audio-lang2':   openLangPicker('audioLang2',   I18n.t('settings.audioLang2'), LanguageList.forSubtitle2()); break;
             case 'setting-subtitle-lang': openLangPicker('subtitleLang', I18n.t('settings.subtitleLang'), LanguageList.forSubtitle()); break;
             case 'setting-subtitle-lang2': openLangPicker('subtitleLang2', I18n.t('settings.subtitleLang2'), LanguageList.forSubtitle2()); break;
             case 'setting-subtitle-files': openSubtitleFilesPicker(); break;
@@ -2864,16 +2865,17 @@
     }
 
     /* The audio track the transcode server should play, out of the ones it
-     * lists for a file: the first in the preferred audio language, else the
-     * file's default.  Every one of them is playable, the server re-encodes
+     * lists for a file: the first in the preferred audio language, else in
+     * the second, else the file's default.  Every one of them is playable, the server re-encodes
      * what the TV cannot decode. */
     function preferredServerAudio(tracks, def) {
-        var pref = (Settings.get('audioLang') || '').toLowerCase();
-        if (!pref) return def;
-        function matches(t) { return LanguageList.matchScore(pref, t.lang || '', t.title || '') > 0; }
-        for (var d = 0; d < tracks.length; d++)
-            if (tracks[d].index === def && matches(tracks[d])) return def;
-        for (var i = 0; i < tracks.length; i++) if (matches(tracks[i])) return tracks[i].index;
+        var prefs = LanguageList.audioPrefs(Settings.get('audioLang'), Settings.get('audioLang2'));
+        for (var p = 0; p < prefs.length; p++) {
+            var mine = tracks.filter(function (t) { return LanguageList.matchScore(prefs[p], t.lang || '', t.title || '') > 0; });
+            if (!mine.length) continue;
+            for (var d = 0; d < mine.length; d++) if (mine[d].index === def) return def;
+            return mine[0].index;
+        }
         return def;
     }
     /* A pick in the Tracks menu.  A file that plays through the transcode
@@ -3921,6 +3923,7 @@
         document.getElementById('setting-ui-lang-value').textContent       = uiLanguageName(Settings.get('uiLanguage'));
         document.getElementById('setting-start-screen-value').textContent  = StartScreen.nameFor(Settings.get('startScreen'));
         document.getElementById('setting-audio-lang-value').textContent    = LanguageList.nameFor(Settings.get('audioLang'));
+        document.getElementById('setting-audio-lang2-value').textContent   = LanguageList.nameFor(Settings.get('audioLang2'));
         document.getElementById('setting-subtitle-lang-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang'));
         document.getElementById('setting-subtitle-lang2-value').textContent = LanguageList.nameFor(Settings.get('subtitleLang2'));
         document.getElementById('setting-subtitle-files-value').textContent = subtitleFilesName(Settings.get('subtitleFiles'));
@@ -5318,13 +5321,12 @@
         // was opened (preferredServerAudio), and a pick by hand stays.
         if (audio[0].type === 'SERVER') return;
 
-        var pref = (Settings.get('audioLang') || '').toLowerCase();
-        function langMatches(t) {
-            if (!pref) return false;
-            // Shared with the subtitle picker: matches the language tag, the
-            // ISO 639-2 spelling ('ger', 'vie'), the English name and the
-            // endonym — see LanguageList.matchScore in settings.js.
-            return LanguageList.matchScore(pref, t.lang, t.name) > 0;
+        // The preferred language, then the second one (LanguageList.pickAudio).
+        var prefs = LanguageList.audioPrefs(Settings.get('audioLang'), Settings.get('audioLang2'));
+        function langOf(t) {
+            for (var p = 0; p < prefs.length; p++)
+                if (LanguageList.matchScore(prefs[p], t.lang, t.name) > 0) return prefs[p];
+            return '';
         }
         function firstSupported(list) {
             for (var i = 0; i < list.length; i++) if (!list[i].unsupported) return list[i];
@@ -5335,16 +5337,9 @@
         for (var i = 0; i < audio.length; i++) if (audio[i].active) { active = audio[i]; break; }
 
         var target = null;
-        if (pref) {
-            var matchSupported = null, matchAny = null;
-            for (var j = 0; j < audio.length; j++) {
-                if (!langMatches(audio[j])) continue;
-                if (!matchAny) matchAny = audio[j];
-                if (!audio[j].unsupported && !matchSupported) matchSupported = audio[j];
-            }
-            if (matchSupported)      target = matchSupported;          // ideal
-            else if (matchAny)       target = firstSupported(audio) || matchAny;
-        }
+        var picked = LanguageList.pickAudio(prefs, audio);
+        // In a language asked for but silent on this TV: sound goes first.
+        if (picked) target = picked.track.unsupported ? (firstSupported(audio) || picked.track) : picked.track;
         // No preference (or none usable): only step in if the current track is
         // undecodable but a decodable one exists.
         if (!target && active && active.unsupported) target = firstSupported(audio);
@@ -5355,14 +5350,14 @@
          * not be answered from a log that only spoke up for a switch
          * (issue #273). */
         if (typeof Debug !== 'undefined') {
-            Debug.player('audio pref ' + (pref || 'auto') + ': ' + audio.map(function (t) {
+            Debug.player('audio pref ' + (prefs.join(', then ') || 'auto') + ': ' + audio.map(function (t) {
                 return '[' + t.index + '] ' + (t.name || '?') + ' (' + (t.lang || 'no language') + ')' +
                        (t.active ? ' playing' : '') + (t.unsupported ? ' undecodable' : '') +
-                       (langMatches(t) ? ' matches' : '');
+                       (langOf(t) ? ' matches ' + langOf(t) : '');
             }).join(' / ') + ' → ' +
             (switching ? 'switching to [' + target.index + ']'
                        : target ? 'already on the track wanted'
-                       : pref ? 'no track in that language, left as the TV opened it'
+                       : prefs.length ? 'no track in a language asked for, left as the TV opened it'
                               : 'no preference, left as the TV opened it'));
         }
         if (switching) {

@@ -17,6 +17,10 @@ var Settings = (function () {
         // the same share.  Back from that screen leads to Home as usual.
         startScreen:      'home',
         audioLang:        '',          // '' = auto (use file's default), or ISO code
+        // Taken when a file has no audio in audioLang: Portuguese first and
+        // English otherwise, where the file's own default is a third
+        // language (issue #273).  'off' = no second choice.
+        audioLang2:       'off',
         subtitleLang:     'off',       // 'off' = no subs, '' = auto (file's default track), or ISO code
         // Taken when a file has nothing in subtitleLang (issue #241): Portuguese
         // first, English when there is no Portuguese.  'off' = no second choice.
@@ -411,8 +415,36 @@ var LanguageList = (function () {
         return subs.length === 1 ? subs[0] : null;
     }
 
+    /* The audio languages asked for, first choice first. */
+    function audioPrefs(first, second) {
+        var out = [];
+        [first, second].forEach(function (c) {
+            c = String(c || '').toLowerCase();
+            if (c && c !== 'off' && out.indexOf(c) < 0) out.push(c);
+        });
+        return out;
+    }
+    /* Out of a file's audio tracks ({ lang, name, unsupported }), the one
+     * for these preferences: { track, pref }, or null when no track is in a
+     * language asked for.  A track the TV can decode in the second language
+     * goes before a silent one in the first; a silent one comes out only
+     * when nothing asked for can be decoded, and the caller then decides. */
+    function pickAudio(prefs, audio) {
+        var silent = null;
+        for (var p = 0; p < prefs.length; p++) {
+            for (var j = 0; j < audio.length; j++) {
+                if (!(matchScore(prefs[p], audio[j].lang || '', audio[j].name || audio[j].title || '') > 0)) continue;
+                if (!audio[j].unsupported) return { track: audio[j], pref: prefs[p] };
+                if (!silent) silent = { track: audio[j], pref: prefs[p] };
+            }
+        }
+        return silent;
+    }
+
     return {
         untaggedSidecar: untaggedSidecar,
+        audioPrefs:  audioPrefs,
+        pickAudio:   pickAudio,
         forAudio:    function () { return i18nList(langs); },
         forSubtitle: function () {
             return i18nList([{ code: 'off', name: 'Off (no subtitles)', nameKey: 'lang.off' }].concat(langs));

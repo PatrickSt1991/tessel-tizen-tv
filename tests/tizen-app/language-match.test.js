@@ -180,3 +180,47 @@ test('the subtitle file that names no language is found, a loose or tagged one i
 test('By language stays the default', function () {
     assert.strictEqual(Settings.Settings.get('subtitleFiles'), 'lang');
 });
+
+/* ── The second audio language (issue #273) ───────────────────────────
+ *
+ * A viewer with Portuguese as audio language got a film with English,
+ * French and Spanish tracks in whatever the file marked as default.  The
+ * second language is taken when the first is not in the file. */
+function audio(list) {
+    return list.map(function (t, i) { return { index: i, lang: t[0], name: t[1] || '', unsupported: !!t[2] }; });
+}
+function picked(first, second, tracks) {
+    var r = LanguageList.pickAudio(LanguageList.audioPrefs(first, second), audio(tracks));
+    return r ? r.track.index + ' ' + r.pref : null;
+}
+
+test('the second audio language is taken when the first is not in the file', function () {
+    assert.strictEqual(picked('pt', 'en', [['fre'], ['eng'], ['spa']]), '1 en');
+    assert.strictEqual(picked('pt', 'en', [['eng'], ['por']]), '1 pt', 'the first one goes before it');
+    assert.strictEqual(picked('pt', 'off', [['fre'], ['eng']]), null, 'off: as it was');
+    assert.strictEqual(picked('pt', 'en', [['fre'], ['spa']]), null, 'neither: the file\'s own default');
+});
+
+test('with Auto as the first, the second is the only preference', function () {
+    assert.deepStrictEqual(LanguageList.audioPrefs('', 'en'), ['en']);
+    assert.deepStrictEqual(LanguageList.audioPrefs('', 'off'), []);
+    assert.deepStrictEqual(LanguageList.audioPrefs('PT', 'pt'), ['pt'], 'the same language twice is one');
+    assert.strictEqual(picked('', 'en', [['fre'], ['eng']]), '1 en');
+});
+
+test('a track the TV can decode in the second language goes before a silent one in the first', function () {
+    assert.strictEqual(picked('pt', 'en', [['por', 'DTS-HD', true], ['eng', 'AC3']]), '1 en');
+    assert.strictEqual(picked('pt', 'en', [['por', 'DTS-HD', true], ['por', 'AC3'], ['eng']]), '1 pt');
+    assert.strictEqual(picked('pt', 'en', [['por', 'DTS-HD', true], ['fre']]), '0 pt', 'silent, and said so: the caller decides');
+});
+
+test('the second audio language has its row, its default and its help text', function () {
+    var fs = require('fs'), path = require('path');
+    var root = path.join(__dirname, '../../tizen-app');
+    var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.ok(html.indexOf('data-action="setting-audio-lang2"') > html.indexOf('data-action="setting-audio-lang"'));
+    assert.ok(/audioLang2:\s+'off'/.test(fs.readFileSync(path.join(root, 'js/settings.js'), 'utf8')));
+    assert.strictEqual(LanguageList.forSubtitle2()[0].code, 'off', 'the list it picks from: Off, then the languages, no Auto');
+    var app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+    assert.strictEqual(app.split("Settings.get('audioLang2')").length - 1, 3, 'the row, the TV\'s own tracks and the transcode server\'s');
+});
