@@ -35,8 +35,9 @@ kept on the TV as they are written. If a session ends without the app being
 closed or put in the background, its log is still there at the next start:
 **Settings → Debug logging → Save the log of the session that closed
 unexpectedly** writes it to `tessel-log-<date>-<time>-crash.txt`, named after
-when that session started. The row only shows when there is such a log, and
-the log stays until the app closes unexpectedly again.
+when that session started. The row only shows when there is such a log. The
+last three sessions that ended that way are kept and go into the one file,
+oldest first, so a second crash does not take the place of the first.
 
 The lines are kept in files in the app's own folder, one line added at a
 time. Not in localStorage: the TV's browser engine writes that to disk five

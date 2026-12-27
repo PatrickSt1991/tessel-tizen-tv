@@ -54,10 +54,12 @@ var Debug = (function () {
      * A session keeps its newest KEEP_CHUNKS chunks of KEEP_CHUNK_LINES
      * lines.
      *
-     * Two slots.  A session writes into one; at the next start it is kept
-     * if it ended unexpectedly, and the new session takes the other slot.
-     * A session that ended as it should is written over.  So the last
-     * crash stays there to be saved until the app crashes again.
+     * Four slots.  A session writes into one; at the next start it is kept
+     * if it ended unexpectedly, and the new session takes a free slot.  A
+     * session that ended as it should is written over.  The last
+     * KEEP_CRASHES sessions that ended unexpectedly stay there to be saved:
+     * with one, a second crash, or a session the TV ended without a word,
+     * took the place of the crash that was being asked about (issue #273).
      *
      * Where it is written matters.  localStorage looks written at once,
      * but the browser engine puts it on disk later: five seconds after the
@@ -72,9 +74,11 @@ var Debug = (function () {
     var KEEP_CHUNK_LINES = 50;
     var KEEP_CHUNKS      = 12;
     var KEEP_LINE_CHARS  = 600;
+    var KEEP_SLOTS       = ['a', 'b', 'c', 'd'];
+    var KEEP_CRASHES     = 3;
 
     var keep = { on: false, store: null, slot: 'a', meta: null, chunk: 0, buf: [] };
-    var crashed = null;          // { started, lines } of the session that ended unexpectedly
+    var crashed = [];            // { started, lines } of the sessions that ended unexpectedly, oldest first
 
     function chunkKey(slot, n) { return KEEP_KEY + '_' + slot + '_' + n; }
     function wipeSlot(slot) {
@@ -163,21 +167,25 @@ var Debug = (function () {
             var meta = null;
             try { meta = keep.store.readMeta(); } catch (e) {}
             if (!meta || typeof meta !== 'object') meta = {};
-            var slot  = meta.cur === 'b' ? 'b' : 'a';
-            var crash = (meta.crash === 'a' || meta.crash === 'b') ? meta.crash : '';
-            var last  = meta[slot];
-            if (last && !last.clean) { crash = slot; slot = slot === 'a' ? 'b' : 'a'; }
-            if (crash === slot) crash = '';
-            keep.store.wipe(slot);
-            if (crash && meta[crash]) {
-                var kept = readSlot(crash, meta[crash]);
-                if (kept.length) crashed = { started: meta[crash].started || '', lines: kept };
-                else crash = '';
-            } else {
-                crash = '';
+            var cur = KEEP_SLOTS.indexOf(meta.cur) >= 0 ? meta.cur : 'a';
+            // Newest first.  meta.crash is how a version with one slot for it wrote it.
+            var listed = Array.isArray(meta.crashes) ? meta.crashes : (meta.crash ? [meta.crash] : []);
+            var last = meta[cur];
+            if (last && !last.clean) listed = [cur].concat(listed);
+            var held = [];
+            for (var c = 0; c < listed.length && held.length < KEEP_CRASHES; c++) {
+                var s = listed[c];
+                if (KEEP_SLOTS.indexOf(s) < 0 || held.indexOf(s) >= 0 || !meta[s]) continue;
+                if (s === cur && (!last || last.clean)) continue;
+                var kept = readSlot(s, meta[s]);
+                if (!kept.length) continue;
+                held.push(s);
+                crashed.unshift({ started: meta[s].started || '', lines: kept });
             }
-            keep.meta = { cur: slot, crash: crash };
-            if (crash) keep.meta[crash] = meta[crash];
+            var slot = KEEP_SLOTS.filter(function (x) { return held.indexOf(x) < 0; })[0];
+            keep.store.wipe(slot);
+            keep.meta = { cur: slot, crashes: held };
+            for (var h = 0; h < held.length; h++) keep.meta[held[h]] = meta[held[h]];
             keep.meta[slot] = { started: startedAt.toISOString(), clean: false, first: 0, last: 0 };
             keep.slot = slot;
             keep.store.empty(slot, 0);
@@ -321,17 +329,37 @@ var Debug = (function () {
         return parts.length ? 'mem ' + parts.join(', ') : '';
     }
 
-    /* The session that ended unexpectedly, if one is kept: when it started
-     * (ISO), and its last lines as a text like exportText's. */
-    function crashLog() { return crashed ? { started: crashed.started, lines: crashed.lines.length } : null; }
+    /* The sessions that ended unexpectedly, if any are kept: when the
+     * newest started (ISO), how many lines and sessions there are, and
+     * their last lines as a text like exportText's, oldest session first
+     * so that the text ends on the newest crash. */
+    function crashLog() {
+        if (!crashed.length) return null;
+        var total = 0;
+        for (var i = 0; i < crashed.length; i++) total += crashed[i].lines.length;
+        return { started: crashed[crashed.length - 1].started, lines: total, sessions: crashed.length };
+    }
     function exportCrashText(info) {
-        if (!crashed) return '';
-        var head = ['Tessel debug log of a session that ended unexpectedly',
-                    'exported: ' + new Date().toISOString(),
-                    'started:  ' + crashed.started + ' (line timestamps count seconds from then)'];
-        for (var k in info) if (info[k]) head.push(k + ': ' + info[k]);
-        head.push('lines: ' + crashed.lines.length + ' (the last ones before it ended)');
-        return head.join('\n') + '\n\n' + crashed.lines.join('\n') + '\n';
+        if (!crashed.length) return '';
+        var k, newest = crashed[crashed.length - 1];
+        if (crashed.length === 1) {
+            var head = ['Tessel debug log of a session that ended unexpectedly',
+                        'exported: ' + new Date().toISOString(),
+                        'started:  ' + newest.started + ' (line timestamps count seconds from then)'];
+            for (k in info) if (info[k]) head.push(k + ': ' + info[k]);
+            head.push('lines: ' + newest.lines.length + ' (the last ones before it ended)');
+            return head.join('\n') + '\n\n' + newest.lines.join('\n') + '\n';
+        }
+        var top = ['Tessel debug log of the last ' + crashed.length + ' sessions that ended unexpectedly, oldest first',
+                   'exported: ' + new Date().toISOString()];
+        for (k in info) if (info[k]) top.push(k + ': ' + info[k]);
+        var out = top.join('\n') + '\n';
+        for (var i = 0; i < crashed.length; i++) {
+            out += '\n=== session started ' + crashed[i].started + ' (line timestamps count seconds from then), ' +
+                   crashed[i].lines.length + ' lines, the last ones before it ended ===\n\n' +
+                   crashed[i].lines.join('\n') + '\n';
+        }
+        return out;
     }
 
     /* debug.js loads before i18n.js; the form is wired once the page has
