@@ -1392,6 +1392,7 @@ var Player = (function () {
             if (err) {
                 if (typeof Debug !== 'undefined')
                     Debug.warn('MKV header track list: ' + (err.message || err));
+                loadMkvWholeIfNeeded(null);
                 return;
             }
             containerTracks = tracks;
@@ -1405,6 +1406,7 @@ var Player = (function () {
                              ' subtitle track(s)' +
                              (layout && layout.size > 0 ? ', file ' + Math.round(layout.size / 1048576) + ' MB' : ''));
             emit('onsubsupdated');      // re-render the CC menu if it's open
+            loadMkvWholeIfNeeded(layout);
         });
     }
 
@@ -2047,8 +2049,10 @@ var Player = (function () {
      * which renders without seeking the playhead. */
     var lastExtractToken = 0;
     var activeEmbeddedSubExtraction = null;
+    var wholeMkvPending = null;     // { url, file }: an MKV on a drive whose header is being read
     function cancelEmbeddedSubExtraction(reason) {
         ++lastExtractToken;
+        wholeMkvPending = null;
         if (activeEmbeddedSubExtraction && activeEmbeddedSubExtraction.cancel) {
             activeEmbeddedSubExtraction.cancel(reason);
         }
@@ -2070,6 +2074,16 @@ var Player = (function () {
                                  'the picked one is read through the cue index');
                 return;
             }
+        }
+
+        if (label === 'MKV') {
+            /* Not read here.  Its tracks come from the header and the one
+             * that is picked is read through the cue index, a few hundred
+             * short reads, as for an MKV over a URL.  Only a file without a
+             * cue index is still loaded whole, and that is known once the
+             * header is in (loadMkvWholeIfNeeded). */
+            wholeMkvPending = { url: url, file: file || null };
+            return;
         }
 
         var token = ++lastExtractToken;
@@ -2141,11 +2155,34 @@ var Player = (function () {
                     if (typeof Debug !== 'undefined') Debug.warn(label + ' incremental sub extract failed: ' + (err.message || err));
                 }
             });
-            return;
         }
+    }
+
+    /* Every text track of an MKV on a drive at once, by loading the file
+     * whole: for a file of up to 200 MB that has no cue index, where no
+     * track can be read on its own.  It was done for every MKV at every
+     * open, which filled 200 MB of memory to make what the cue index gives
+     * for a few hundred short reads, and with a size check that could be
+     * missed took a whole film in (issue #273). */
+    function loadMkvWholeIfNeeded(layout) {
+        var pending = wholeMkvPending;
+        wholeMkvPending = null;
+        if (!pending || typeof MkvSubs === 'undefined' || !MkvSubs.extract) return;
+        if (layout) {
+            if (layout.cuesPos >= 0 || layout.cuesElementPos >= 0) return;      // read per track, when picked
+            if (!containerSubTracks.some(containerSubExtractable)) return;      // no text in it to read
+        }
+        if (typeof Debug !== 'undefined')
+            Debug.player('MKV ' + (layout ? 'has no cue index' : 'header not read') +
+                         ': its text tracks are read by loading the file whole, if it is small');
+        loadMkvWhole(pending.url, pending.file);
+    }
+    function loadMkvWhole(url, file) {
+        var label = 'MKV';
+        var token = ++lastExtractToken;
         /* The handle is kept: leaving the player stops the load.  The size
          * comes from the file itself where there is one. */
-        activeEmbeddedSubExtraction = extractor.extract(url, function (err, subs) {
+        activeEmbeddedSubExtraction = MkvSubs.extract(url, function (err, subs) {
             if (token !== lastExtractToken) return;
             activeEmbeddedSubExtraction = null;
             if (err) {
@@ -2161,7 +2198,7 @@ var Player = (function () {
 
             var remaining = subs.length;
             subs.forEach(function (s, i) {
-                extractor.writeSrtToTmp(s.srt, 'track' + i + '_' + (s.lang || 'unk'), function (werr, rec) {
+                MkvSubs.writeSrtToTmp(s.srt, 'track' + i + '_' + (s.lang || 'unk'), function (werr, rec) {
                     remaining--;
                     if (token !== lastExtractToken) return;
                     if (werr || !rec) {
