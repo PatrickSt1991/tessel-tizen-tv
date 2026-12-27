@@ -45,3 +45,9 @@ seconds after the first change and then at most once a minute, and an app the
 TV ends loses the rest. The first line of a log says where it was kept
 (`log kept in file`); `localStorage` there means the folder could not be
 written, and the last minute before a crash may be missing.
+
+The same goes for everything else the app remembers (settings, servers,
+favourites, what was watched): `js/durable-store.js` keeps each entry as a
+file as well and puts back what localStorage lost. The first line of a log
+says so too: `storage also kept in files`, with the number of entries put
+back when there were any, or `storage in localStorage only` and why.

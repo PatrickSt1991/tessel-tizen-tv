@@ -416,7 +416,8 @@ var Debug = (function () {
     send('BOOT',
          'Tessel starting; UA=' + navigator.userAgent +
          '; href=' + location.href +
-         '; log kept in ' + (keep.on ? keep.store.name : 'memory only'));
+         '; log kept in ' + (keep.on ? keep.store.name : 'memory only') +
+         (typeof DurableStore !== 'undefined' ? '; ' + DurableStore.status() : ''));
 
     return {
         send: send,

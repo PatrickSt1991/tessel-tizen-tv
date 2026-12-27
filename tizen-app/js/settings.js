@@ -138,35 +138,6 @@ var Settings = (function () {
     };
     var cache = null;
 
-    /* localStorage is on disk some time after setItem returns: five
-     * seconds after the first change, then at most once a minute.  An app
-     * the TV ends in between starts again with the old settings, which is
-     * how "subtitles off", set just before a crash, was on again after it
-     * (issue #273).  So every save also goes to a file in the app's own
-     * folder, which is with the system once it is closed.
-     *
-     * Each save is stamped, in the file and in localStorage.  At start the
-     * file is taken only when its stamp is the newer one: then
-     * localStorage lost a save.  A backup restored into localStorage
-     * leaves the stamp alone and so is not overruled. */
-    var KEY_AT = KEY + '_at';
-    var FILE   = 'wgt-private/tessel-settings.json';
-    var savedAt = 0;
-    function fileRead() {
-        try {
-            var h = tizen.filesystem.openFile(FILE, 'r'), text;
-            try { text = h.readString(); } finally { h.close(); }
-            var kept = JSON.parse(text);
-            return (kept && typeof kept === 'object' && kept.settings && typeof kept.settings === 'object') ? kept : null;
-        } catch (e) { return null; }
-    }
-    function fileWrite(at) {
-        try {
-            var h = tizen.filesystem.openFile(FILE, 'w');
-            try { h.writeString(JSON.stringify({ at: at, settings: cache })); } finally { h.close(); }
-        } catch (e) {}
-    }
-
     function load() {
         if (cache) return cache;
         var stored = {};
@@ -174,16 +145,6 @@ var Settings = (function () {
             var raw = localStorage.getItem(KEY);
             stored = raw ? JSON.parse(raw) : {};
         } catch (e) { stored = {}; }
-        try { savedAt = Number(localStorage.getItem(KEY_AT)) || 0; } catch (e) { savedAt = 0; }
-        var kept = fileRead();
-        if (kept && Number(kept.at) > savedAt) {
-            stored  = kept.settings;
-            savedAt = Number(kept.at);
-            try {
-                localStorage.setItem(KEY, JSON.stringify(stored));
-                localStorage.setItem(KEY_AT, String(savedAt));
-            } catch (e) {}
-        }
         // Build from defaults so newly-added keys always have a value, even
         // when the stored blob predates them.
         cache = {};
@@ -191,13 +152,10 @@ var Settings = (function () {
             cache[k] = (stored && k in stored) ? stored[k] : defaults[k];
         return cache;
     }
+    /* Kept through a crash by durable-store.js, like everything else in
+     * localStorage. */
     function save() {
-        savedAt = Math.max(Date.now(), savedAt + 1);      // also when the TV's clock went back
-        try {
-            localStorage.setItem(KEY, JSON.stringify(cache));
-            localStorage.setItem(KEY_AT, String(savedAt));
-        } catch (e) {}
-        fileWrite(savedAt);
+        try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) {}
     }
     function get(k)     { return load()[k]; }
     function setItem(k, v) { load(); cache[k] = v; save(); }
