@@ -305,6 +305,22 @@ var Debug = (function () {
     }
     function lineCount() { return lines.length; }
 
+    /* How much memory is left, for a line in the log: the TV's own count
+     * and the script heap.  An app the TV ends for want of memory leaves
+     * nothing else behind to tell (issue #273).  '' where neither is told. */
+    function memory() {
+        var parts = [], mb = 1048576;
+        try {
+            var free = tizen.systeminfo.getAvailableMemory(), all = tizen.systeminfo.getTotalMemory();
+            if (free >= 0) parts.push('free ' + Math.round(free / mb) + (all > 0 ? ' of ' + Math.round(all / mb) : '') + ' MB');
+        } catch (e) {}
+        try {
+            var heap = performance.memory.usedJSHeapSize;
+            if (heap > 0) parts.push('heap ' + Math.round(heap / mb) + ' MB');
+        } catch (e) {}
+        return parts.length ? 'mem ' + parts.join(', ') : '';
+    }
+
     /* The session that ended unexpectedly, if one is kept: when it started
      * (ISO), and its last lines as a text like exportText's. */
     function crashLog() { return crashed ? { started: crashed.started, lines: crashed.lines.length } : null; }
@@ -380,7 +396,7 @@ var Debug = (function () {
         view: view, action: action,
         player: player, browse: browse, key: key,
         configure: configure, getConfig: getConfig,
-        exportText: exportText, lineCount: lineCount,
+        exportText: exportText, lineCount: lineCount, memory: memory,
         crashLog: crashLog, exportCrashText: exportCrashText, endsCleanly: endsCleanly,
         get enabled() { return cfg.enabled; }
     };

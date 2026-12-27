@@ -242,3 +242,29 @@ test('storage that refuses to write leaves the log in memory', function () {
     assert.ok(/still logged/.test(a.Debug.exportText({})));
     assert.strictEqual(a.Debug.crashLog(), null);
 });
+
+/* An app the TV ends for want of memory says nothing on its way out: the
+ * log has to have said it before (issue #273). */
+test('memory() gives the TV\'s free memory and the heap, or nothing where neither is told', function () {
+    var a = start(makeStore());
+    assert.strictEqual(a.Debug.memory(), '');
+
+    var disk = makeDisk();
+    disk.openFile = function () { throw new Error('no files here'); };
+    var events = {};
+    var sandbox = {
+        module: { exports: {} }, console: { log: function () {}, error: function () {} },
+        localStorage: makeStore(),
+        document: { readyState: 'complete', addEventListener: function () {}, getElementById: function () { return null; } },
+        window: { addEventListener: function (n, f) { events[n] = f; } },
+        navigator: { userAgent: 'test' }, location: { href: 'file:///index.html' },
+        XMLHttpRequest: function () {}, Image: function () {},
+        tizen: { filesystem: disk, systeminfo: {
+            getAvailableMemory: function () { return 412 * 1048576; },
+            getTotalMemory:     function () { return 2048 * 1048576; } } },
+        performance: { memory: { usedJSHeapSize: 37 * 1048576 } }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(SRC, sandbox);
+    assert.strictEqual(sandbox.module.exports.memory(), 'mem free 412 of 2048 MB, heap 37 MB');
+});

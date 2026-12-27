@@ -1109,7 +1109,9 @@ var Player = (function () {
                 if (typeof Debug !== 'undefined' && now - avLastDebugT > 5000) {
                     var stuck = (s === 'PLAYING' && t === avLastDebugPos) ?
                         (avBufferingActive ? ' (BUFFERING)' : ' (NOT ADVANCING — unsupported codec)') : '';
-                    Debug.player('AV progress state=' + s + ' time=' + t + 'ms dur=' + d + 'ms' + stuck);
+                    var mem = Debug.memory ? Debug.memory() : '';
+                    Debug.player('AV progress state=' + s + ' time=' + t + 'ms dur=' + d + 'ms' + stuck +
+                                 (mem ? ' ' + mem : ''));
                     avLastDebugT = now; avLastDebugPos = t;
                 }
                 /* Watchdog: AVPlay sometimes reports PLAYING for a local
@@ -1400,7 +1402,8 @@ var Player = (function () {
             containerSubTracks = tracks.filter(MkvSubs.isSubtitleTrack);
             if (typeof Debug !== 'undefined')
                 Debug.player('MKV header declares ' + containerSubTracks.length +
-                             ' subtitle track(s)');
+                             ' subtitle track(s)' +
+                             (layout && layout.size > 0 ? ', file ' + Math.round(layout.size / 1048576) + ' MB' : ''));
             emit('onsubsupdated');      // re-render the CC menu if it's open
         });
     }

@@ -5322,15 +5322,28 @@
         // undecodable but a decodable one exists.
         if (!target && active && active.unsupported) target = firstSupported(audio);
 
-        if (target && (!active || target.index !== active.index)) {
+        var switching = !!(target && (!active || target.index !== active.index));
+        /* What there was to choose from and why this came out of it, also
+         * when nothing is switched: "it opens in the wrong language" could
+         * not be answered from a log that only spoke up for a switch
+         * (issue #273). */
+        if (typeof Debug !== 'undefined') {
+            Debug.player('audio pref ' + (pref || 'auto') + ': ' + audio.map(function (t) {
+                return '[' + t.index + '] ' + (t.name || '?') + ' (' + (t.lang || 'no language') + ')' +
+                       (t.active ? ' playing' : '') + (t.unsupported ? ' undecodable' : '') +
+                       (langMatches(t) ? ' matches' : '');
+            }).join(' / ') + ' → ' +
+            (switching ? 'switching to [' + target.index + ']'
+                       : target ? 'already on the track wanted'
+                       : pref ? 'no track in that language, left as the TV opened it'
+                              : 'no preference, left as the TV opened it'));
+        }
+        if (switching) {
             Player.setAudioTrack(target.index);
             if (active && active.unsupported && !target.unsupported)
                 UI.toast(target.codec && active.codec
                     ? I18n.t('audio.switched', target.codec, active.codec)
                     : I18n.t('audio.switchedGeneric'));
-            if (typeof Debug !== 'undefined')
-                Debug.player('chooseAudioTrack → ' + target.name +
-                             ' (active was ' + (active ? active.name : 'none') + ')');
         }
 
         // If we still can't get a decodable track, tell the user why it's silent.
