@@ -3695,6 +3695,8 @@
         document.getElementById('osd-bottom').classList.add('hidden');
         stopOnlineSubsSearch();
         document.getElementById('track-menu').classList.add('hidden');
+        document.getElementById('more-menu').classList.add('hidden');
+        document.getElementById('btn-more').classList.remove('is-open');
         hideSpinner();
         clearInterval(openWatchdog);
 

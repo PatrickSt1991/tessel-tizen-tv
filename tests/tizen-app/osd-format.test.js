@@ -102,6 +102,9 @@ test('the More menu is a panel of the player: the cursor stays in it, RETURN clo
     assert.match(close, /getElementById\('more-menu'\)\.classList\.add\('hidden'\)/);
     var hide = app.slice(app.indexOf('function scheduleOSDHide('), app.indexOf('function flashOSD('));
     assert.match(hide, /if \(isUp\('more-menu'\)\) \{ scheduleOSDHide\(\); return; \}/);
+    // An error takes the panel away with the bar: only its own button is left.
+    var err = app.slice(app.indexOf('function showError('), app.indexOf('clearInterval(openWatchdog)', app.indexOf('function showError(')));
+    assert.match(err, /getElementById\('more-menu'\)\.classList\.add\('hidden'\)/);
     var open = app.slice(app.indexOf('function openMoreMenu('), app.indexOf('/* \u2500\u2500 Shuffle'));
     assert.ok(open.indexOf('rememberMenuOpener()') > 0, 'the cursor goes back to More afterwards');
 });
