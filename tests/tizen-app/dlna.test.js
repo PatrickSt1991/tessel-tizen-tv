@@ -147,8 +147,8 @@ test('the player gets the folder\'s video and audio, each with its cover', funct
         { kind: 'audio', title: 'Song', url: 'http://s/3.mp3', art: 'http://s/c.jpg' }
     ]));
     assert.deepStrictEqual(pl, [
-        { uri: 'http://s/1.mkv', title: 'Film', art: 'http://s/a.jpg', tagSrc: null, subtitles: [] },
-        { uri: 'http://s/3.mp3', title: 'Song', art: 'http://s/c.jpg', tagSrc: 'http://s/3.mp3', subtitles: [] }
+        { uri: 'http://s/1.mkv', title: 'Film', art: 'http://s/a.jpg', tagSrc: null, subtitles: [], from: 'dlna' },
+        { uri: 'http://s/3.mp3', title: 'Song', art: 'http://s/c.jpg', tagSrc: 'http://s/3.mp3', subtitles: [], from: 'dlna' }
     ]);
 });
 
@@ -458,4 +458,58 @@ test('a hidden server is marked on its row and stays hidden by id, wherever it a
     var c = li(); D.markServerRow(c, plex);
     assert.strictEqual(c.dataset.dlnaHidden, undefined);
     assert.deepStrictEqual(JSON.parse(store.tessel_dlna_hidden_v1), []);
+});
+
+/* ── Issue #226: a film deleted on the server ────────────────────────── */
+function loadDlnaWithXhr(answer) {
+    var asked = [];
+    function Xhr() { this.headers = {}; this.readyState = 0; this.status = 0; }
+    Xhr.prototype.open = function (m, u) { this.method = m; this.url = u; };
+    Xhr.prototype.setRequestHeader = function (k, v) { this.headers[k] = v; };
+    Xhr.prototype.abort = function () { this.aborted = true; };
+    Xhr.prototype.send = function () { asked.push(this); answer(this); };
+    var sandbox = {
+        module: { exports: {} },
+        FileTypes: require('../../tizen-app/js/filetypes.js'),
+        XMLHttpRequest: Xhr
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../tizen-app/js/dlna.js'), 'utf8'), sandbox);
+    return { D: sandbox.module.exports, asked: asked };
+}
+
+test('a file the server answers 404 or 410 for is gone; one byte is asked and the answer dropped', function () {
+    [404, 410].forEach(function (status) {
+        var l = loadDlnaWithXhr(function (x) { x.readyState = 2; x.status = status; x.onreadystatechange(); });
+        var said = [];
+        l.D.gone('http://s/1.mkv', function (is) { said.push(is); });
+        assert.deepStrictEqual(said, [true]);
+        assert.strictEqual(l.asked[0].method, 'GET');
+        assert.strictEqual(l.asked[0].headers.Range, 'bytes=0-0');
+        assert.strictEqual(l.asked[0].aborted, true);
+    });
+});
+
+test('a file that is there, a server error and a server that does not answer all leave the film listed', function () {
+    [200, 206, 500, 503, 0].forEach(function (status) {
+        var l = loadDlnaWithXhr(function (x) { x.readyState = 2; x.status = status; x.onreadystatechange(); });
+        var said = [];
+        l.D.gone('http://s/1.mkv', function (is) { said.push(is); });
+        assert.deepStrictEqual(said, [false], 'HTTP ' + status);
+    });
+    ['onerror', 'ontimeout'].forEach(function (how) {
+        var l = loadDlnaWithXhr(function (x) { x[how](); });
+        var said = [];
+        l.D.gone('http://s/1.mkv', function (is) { said.push(is); });
+        assert.deepStrictEqual(said, [false], how);
+    });
+});
+
+test('the answer is given once, also when the request goes on to end after it', function () {
+    var l = loadDlnaWithXhr(function (x) {
+        x.readyState = 2; x.status = 404; x.onreadystatechange();
+        x.readyState = 4; x.onreadystatechange(); x.onerror();
+    });
+    var n = 0;
+    l.D.gone('http://s/1.mkv', function () { n++; });
+    assert.strictEqual(n, 1);
 });

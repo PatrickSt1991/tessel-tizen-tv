@@ -14,10 +14,13 @@ var HTML = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
 
 test('the bar with the player controls names the keys, in every language', function () {
     var bar = HTML.slice(HTML.indexOf('id="osd-bottom"'), HTML.indexOf('id="track-menu"'));
-    var keys = bar.slice(bar.indexOf('class="osd-keys"'));
-    assert.ok(bar.indexOf('class="osd-keys"') > bar.indexOf('class="controls"'), 'below the buttons');
+    // Between the two times since 1.65.0 (issue #226), not in a row of
+    // their own under the buttons; RETURN went, to fit there.
+    var keys = bar.slice(bar.indexOf('class="osd-keys"'), bar.indexOf('id="time-duration"'));
+    assert.ok(bar.indexOf('id="time-current"') < bar.indexOf('class="osd-keys"'), 'after the position');
+    assert.ok(bar.indexOf('id="time-duration"') < bar.indexOf('class="controls"'), 'above the buttons');
     var named = (keys.match(/data-i18n="([^"]+)"/g) || []).map(function (m) { return m.slice(11, -1); });
-    assert.deepStrictEqual(named, ['hint.seek', 'hint.controls', 'hint.select', 'hint.back']);
+    assert.deepStrictEqual(named, ['hint.seek', 'hint.controls', 'hint.select']);
     fs.readdirSync(path.join(APP, 'i18n')).forEach(function (f) {
         var t = JSON.parse(fs.readFileSync(path.join(APP, 'i18n', f), 'utf8'));
         named.forEach(function (k) { assert.ok(t[k], f + ' has ' + k); });

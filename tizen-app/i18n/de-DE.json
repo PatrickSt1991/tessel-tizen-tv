@@ -610,5 +610,16 @@
   "osub.login": "Dieser Schlüssel kann ohne Konto nichts herunterladen: Auf opensubtitles.com anonyme Downloads dafür erlauben",
   "osub.quota": "Für heute sind keine Downloads mehr übrig. Weiter geht es um {0}",
   "osub.busy": "OpenSubtitles.com ist ausgelastet. Bitte gleich noch einmal versuchen",
-  "osub.unreachable": "OpenSubtitles.com war nicht erreichbar ({0})"
+  "osub.unreachable": "OpenSubtitles.com war nicht erreichbar ({0})",
+  "settings.networkBuffer": "Netzwerkpuffer",
+  "networkBuffer.auto": "TV-Standard",
+  "settings.desc.networkBuffer": "Wie viele Sekunden eines Videos aus dem Netzwerk der TV vorausliest, bevor er abspielt und bevor er nach einer Ladepause weiterspielt. Ein größerer Puffer kann bei großen 4K-Dateien helfen, die über das Netzwerk ruckeln, und lässt ein Video etwas später starten. TV-Standard überlässt es dem TV. Nicht jeder TV hält sich daran.",
+  "player.audioSubs": "Audio & Untertitel",
+  "player.speedShort": "Tempo",
+  "player.picture": "Bild",
+  "player.more": "Mehr",
+  "more.info": "Datei- und Streaminfo",
+  "osd.subsOff": "Untertitel aus",
+  "repeat.shortAll": "Alle",
+  "repeat.shortOne": "Eine"
 }

@@ -615,5 +615,16 @@
   "osub.login": "This key can’t download without an account: allow anonymous downloads for it on opensubtitles.com",
   "osub.quota": "No downloads left today. The count starts again at {0}",
   "osub.busy": "OpenSubtitles.com is busy. Try again in a moment",
-  "osub.unreachable": "OpenSubtitles.com could not be reached ({0})"
+  "osub.unreachable": "OpenSubtitles.com could not be reached ({0})",
+  "settings.networkBuffer": "Network buffer",
+  "networkBuffer.auto": "TV default",
+  "settings.desc.networkBuffer": "How many seconds of a video from the network the TV reads ahead before it plays, and before it plays on after the picture stopped to load. A larger buffer can help with large 4K files that stutter over the network, and makes a video start a little later. TV default leaves it to the TV. Not every TV follows it.",
+  "player.audioSubs": "Audio & Subtitles",
+  "player.speedShort": "Speed",
+  "player.picture": "Picture",
+  "player.more": "More",
+  "more.info": "File and stream info",
+  "osd.subsOff": "Subs off",
+  "repeat.shortAll": "All",
+  "repeat.shortOne": "One"
 }

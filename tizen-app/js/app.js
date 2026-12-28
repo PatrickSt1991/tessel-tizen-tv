@@ -47,6 +47,7 @@
         // transcode server (a URL; a USB File wouldn't survive JSON).
         if (typeof item.tagSrc === 'string') entry.tagSrc = item.tagSrc;
         if (typeof item.art === 'string') entry.art = item.art;
+        if (item.from === 'dlna') entry.from = 'dlna';
         if (item.width > 0 && item.height > 0) { entry.width = item.width; entry.height = item.height; }
 
         // The same USB file under the name the drive was mounted by last
@@ -367,7 +368,7 @@
     function recentPlaylist() {
         return getRecent().map(function (item) {
             return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
-                     width: item.width, height: item.height };
+                     width: item.width, height: item.height, from: item.from };
         });
     }
 
@@ -555,11 +556,46 @@
         return true;
     }
 
+    /* A film deleted on a DLNA server has nothing to open, and unlike a
+     * file deleted from a share here, the app is not told (issue #226).  So
+     * the server is asked about each card that came from one, at most once
+     * in GONE_ASK_MS: a card whose file the server says it no longer has
+     * comes off Recently Played and so off this row.  A server that is
+     * asleep or away says nothing, and its cards stay. */
+    var GONE_ASK_MS = 300000;
+    var goneAsked = {};             // uri → when its server was last asked
+    function dropGoneDlna(items) {
+        if (typeof DLNA === 'undefined' || !DLNA.gone) return;
+        items.forEach(function (c) {
+            var uri = c.item.uri, now = Date.now();
+            if (c.item.from !== 'dlna' && !(DLNA.isServerUrl && DLNA.isServerUrl(uri))) return;
+            if (goneAsked[uri] && now - goneAsked[uri] < GONE_ASK_MS) return;
+            goneAsked[uri] = now;
+            DLNA.gone(uri, function (is) {
+                if (!is) return;
+                if (typeof Debug !== 'undefined') Debug.browse('no longer on its media server: ' + uri);
+                var at = focusedCard(), was = at && at.dataset.uri;
+                removeRecent(uri);
+                if (state.view !== 'home') return;
+                renderContinue();
+                UI.refreshFocusables();
+                // The cursor stays on its card; from the one that went, it
+                // goes to the first that is left.
+                if (!at) return;
+                var cards = document.querySelectorAll('#home-continue .continue-card'), to = null;
+                for (var i = 0; i < cards.length; i++) if (cards[i].dataset.uri === was) to = cards[i];
+                to = to || cards[0] || document.querySelector('.home-tiles .tile');
+                if (to) UI.focusOn(to);
+            });
+        });
+    }
+
     function renderContinue() {
         var wrap = document.getElementById('home-continue-wrap');
         var row  = document.getElementById('home-continue');
         if (!wrap || !row) return;
         var items = continueItems();
+        dropGoneDlna(items);
         // Drawn again only when something changed, so the cursor finds the
         // card it was on when the home screen comes back.
         var sig = JSON.stringify(items.map(function (c) {
@@ -1083,6 +1119,7 @@
             case 'open-track-menu':    openTrackMenu(); break;
             case 'close-track-menu':   closeTrackMenu(); break;
             case 'open-file-info':     toggleFileInfo(); break;
+            case 'open-more-menu':     openMoreMenu(); break;
             case 'close-file-info':    closeTrackMenu(); break;
             case 'setting-ui-lang':       openUiLangPicker(); break;
             case 'setting-start-screen':  openStartScreenPicker(); break;
@@ -1113,6 +1150,7 @@
             case 'setting-time-format':   openTimeFormatPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
             case 'setting-slideshow-interval': openSlideshowPicker(); break;
+            case 'setting-network-buffer': openNetworkBufferPicker(); break;
             case 'setting-subtitle-size':     openSubtitlePicker('subtitleSize',     I18n.t('settings.subSize'),     SubtitleStyle.forSize());     break;
             case 'setting-subtitle-font':     openSubtitlePicker('subtitleFont',     I18n.t('settings.subFont'),     SubtitleStyle.forFont());     break;
             case 'setting-subtitle-color':    openSubtitlePicker('subtitleColor',    I18n.t('settings.subColor'),    SubtitleStyle.forColor());    break;
@@ -2555,7 +2593,13 @@
             if (typeof Debug !== 'undefined') Debug.view('player');
         }
 
-        document.getElementById('osd-title').textContent = title || uri;
+        // "(Genre) Title (Year)" shows as the title, with genre and year
+        // on the line under it; any other name whole (issue #226).
+        var named = OsdFormat.nameParts(title || '');
+        document.getElementById('osd-title').textContent = named ? named.title : (title || uri);
+        var facts = document.getElementById('osd-facts');
+        facts.textContent = named ? named.genre + ' \u00b7 ' + named.year : '';
+        facts.classList.toggle('hidden', !named);
         updateOsdCount();
         osdInfoKnown = false;
         updateOsdHdr(true);
@@ -3132,6 +3176,9 @@
         var a = document.getElementById('osd-audio'), s = document.getElementById('osd-sub');
         a.textContent = audio;
         a.classList.toggle('hidden', !audio);
+        // A video says so too when none shows (issue #226): the badge is
+        // there before and after, and does not come and go.
+        if (!sub && !clear && !state.playingIsAudio) sub = I18n.t('osd.subsOff');
         // A drawing in place of a word like "SUB", which is no language's.
         s.innerHTML = sub ? Icons.svg('captions') + escapeHtml(sub) : '';
         s.classList.toggle('hidden', !sub);
@@ -3376,6 +3423,10 @@
         if (visible && wasHidden && osdInfoReady()) updateOsdHdr(false);
         document.getElementById('osd-top').classList.toggle('hidden', !visible);
         document.getElementById('osd-bottom').classList.toggle('hidden', !visible);
+        if (!visible) {
+            document.getElementById('more-menu').classList.add('hidden');
+            document.getElementById('btn-more').classList.remove('is-open');
+        }
         if (visible) {
             UI.refreshFocusables();
             // Auto-focus the play-pause button when the OSD first appears, so
@@ -3441,7 +3492,7 @@
         // it left: no second offer until the chapter is really behind us.
         if (!seg) skip.taken = null;
         var inTheWay = state.view !== 'player' || state.background ||
-                       isUp('osd-bottom') || isUp('track-menu') || isUp('file-info') ||
+                       isUp('osd-bottom') || isUp('track-menu') || isUp('file-info') || isUp('more-menu') ||
                        isUp('picker') || isUp('error-overlay');
         if (!seg || seg === skip.taken || skip.expired || inTheWay) { paintSkipOffer(null); return; }
         if (!skip.until) skip.until = Date.now() + SKIP_OFFER_MS;
@@ -3474,6 +3525,8 @@
         clearTimeout(osdHideTimer);
         osdHideTimer = setTimeout(function () {
             if (Player.state() === 'PAUSED') return;
+            // The More menu hangs above its button: the bar stays under it.
+            if (isUp('more-menu')) { scheduleOSDHide(); return; }
             showOSD(false);
         }, 5000);
     }
@@ -3642,6 +3695,8 @@
         document.getElementById('osd-bottom').classList.add('hidden');
         stopOnlineSubsSearch();
         document.getElementById('track-menu').classList.add('hidden');
+        document.getElementById('more-menu').classList.add('hidden');
+        document.getElementById('btn-more').classList.remove('is-open');
         hideSpinner();
         clearInterval(openWatchdog);
 
@@ -3951,6 +4006,7 @@
         document.getElementById('setting-show-support-value').textContent  = I18n.t(Settings.get('showSupport') ? 'common.on' : 'common.off');
         document.getElementById('support-block').classList.toggle('hidden', !Settings.get('showSupport'));
         document.getElementById('setting-slideshow-interval-value').textContent = slideshowName(Settings.get('slideshowSeconds'));
+        document.getElementById('setting-network-buffer-value').textContent = networkBufferName(Settings.get('networkBuffer'));
         document.getElementById('setting-subtitle-size-value').textContent     = SubtitleStyle.nameForSize(Settings.get('subtitleSize'));
         document.getElementById('setting-subtitle-font-value').textContent     = SubtitleStyle.nameForFont(Settings.get('subtitleFont'));
         document.getElementById('setting-subtitle-color-value').textContent    = SubtitleStyle.nameForColor(Settings.get('subtitleColor'));
@@ -4466,6 +4522,20 @@
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.slideshow'), slideshowName(val)));
         });
     }
+    /* How far AVPlay reads a network file ahead (issue #226); 0 leaves it
+     * to the TV.  Player.avOpen applies it to the next file opened. */
+    var NETWORK_BUFFER_SECONDS = [0, 5, 10, 20, 30];
+    function networkBufferName(sec) { return sec > 0 ? I18n.t('slideshow.seconds', sec) : I18n.t('networkBuffer.auto'); }
+    function openNetworkBufferPicker() {
+        pickerSetting = 'networkBuffer';
+        openPicker(I18n.t('settings.networkBuffer'), NETWORK_BUFFER_SECONDS.map(function (s) {
+            return { code: s, name: networkBufferName(s) };
+        }), Settings.get('networkBuffer') || 0, function (val) {
+            Settings.set('networkBuffer', val);
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.networkBuffer'), networkBufferName(val)));
+        });
+    }
     function openAutoPlayPicker() {
         pickerSetting = 'autoPlay';
         var cur = Settings.get('autoPlay') ? 'on' : 'off';
@@ -4582,12 +4652,38 @@
     function repeatName(code) {
         return I18n.t(code === 'one' ? 'repeat.one' : code === 'all' ? 'repeat.all' : 'common.off');
     }
+    /* All / One / Off, as the More menu and the mark under the title
+     * write it: beside the word Repeat, "Repeat all" says it twice. */
+    function repeatShort(code) {
+        return I18n.t(code === 'one' ? 'repeat.shortOne' : code === 'all' ? 'repeat.shortAll' : 'common.off');
+    }
+    /* Repeat has no button of its own any more (issue #226): its row in
+     * the More menu says what it is set to, and while it is on a mark in
+     * the line under the title does. */
     function updateRepeatButton() {
-        var btn = document.getElementById('btn-repeat');
-        if (!btn) return;
-        var mode = Settings.get('repeatMode');
-        btn.classList.toggle('repeat-on', mode === 'one' || mode === 'all');
-        btn.classList.toggle('repeat-one', mode === 'one');
+        var mark = document.getElementById('osd-repeat'), value = document.getElementById('more-repeat-value');
+        if (!mark || !value) return;
+        var mode = Settings.get('repeatMode'), on = mode === 'one' || mode === 'all';
+        value.textContent = repeatShort(on ? mode : 'off');
+        mark.innerHTML = on ? Icons.svg('repeat') + escapeHtml(repeatShort(mode)) : '';
+        mark.classList.toggle('hidden', !on);
+    }
+
+    /* ── More (issue #226) ────────────────────────────────────────────
+     * Repeat, shuffle and the file info, in a small panel above the More
+     * button.  OK on a row changes it and the panel stays; RETURN closes
+     * it (closeTrackMenu, as for the other two panels of the player). */
+    function openMoreMenu() {
+        var menu = document.getElementById('more-menu');
+        if (!menu.classList.contains('hidden')) { closeTrackMenu(); return; }
+        closeTrackMenu();
+        rememberMenuOpener();
+        updateRepeatButton();
+        updateShuffleButton();
+        menu.classList.remove('hidden');
+        document.getElementById('btn-more').classList.add('is-open');
+        UI.refreshFocusables();
+        UI.focusOn(menu.querySelector('.more-row'));
     }
 
     /* ── Shuffle (issue #43) ──────────────────────────────────────────
@@ -4628,9 +4724,12 @@
         }
     }
     function updateShuffleButton() {
-        var btn = document.getElementById('btn-shuffle');
-        if (!btn) return;
-        btn.classList.toggle('shuffle-on', !!Settings.get('shuffle'));
+        var mark = document.getElementById('osd-shuffle'), value = document.getElementById('more-shuffle-value');
+        if (!mark || !value) return;
+        var on = !!Settings.get('shuffle');
+        value.textContent = I18n.t(on ? 'common.on' : 'common.off');
+        mark.innerHTML = on ? Icons.svg('shuffle') : '';
+        mark.classList.toggle('hidden', !on);
     }
 
     /* ── Track menu ───────────────────────────────────────────────── */
@@ -4705,7 +4804,7 @@
     var trackMenuReturnTo = null;
     function rememberMenuOpener() {
         var had = document.querySelector('.focused');
-        if (had && !had.closest('#track-menu') && !had.closest('#file-info') && !had.closest('#picker'))
+        if (had && !had.closest('#track-menu') && !had.closest('#file-info') && !had.closest('#more-menu') && !had.closest('#picker'))
             trackMenuReturnTo = had;
     }
     /* Where the cursor and the list were when the CC menu last closed, and
@@ -4923,7 +5022,8 @@
     function closeTrackMenu() {
         stopOnlineSubsSearch();
         var wasOpen = !document.getElementById('track-menu').classList.contains('hidden') ||
-                      !document.getElementById('file-info').classList.contains('hidden');
+                      !document.getElementById('file-info').classList.contains('hidden') ||
+                      !document.getElementById('more-menu').classList.contains('hidden');
         if (!document.getElementById('track-menu').classList.contains('hidden')) {
             trackMenuLeftAt = { uri:    state.playingUri,
                                 row:    focusedTrackRow(),
@@ -4931,6 +5031,8 @@
         }
         document.getElementById('track-menu').classList.add('hidden');
         document.getElementById('file-info').classList.add('hidden');
+        document.getElementById('more-menu').classList.add('hidden');
+        document.getElementById('btn-more').classList.remove('is-open');
         UI.refreshFocusables();
         var back = trackMenuReturnTo; trackMenuReturnTo = null;
         if (wasOpen && back && back.offsetParent !== null && state.view === 'player') UI.focusOn(back);
@@ -5147,7 +5249,8 @@
 
         // Track menu / settings picker open? Routes through normal focus.
         var trackMenuOpen = !document.getElementById('track-menu').classList.contains('hidden') ||
-                            !document.getElementById('file-info').classList.contains('hidden');
+                            !document.getElementById('file-info').classList.contains('hidden') ||
+                            !document.getElementById('more-menu').classList.contains('hidden');
         var pickerOpen    = !document.getElementById('picker').classList.contains('hidden');
         // OSD currently visible? Determines whether keys navigate within OSD
         // or perform seek shortcuts.

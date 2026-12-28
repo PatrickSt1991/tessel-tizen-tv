@@ -242,10 +242,22 @@ var MediaMeta = (function () {
         };
     }
 
+    /* The same for a video a media server lists by its title alone, with
+     * no files beside it to go by (a DLNA folder, issue #226): what TMDB is
+     * asked, or null when nothing is.  folder is the titles of the folders
+     * above it, joined by "/". */
+    function forTitle(title, folder) {
+        if (!enabled() || typeof Tmdb === 'undefined' || !Tmdb.enabled()) return null;
+        // A title has no ending to take off: "Heat.1995.1080p" is all name.
+        var g = Tmdb.guess(String(title || '') + '.mkv', folder);
+        return g ? { info: null, kind: null, art: null, tmdb: g } : null;
+    }
+
     /* Mark a video's row with what was found for it.  locate(fileName)
      * says where a file of the folder is: { uri: for an <img>, src: what
-     * Browser.readHead reads (a Tizen File or an http URL) }. */
-    function tag(li, found, name, locate) {
+     * Browser.readHead reads (a Tizen File or an http URL) }.  title, when
+     * given, is shown as it is; otherwise the name without its ending. */
+    function tag(li, found, name, locate, title) {
         if (!found) return;
         var art = found.art && locate(found.art);
         var info = found.info && locate(found.info);
@@ -253,7 +265,7 @@ var MediaMeta = (function () {
         else if (found.tmdb) li.dataset.tmdb = '1';     // its picture is asked for when the row comes near
         li.dataset.meta = '1';
         li.metaFiles = {
-            title: stem(name),
+            title: title || stem(name),
             art:   (art && art.uri) || '',
             info:  info ? { src: info.src || info.uri, key: info.uri || found.info, kind: found.kind } : null,
             tmdb:  found.tmdb || null
@@ -456,6 +468,7 @@ var MediaMeta = (function () {
         pair:      pair,
         parse:     parse,
         forFolder: forFolder,
+        forTitle:  forTitle,
         tag:       tag,
         artUri:    artUri,
         init:      init

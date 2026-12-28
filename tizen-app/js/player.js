@@ -1229,6 +1229,26 @@ var Player = (function () {
         }
     }
 
+    /* How much of a file that comes over the network AVPlay has read
+     * before it plays, and before it plays on after running dry (issue
+     * #226: large 4K remuxes over the network).  Only when Settings →
+     * Playback → Network buffer names a number of seconds; otherwise the
+     * TV's own amount stands.  AVPlay takes it between open and prepare.
+     * Each outcome goes to the debug log. */
+    function avSetNetworkBuffer(path) {
+        var sec = typeof Settings !== 'undefined' ? parseInt(Settings.get('networkBuffer'), 10) : 0;
+        if (!(sec > 0) || !/^https?:\/\//i.test(path)) return;
+        ['PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_FOR_RESUME'].forEach(function (when) {
+            try {
+                av().setBufferingParam(when, 'PLAYER_BUFFER_SIZE_IN_SECOND', sec);
+                if (typeof Debug !== 'undefined') Debug.player('AV buffer ' + when + ' = ' + sec + ' s');
+            } catch (e) {
+                if (typeof Debug !== 'undefined')
+                    Debug.player('AV buffer ' + when + ' refused: ' + (e && (e.message || e.name) || e));
+            }
+        });
+    }
+
     /* onFallback gets a refusal in place of the error listener.  With
      * errorsOnly the no-progress watchdog stays out of it: a live stream
      * that is slow to start is not one the TV cannot play. */
@@ -1252,6 +1272,7 @@ var Player = (function () {
             return;
         }
         avAskUhdDecoder(url);
+        avSetNetworkBuffer(path);
         var subListener = function (duration, text, type, attr) {
             if (typeof Debug !== 'undefined')
                 Debug.player('SUB cb dur=' + duration + ' type=' + type +
