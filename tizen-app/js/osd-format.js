@@ -96,9 +96,18 @@ var OsdFormat = (function () {
         return n.length > SUB_BADGE_MAX ? n.slice(0, SUB_BADGE_MAX - 1) + '\u2026' : n;
     }
 
+    /* A film named "(Genre) Title (Year)", with or without a file ending:
+     * { genre, title, year }, for the line under the title (issue #226).
+     * Any other name: null, and it is shown whole. */
+    function nameParts(name) {
+        var m = /^\s*\(([^()]+)\)\s*(.*\S)\s*\(((?:19|20)\d\d)\)\s*(?:\.[A-Za-z0-9]{2,5})?\s*$/.exec(String(name || ''));
+        if (!m) return null;
+        return { genre: m[1].replace(/^\s+|\s+$/g, ''), title: m[2], year: m[3] };
+    }
+
     return { resolution: resolution, remaining: remaining, percent: percent,
              audioCodec: audioCodec, channels: channels, left: left,
-             langCode: langCode, subtitle: subtitle };
+             langCode: langCode, subtitle: subtitle, nameParts: nameParts };
 })();
 
 // Ignored by the Tizen/browser build; lets Node tests drive the module.

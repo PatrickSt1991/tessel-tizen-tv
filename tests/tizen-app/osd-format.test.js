@@ -43,21 +43,153 @@ test('the playhead in per cent, inside the bar', function () {
     assert.strictEqual(OsdFormat.percent(undefined, undefined), 0);
 });
 
-test('the controls sit in three groups, each button with its action and a drawing or a word', function () {
-    var bar = HTML.slice(HTML.indexOf('class="controls"'), HTML.indexOf('class="osd-keys"'));
+/* Issue #226, SteffenM-DE on 1.64.0: thirteen buttons of much the same
+ * weight in three groups became one row, playback on the left and the
+ * options on the right, with no Stop and with repeat, shuffle and the file
+ * info behind More. */
+test('the controls sit in one row: playback on the left, the options on the right, each with its action and a drawing', function () {
+    var bar = HTML.slice(HTML.indexOf('class="controls"'), HTML.indexOf('id="more-menu"'));
     function actions(group) {
         var from = bar.indexOf('ctrl-group ' + group), to = bar.indexOf('ctrl-group', from + 1);
         var part = bar.slice(from, to < 0 ? bar.length : to), out = [], re = /data-action="([^"]+)"/g, m;
         while ((m = re.exec(part))) out.push(m[1]);
         return out;
     }
-    assert.deepStrictEqual(actions('left'),  ['toggle-repeat', 'toggle-shuffle', 'stop']);
-    assert.deepStrictEqual(actions('main'),  ['prev', 'rewind', 'play-pause', 'forward', 'next']);
-    assert.deepStrictEqual(actions('right'), ['open-track-menu', 'open-speed-picker', 'open-aspect-picker', 'open-file-info']);
+    assert.deepStrictEqual(actions('play'),    ['play-pause', 'rewind', 'forward', 'prev', 'next']);
+    assert.deepStrictEqual(actions('options'), ['open-track-menu', 'open-speed-picker', 'open-aspect-picker', 'open-more-menu']);
+    assert.strictEqual((bar.match(/ctrl-group /g) || []).length, 2);
+    assert.ok(bar.indexOf('class="ctrl-sep"') > bar.indexOf('data-action="forward"') &&
+              bar.indexOf('class="ctrl-sep"') < bar.indexOf('data-action="prev"'), 'a divider before previous and next');
     var icons = [], re = /data-icon="([^"]+)"/g, m;
     while ((m = re.exec(bar))) icons.push(m[1]);
     icons.forEach(function (name) { assert.ok(Icons.has(name), name); });
     assert.ok(!/[⏮⏪▶⏩⏭⏹↻🔀⏸]/.test(bar), 'no media glyphs or emoji left');
+});
+
+test('there is no Stop button, and repeat, shuffle and the file info are rows of the More menu', function () {
+    var osd = HTML.slice(HTML.indexOf('id="osd-bottom"'), HTML.indexOf('id="more-menu"'));
+    ['stop', 'toggle-repeat', 'toggle-shuffle', 'open-file-info'].forEach(function (a) {
+        assert.ok(osd.indexOf('data-action="' + a + '"') < 0, a + ' is not on the bar');
+    });
+    var menu = HTML.slice(HTML.indexOf('id="more-menu"'), HTML.indexOf('<!-- Track selection overlay -->'));
+    var rows = [], re = /class="more-row" data-action="([^"]+)"/g, m;
+    while ((m = re.exec(menu))) rows.push(m[1]);
+    assert.deepStrictEqual(rows, ['toggle-repeat', 'toggle-shuffle', 'open-file-info']);
+    assert.match(menu, /id="more-repeat-value"/);
+    assert.match(menu, /id="more-shuffle-value"/);
+    // The hard keys still stop: only the button went.
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    assert.match(app, /\['stop',\s+ifPlaying\(function \(\) \{ exitPlayer\(\); \}\)\]/);
+});
+
+test('each option names itself and, where it has one, what it is set to', function () {
+    var en = JSON.parse(fs.readFileSync(path.join(APP, 'i18n/en.json'), 'utf8'));
+    assert.strictEqual(en['player.audioSubs'], 'Audio & Subtitles');
+    assert.match(HTML, /data-action="open-track-menu"><span data-icon="captions"><\/span><span class="ctrl-label" data-i18n="player.audioSubs">/);
+    assert.match(HTML, /id="btn-speed"[^>]*><span data-icon="gauge"><\/span><span class="ctrl-label" data-i18n="player.speedShort">[^<]*<\/span><span class="ctrl-value">/);
+    assert.match(HTML, /id="btn-aspect"[^>]*><span data-icon="aspect"><\/span><span class="ctrl-label" data-i18n="player.picture">[^<]*<\/span><span class="ctrl-value">/);
+    assert.match(HTML, /id="btn-more"><span data-icon="more"><\/span><span class="ctrl-label" data-i18n="player.more">/);
+});
+
+test('the More menu is a panel of the player: the cursor stays in it, RETURN closes it, and the bar stays under it', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var ui = fs.readFileSync(path.join(APP, 'js/ui.js'), 'utf8');
+    assert.match(ui, /moreMenu\s+&& !moreMenu\.classList\.contains\('hidden'\)\)\s+scope = moreMenu;/);
+    assert.match(app, /case 'open-more-menu':\s+openMoreMenu\(\); break;/);
+    var keys = app.slice(app.indexOf('var trackMenuOpen ='), app.indexOf('var pickerOpen'));
+    assert.match(keys, /getElementById\('more-menu'\)/, 'Up, Down, OK and RETURN go to the panel');
+    var close = app.slice(app.indexOf('function closeTrackMenu('), app.indexOf('function toggleFileInfo('));
+    assert.match(close, /getElementById\('more-menu'\)\.classList\.add\('hidden'\)/);
+    var hide = app.slice(app.indexOf('function scheduleOSDHide('), app.indexOf('function flashOSD('));
+    assert.match(hide, /if \(isUp\('more-menu'\)\) \{ scheduleOSDHide\(\); return; \}/);
+    var open = app.slice(app.indexOf('function openMoreMenu('), app.indexOf('/* \u2500\u2500 Shuffle'));
+    assert.ok(open.indexOf('rememberMenuOpener()') > 0, 'the cursor goes back to More afterwards');
+});
+
+function loadMarks(settings) {
+    var vm = require('vm');
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var els = {};
+    function el() {
+        var c = {};
+        return { textContent: '', innerHTML: '',
+                 classList: { toggle: function (n, on) { c[n] = !!on; }, has: function (n) { return !!c[n]; } } };
+    }
+    ['osd-repeat', 'more-repeat-value', 'osd-shuffle', 'more-shuffle-value'].forEach(function (id) { els[id] = el(); });
+    var sandbox = {
+        document: { getElementById: function (id) { return els[id]; } },
+        Settings: { get: function (k) { return settings[k]; } },
+        I18n: { t: function (k) { return k; } },
+        Icons: { svg: function (n) { return '<' + n + '>'; } },
+        escapeHtml: function (s) { return s; }
+    };
+    function fn(name) {
+        var at = app.indexOf('function ' + name + '(');
+        return app.slice(at, app.indexOf('\n    }\n', at) + 6);
+    }
+    vm.runInNewContext(fn('repeatShort') + fn('updateRepeatButton') + fn('updateShuffleButton') +
+                       'updateRepeatButton(); updateShuffleButton();', sandbox);
+    return els;
+}
+
+test('nothing is lost: repeat and shuffle show as a mark under the title while they are on', function () {
+    var on = loadMarks({ repeatMode: 'all', shuffle: true });
+    assert.strictEqual(on['osd-repeat'].innerHTML, '<repeat>repeat.shortAll');
+    assert.strictEqual(on['osd-repeat'].classList.has('hidden'), false);
+    assert.strictEqual(on['more-repeat-value'].textContent, 'repeat.shortAll');
+    assert.strictEqual(on['osd-shuffle'].innerHTML, '<shuffle>');
+    assert.strictEqual(on['osd-shuffle'].classList.has('hidden'), false);
+    assert.strictEqual(on['more-shuffle-value'].textContent, 'common.on');
+
+    var one = loadMarks({ repeatMode: 'one', shuffle: false });
+    assert.strictEqual(one['osd-repeat'].innerHTML, '<repeat>repeat.shortOne');
+    assert.strictEqual(one['osd-shuffle'].classList.has('hidden'), true);
+
+    var off = loadMarks({ repeatMode: 'off', shuffle: false });
+    assert.strictEqual(off['osd-repeat'].classList.has('hidden'), true);
+    assert.strictEqual(off['osd-repeat'].innerHTML, '');
+    assert.strictEqual(off['more-repeat-value'].textContent, 'common.off');
+    assert.strictEqual(off['more-shuffle-value'].textContent, 'common.off');
+});
+
+test('a film named "(Genre) Title (Year)" shows its title, with genre and year beside it; any other name whole', function () {
+    assert.deepStrictEqual(OsdFormat.nameParts('(Action) Heat (1995).mkv'), { genre: 'Action', title: 'Heat', year: '1995' });
+    assert.deepStrictEqual(OsdFormat.nameParts('(Sci-Fi) Blade Runner 2049 (2017)'), { genre: 'Sci-Fi', title: 'Blade Runner 2049', year: '2017' });
+    assert.deepStrictEqual(OsdFormat.nameParts(' ( Drama ) The Hours  (2002).m2ts '), { genre: 'Drama', title: 'The Hours', year: '2002' });
+    assert.strictEqual(OsdFormat.nameParts('Heat (1995).mkv'), null);
+    assert.strictEqual(OsdFormat.nameParts('(Action) Heat.mkv'), null);
+    assert.strictEqual(OsdFormat.nameParts('Heat.1995.1080p.BluRay.mkv'), null);
+    assert.strictEqual(OsdFormat.nameParts('(Action) (1995)'), null);
+    assert.strictEqual(OsdFormat.nameParts('(Action) Heat (3020).mkv'), null);
+    assert.strictEqual(OsdFormat.nameParts(''), null);
+    assert.strictEqual(OsdFormat.nameParts(undefined), null);
+});
+
+test('the line under the title: genre, year and the count as text, then the badges, then repeat and shuffle', function () {
+    var top = HTML.slice(HTML.indexOf('id="osd-top"'), HTML.indexOf('id="skip-offer"'));
+    var ids = [], re = /class="(osd-[a-z]+)[^"]*" id="(osd-[a-z]+)"/g, m;
+    while ((m = re.exec(top))) ids.push(m[1] + ' ' + m[2]);
+    assert.deepStrictEqual(ids, ['osd-count osd-facts', 'osd-count osd-count', 'osd-badge osd-res', 'osd-badge osd-hdr',
+                                 'osd-badge osd-audio', 'osd-badge osd-sub', 'osd-mark osd-repeat', 'osd-mark osd-shuffle']);
+    var css = fs.readFileSync(path.join(APP, 'css/style.css'), 'utf8');
+    assert.match(css, /\.osd-badge\.osd-hdr \{ border-color: var\(--warn\); color: var\(--warn\); \}/);
+});
+
+test('a video without subtitles says so in its badge; music has none', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var tracks = app.slice(app.indexOf('function updateOsdTracks('), app.indexOf('function updateNextPrevButtons('));
+    assert.match(tracks, /if \(!sub && !clear && !state\.playingIsAudio\) sub = I18n\.t\('osd\.subsOff'\);/);
+});
+
+test('the sizes are the ones asked for, with margins and no gap, which Chromium 56 lacks on a flex row', function () {
+    var css = fs.readFileSync(path.join(APP, 'css/style.css'), 'utf8');
+    var bar = css.slice(css.indexOf('/* One row (issue #226)'), css.indexOf('/* \u2500\u2500 A picture that is not the default fit'));
+    assert.match(bar, /\.ctrl \{[^}]*width: 76px; height: 76px;/);
+    assert.match(bar, /\.ctrl\.ctrl-text \{[^}]*font-size: var\(--fs-body\);/);
+    assert.ok(!/\bgap\s*:/.test(bar), 'no gap');
+    assert.match(css, /#osd-title \{\s*font-size: 52px;/);
+    assert.match(css, /--fs-body:\s*28px/);
+    assert.match(css, /--fs-min:\s*24px/);
 });
 
 test('play / pause carries both drawings, and the end time has its string everywhere English is the fallback', function () {
@@ -90,9 +222,9 @@ test('the subtitle badge is the language, or a short name where the track has no
     assert.strictEqual(OsdFormat.subtitle('', ''), '');
 });
 
-test('speed and aspect ratio have a drawing before their value, which the app writes beside it', function () {
-    assert.match(HTML, /id="btn-speed"[^>]*><span data-icon="gauge"><\/span><span class="ctrl-value">/);
-    assert.match(HTML, /id="btn-aspect"[^>]*><span data-icon="aspect"><\/span><span class="ctrl-value">/);
+test('speed and aspect ratio have a drawing and a name before their value, which the app writes beside them', function () {
+    assert.match(HTML, /id="btn-speed"[^>]*><span data-icon="gauge"><\/span><span class="ctrl-label"[^>]*>[^<]*<\/span><span class="ctrl-value">/);
+    assert.match(HTML, /id="btn-aspect"[^>]*><span data-icon="aspect"><\/span><span class="ctrl-label"[^>]*>[^<]*<\/span><span class="ctrl-value">/);
     var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
     assert.ok(!/getElementById\('btn-(speed|aspect)'\)\.textContent\s*=/.test(app));
     assert.ok(!/\bbtn\.textContent\s*=/.test(app), 'writing the button itself would take the drawing out');

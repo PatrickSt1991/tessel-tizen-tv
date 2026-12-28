@@ -783,19 +783,35 @@ button:focus { outline: none; }
 .osd-top { padding-right: 320px; }
 
 #osd-title {
-    font-size: 48px;
+    font-size: 52px;
     font-weight: 700;
     line-height: 1.15;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* Under the title: which file of the folder this is, then the badges. */
+/* Under the title, one line: genre and year and which file of the folder
+ * this is as plain text, then the badges, then repeat and shuffle. */
 .osd-badges { margin-top: 10px; }
 .osd-badges > * + * { margin-left: 12px; }
 .osd-count {
-    font-size: var(--fs-min);
+    font-size: var(--fs-body);
     color: var(--fg-mute);
     font-variant-numeric: tabular-nums;
+    vertical-align: bottom;
 }
+/* Two plain texts in a row get a dot between them. */
+.osd-count + .osd-count { margin-left: 0; }
+.osd-count + .osd-count::before { content: '\00b7'; margin-right: 8px; }
+.osd-count.hidden + .osd-count::before { content: none; }
+/* Repeat or shuffle is on: its drawing in the accent, no frame. */
+.osd-mark {
+    display: inline-block;
+    font-size: var(--fs-min);
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+.osd-mark .ic { margin-right: 8px; }
 .osd-badge {
     display: inline-block;
     padding: 0 10px;
@@ -849,7 +865,8 @@ button:focus { outline: none; }
     font-size: var(--fs-body);
     color: var(--fg);
 }
-.time-gap { flex: 1; }
+/* On the right whether or not the key hints are between the two. */
+#time-duration { margin-left: auto; }
 /* How far the scrub has moved, beside the position it started from. */
 .scrub-delta {
     margin-left: 20px;
@@ -857,40 +874,46 @@ button:focus { outline: none; }
     font-weight: 600;
 }
 
-/* Three groups: the outer two share what the middle one leaves, so the
- * transport stays in the centre of the screen whatever their widths. */
+/* One row (issue #226): playback from the left edge, the options from
+ * the right.  Margins between the buttons, not `gap`: Chromium 56 has
+ * none on a flex container. */
 .controls { display: flex; align-items: center; }
 .ctrl-group { display: flex; align-items: center; }
-.ctrl-group.left, .ctrl-group.right { flex: 1 1 0; }
-.ctrl-group.right { justify-content: flex-end; }
+.ctrl-group.options { margin-left: auto; }
 .ctrl-group > * + * { margin-left: 16px; }
-.ctrl-group.main > * + * { margin-left: 28px; }
-/* The key hints under the buttons: muted, they explain and are not
- * something to look at. */
+/* Between seeking and the file before or after this one. */
+.ctrl-sep {
+    width: 2px; height: 44px;
+    margin-left: 28px; margin-right: 12px;
+    background: rgba(255,255,255,.22);
+}
+/* The key hints, between the position and what is left: muted, they
+ * explain and are not something to look at. */
 .osd-keys {
-    margin-top: 22px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
     text-align: center;
     color: var(--fg-mute);
     font-size: var(--fs-min);
 }
 .osd-keys .key { padding: 0 10px; margin: 0 4px 0 18px; }
+.osd-keys .key:first-child { margin-left: 0; }
 
 .ctrl {
-    position: relative;         /* for the "1" on repeat-one */
     background: rgba(255,255,255,.12);
     border: 3px solid transparent;
-    border-radius: 36px;
-    width: 72px; height: 72px;
+    border-radius: 38px;
+    width: 76px; height: 76px;
+    flex: none;
     font-size: var(--fs-body);
     color: var(--fg);
     display: flex; align-items: center; justify-content: center;
 }
-/* The transport beside play / pause: no disc of its own. */
-.ctrl.plain { width: 80px; height: 80px; border-radius: 40px; background: transparent; font-size: 32px; }
+/* Play / pause: the same size as the rest, told apart by its colour. */
 .ctrl.big {
-    width: 112px; height: 112px;
-    border-radius: 56px;
-    font-size: 44px;
+    font-size: 32px;
     background: var(--accent);
     color: var(--focus-fg);
 }
@@ -1073,43 +1096,56 @@ button:focus { outline: none; }
     margin: 0 4px;
 }
 
-/* Word/percentage labels ("Fit", "125%", "INFO") get a pill as wide as the
- * word: at a size that reads from the sofa they do not fit a circle. */
+/* An option: a pill as wide as its words, the name and then what it is
+ * set to ("Speed 1×", "Picture Fit"), so the state shows without opening
+ * anything (issue #226). */
 .ctrl.ctrl-text {
-    width: auto; min-width: 72px;
-    padding: 0 22px;
-    font-size: 26px;
+    width: auto; min-width: 76px;
+    padding: 0 28px;
+    font-size: var(--fs-body);
     font-weight: 600;
     white-space: nowrap;
 }
-.ctrl.ctrl-text .ic { margin-right: 10px; }
+.ctrl.ctrl-text .ic { margin-right: 12px; }
+.ctrl-value { margin-left: 10px; font-weight: 500; color: var(--fg-mute); }
+.ctrl:focus .ctrl-value, .ctrl.focused .ctrl-value { color: var(--focus-mute); }
 
-/* ── Repeat / shuffle / aspect buttons (active state highlight) ──── */
-.ctrl.repeat-on,
-.ctrl.shuffle-on,
+/* ── More: repeat, shuffle and the file info, above the More button ── */
+.more-menu { min-width: 520px; padding: 24px; }
+.more-menu h2 { margin-bottom: 12px; padding-bottom: 0; border-bottom: 0; font-size: var(--fs-min); color: var(--fg-mute); }
+.more-row {
+    display: flex; align-items: center;
+    width: 100%;
+    padding: 16px 20px;
+    border: 0;
+    border-radius: var(--r-row);
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    text-align: left;
+}
+.more-row .ic { margin-right: 18px; }
+/* The button a panel hangs above, while the cursor is in the panel. */
+.ctrl.is-open { background: var(--focus); color: var(--focus-fg); }
+.more-label { flex: 1; }
+.more-value { margin-left: 28px; font-weight: 500; color: var(--fg-mute); }
+.more-row:focus, .more-row.focused { outline: none; background: var(--focus); color: var(--focus-fg); }
+.more-row:focus .more-value, .more-row.focused .more-value { color: var(--focus-mute); }
+
+/* ── A picture that is not the default fit: its pill in the accent ── */
 .ctrl.aspect-on {
     color: var(--accent);
     background: var(--accent-soft);
 }
+.ctrl.aspect-on .ctrl-value { color: var(--accent); }
 /* Switched on and under the cursor: the focus style, with the accent kept. */
-.ctrl.repeat-on:focus,  .ctrl.repeat-on.focused,
-.ctrl.shuffle-on:focus, .ctrl.shuffle-on.focused,
-.ctrl.aspect-on:focus,  .ctrl.aspect-on.focused {
+.ctrl.aspect-on:focus, .ctrl.aspect-on.focused {
     color: var(--focus-accent);
     background: var(--focus);
 }
-.ctrl.repeat-one::after {
-    content: '1';
-    position: absolute;
-    top: -10px; right: -10px;
-    width: 30px; height: 30px;
-    line-height: 30px;
-    text-align: center;
-    background: var(--accent);
-    color: var(--bg);
-    font-size: var(--fs-min); font-weight: 700;
-    border-radius: 50%;
-}
+.ctrl.aspect-on:focus .ctrl-value, .ctrl.aspect-on.focused .ctrl-value { color: var(--focus-accent); }
 
 /* ── Settings view: two panes (issue #226) ───────────────────────── */
 /* The group headers and their groups are siblings in .settings-content,

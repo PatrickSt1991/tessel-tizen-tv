@@ -1119,6 +1119,7 @@
             case 'open-track-menu':    openTrackMenu(); break;
             case 'close-track-menu':   closeTrackMenu(); break;
             case 'open-file-info':     toggleFileInfo(); break;
+            case 'open-more-menu':     openMoreMenu(); break;
             case 'close-file-info':    closeTrackMenu(); break;
             case 'setting-ui-lang':       openUiLangPicker(); break;
             case 'setting-start-screen':  openStartScreenPicker(); break;
@@ -2592,7 +2593,13 @@
             if (typeof Debug !== 'undefined') Debug.view('player');
         }
 
-        document.getElementById('osd-title').textContent = title || uri;
+        // "(Genre) Title (Year)" shows as the title, with genre and year
+        // on the line under it; any other name whole (issue #226).
+        var named = OsdFormat.nameParts(title || '');
+        document.getElementById('osd-title').textContent = named ? named.title : (title || uri);
+        var facts = document.getElementById('osd-facts');
+        facts.textContent = named ? named.genre + ' \u00b7 ' + named.year : '';
+        facts.classList.toggle('hidden', !named);
         updateOsdCount();
         osdInfoKnown = false;
         updateOsdHdr(true);
@@ -3169,6 +3176,9 @@
         var a = document.getElementById('osd-audio'), s = document.getElementById('osd-sub');
         a.textContent = audio;
         a.classList.toggle('hidden', !audio);
+        // A video says so too when none shows (issue #226): the badge is
+        // there before and after, and does not come and go.
+        if (!sub && !clear && !state.playingIsAudio) sub = I18n.t('osd.subsOff');
         // A drawing in place of a word like "SUB", which is no language's.
         s.innerHTML = sub ? Icons.svg('captions') + escapeHtml(sub) : '';
         s.classList.toggle('hidden', !sub);
@@ -3413,6 +3423,10 @@
         if (visible && wasHidden && osdInfoReady()) updateOsdHdr(false);
         document.getElementById('osd-top').classList.toggle('hidden', !visible);
         document.getElementById('osd-bottom').classList.toggle('hidden', !visible);
+        if (!visible) {
+            document.getElementById('more-menu').classList.add('hidden');
+            document.getElementById('btn-more').classList.remove('is-open');
+        }
         if (visible) {
             UI.refreshFocusables();
             // Auto-focus the play-pause button when the OSD first appears, so
@@ -3478,7 +3492,7 @@
         // it left: no second offer until the chapter is really behind us.
         if (!seg) skip.taken = null;
         var inTheWay = state.view !== 'player' || state.background ||
-                       isUp('osd-bottom') || isUp('track-menu') || isUp('file-info') ||
+                       isUp('osd-bottom') || isUp('track-menu') || isUp('file-info') || isUp('more-menu') ||
                        isUp('picker') || isUp('error-overlay');
         if (!seg || seg === skip.taken || skip.expired || inTheWay) { paintSkipOffer(null); return; }
         if (!skip.until) skip.until = Date.now() + SKIP_OFFER_MS;
@@ -3511,6 +3525,8 @@
         clearTimeout(osdHideTimer);
         osdHideTimer = setTimeout(function () {
             if (Player.state() === 'PAUSED') return;
+            // The More menu hangs above its button: the bar stays under it.
+            if (isUp('more-menu')) { scheduleOSDHide(); return; }
             showOSD(false);
         }, 5000);
     }
@@ -4634,12 +4650,38 @@
     function repeatName(code) {
         return I18n.t(code === 'one' ? 'repeat.one' : code === 'all' ? 'repeat.all' : 'common.off');
     }
+    /* All / One / Off, as the More menu and the mark under the title
+     * write it: beside the word Repeat, "Repeat all" says it twice. */
+    function repeatShort(code) {
+        return I18n.t(code === 'one' ? 'repeat.shortOne' : code === 'all' ? 'repeat.shortAll' : 'common.off');
+    }
+    /* Repeat has no button of its own any more (issue #226): its row in
+     * the More menu says what it is set to, and while it is on a mark in
+     * the line under the title does. */
     function updateRepeatButton() {
-        var btn = document.getElementById('btn-repeat');
-        if (!btn) return;
-        var mode = Settings.get('repeatMode');
-        btn.classList.toggle('repeat-on', mode === 'one' || mode === 'all');
-        btn.classList.toggle('repeat-one', mode === 'one');
+        var mark = document.getElementById('osd-repeat'), value = document.getElementById('more-repeat-value');
+        if (!mark || !value) return;
+        var mode = Settings.get('repeatMode'), on = mode === 'one' || mode === 'all';
+        value.textContent = repeatShort(on ? mode : 'off');
+        mark.innerHTML = on ? Icons.svg('repeat') + escapeHtml(repeatShort(mode)) : '';
+        mark.classList.toggle('hidden', !on);
+    }
+
+    /* ── More (issue #226) ────────────────────────────────────────────
+     * Repeat, shuffle and the file info, in a small panel above the More
+     * button.  OK on a row changes it and the panel stays; RETURN closes
+     * it (closeTrackMenu, as for the other two panels of the player). */
+    function openMoreMenu() {
+        var menu = document.getElementById('more-menu');
+        if (!menu.classList.contains('hidden')) { closeTrackMenu(); return; }
+        closeTrackMenu();
+        rememberMenuOpener();
+        updateRepeatButton();
+        updateShuffleButton();
+        menu.classList.remove('hidden');
+        document.getElementById('btn-more').classList.add('is-open');
+        UI.refreshFocusables();
+        UI.focusOn(menu.querySelector('.more-row'));
     }
 
     /* ── Shuffle (issue #43) ──────────────────────────────────────────
@@ -4680,9 +4722,12 @@
         }
     }
     function updateShuffleButton() {
-        var btn = document.getElementById('btn-shuffle');
-        if (!btn) return;
-        btn.classList.toggle('shuffle-on', !!Settings.get('shuffle'));
+        var mark = document.getElementById('osd-shuffle'), value = document.getElementById('more-shuffle-value');
+        if (!mark || !value) return;
+        var on = !!Settings.get('shuffle');
+        value.textContent = I18n.t(on ? 'common.on' : 'common.off');
+        mark.innerHTML = on ? Icons.svg('shuffle') : '';
+        mark.classList.toggle('hidden', !on);
     }
 
     /* ── Track menu ───────────────────────────────────────────────── */
@@ -4757,7 +4802,7 @@
     var trackMenuReturnTo = null;
     function rememberMenuOpener() {
         var had = document.querySelector('.focused');
-        if (had && !had.closest('#track-menu') && !had.closest('#file-info') && !had.closest('#picker'))
+        if (had && !had.closest('#track-menu') && !had.closest('#file-info') && !had.closest('#more-menu') && !had.closest('#picker'))
             trackMenuReturnTo = had;
     }
     /* Where the cursor and the list were when the CC menu last closed, and
@@ -4975,7 +5020,8 @@
     function closeTrackMenu() {
         stopOnlineSubsSearch();
         var wasOpen = !document.getElementById('track-menu').classList.contains('hidden') ||
-                      !document.getElementById('file-info').classList.contains('hidden');
+                      !document.getElementById('file-info').classList.contains('hidden') ||
+                      !document.getElementById('more-menu').classList.contains('hidden');
         if (!document.getElementById('track-menu').classList.contains('hidden')) {
             trackMenuLeftAt = { uri:    state.playingUri,
                                 row:    focusedTrackRow(),
@@ -4983,6 +5029,8 @@
         }
         document.getElementById('track-menu').classList.add('hidden');
         document.getElementById('file-info').classList.add('hidden');
+        document.getElementById('more-menu').classList.add('hidden');
+        document.getElementById('btn-more').classList.remove('is-open');
         UI.refreshFocusables();
         var back = trackMenuReturnTo; trackMenuReturnTo = null;
         if (wasOpen && back && back.offsetParent !== null && state.view === 'player') UI.focusOn(back);
@@ -5199,7 +5247,8 @@
 
         // Track menu / settings picker open? Routes through normal focus.
         var trackMenuOpen = !document.getElementById('track-menu').classList.contains('hidden') ||
-                            !document.getElementById('file-info').classList.contains('hidden');
+                            !document.getElementById('file-info').classList.contains('hidden') ||
+                            !document.getElementById('more-menu').classList.contains('hidden');
         var pickerOpen    = !document.getElementById('picker').classList.contains('hidden');
         // OSD currently visible? Determines whether keys navigate within OSD
         // or perform seek shortcuts.

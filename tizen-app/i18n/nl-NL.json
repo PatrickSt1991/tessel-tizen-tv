@@ -498,5 +498,13 @@
   "settings.desc.skipChapters": "Als een videobestand zijn intro, terugblik of aftiteling als hoofdstuk aangeeft, sla je die met OK over zolang de melding in beeld staat. Werkt alleen bij bestanden met zulke hoofdstukken.",
   "settings.networkBuffer": "Netwerkbuffer",
   "networkBuffer.auto": "Standaard van de tv",
-  "settings.desc.networkBuffer": "Hoeveel seconden van een video via het netwerk de tv vooruit leest voordat hij afspeelt, en voordat hij verdergaat nadat het beeld stilviel om te laden. Een grotere buffer kan helpen bij grote 4K-bestanden die haperen via het netwerk, en laat een video iets later beginnen. Standaard van de tv laat het aan de tv over. Niet elke tv houdt zich eraan."
+  "settings.desc.networkBuffer": "Hoeveel seconden van een video via het netwerk de tv vooruit leest voordat hij afspeelt, en voordat hij verdergaat nadat het beeld stilviel om te laden. Een grotere buffer kan helpen bij grote 4K-bestanden die haperen via het netwerk, en laat een video iets later beginnen. Standaard van de tv laat het aan de tv over. Niet elke tv houdt zich eraan.",
+  "player.audioSubs": "Audio en ondertitels",
+  "player.speedShort": "Snelheid",
+  "player.picture": "Beeld",
+  "player.more": "Meer",
+  "more.info": "Bestands- en streaminfo",
+  "osd.subsOff": "Ondertitels uit",
+  "repeat.shortAll": "Alles",
+  "repeat.shortOne": "Eén"
 }

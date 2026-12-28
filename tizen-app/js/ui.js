@@ -79,11 +79,13 @@ var UI = (function () {
         var picker    = document.getElementById('picker');
         var trackMenu = document.getElementById('track-menu');
         var errorOv   = document.getElementById('error-overlay');
+        var moreMenu  = document.getElementById('more-menu');
 
         var scope = currentView;
         if (picker    && !picker.classList.contains('hidden'))    scope = picker;
         else if (errorOv   && !errorOv.classList.contains('hidden')) scope = errorOv;
         else if (trackMenu && !trackMenu.classList.contains('hidden')) scope = trackMenu;
+        else if (moreMenu  && !moreMenu.classList.contains('hidden'))  scope = moreMenu;
 
         focusable = scope
             ? Array.prototype.slice.call(scope.querySelectorAll(FOCUSABLE_SELECTOR))
