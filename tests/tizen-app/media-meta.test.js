@@ -190,3 +190,45 @@ test('with the setting on a video\'s files are its own, and no row of the list',
         assert.strictEqual(f.hides('toString'), false);
     });
 });
+
+/* ── Issue #226: a media server lists a video by its title ──────────── */
+function withTmdb(on, key, fn) {
+    var asked = [];
+    global.Settings = { get: function (k) { return k === 'showMeta' ? on : undefined; } };
+    global.Tmdb = {
+        enabled: function () { return key; },
+        guess: function (name, folder) { asked.push([name, folder]); return { kind: 'movie', title: 'Heat', year: 1995 }; }
+    };
+    try { fn(asked); } finally { delete global.Settings; delete global.Tmdb; }
+}
+
+test('a DLNA video is looked up at TMDB by its title, whole, with the folders above it', function () {
+    withTmdb(true, true, function (asked) {
+        var f = MediaMeta.forTitle('Heat.1995.1080p', 'Films/Crime');
+        assert.deepStrictEqual(f, { info: null, kind: null, art: null, tmdb: { kind: 'movie', title: 'Heat', year: 1995 } });
+        // The title is all name: nothing after its last dot is taken for an ending.
+        assert.deepStrictEqual(asked, [['Heat.1995.1080p.mkv', 'Films/Crime']]);
+    });
+});
+
+test('without the setting or without a TMDB key a DLNA list stays as it was', function () {
+    withTmdb(false, true, function (asked) {
+        assert.strictEqual(MediaMeta.forTitle('Heat (1995)', ''), null);
+        assert.deepStrictEqual(asked, []);
+    });
+    withTmdb(true, false, function (asked) {
+        assert.strictEqual(MediaMeta.forTitle('Heat (1995)', ''), null);
+        assert.deepStrictEqual(asked, []);
+    });
+});
+
+test('a row tagged by title shows that title, not a name cut at its last dot', function () {
+    var li = { dataset: {} };
+    MediaMeta.tag(li, { info: null, kind: null, art: null, tmdb: { kind: 'movie', title: 'Heat' } }, 'Heat.1995', null, 'Heat.1995');
+    assert.strictEqual(li.metaFiles.title, 'Heat.1995');
+    assert.strictEqual(li.dataset.tmdb, '1');
+    assert.strictEqual(li.dataset.meta, '1');
+    var plain = { dataset: {} };
+    MediaMeta.tag(plain, { info: null, kind: null, art: null, tmdb: {} }, 'Film.mkv', null);
+    assert.strictEqual(plain.metaFiles.title, 'Film');
+});

@@ -47,6 +47,7 @@
         // transcode server (a URL; a USB File wouldn't survive JSON).
         if (typeof item.tagSrc === 'string') entry.tagSrc = item.tagSrc;
         if (typeof item.art === 'string') entry.art = item.art;
+        if (item.from === 'dlna') entry.from = 'dlna';
         if (item.width > 0 && item.height > 0) { entry.width = item.width; entry.height = item.height; }
 
         // The same USB file under the name the drive was mounted by last
@@ -367,7 +368,7 @@
     function recentPlaylist() {
         return getRecent().map(function (item) {
             return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
-                     width: item.width, height: item.height };
+                     width: item.width, height: item.height, from: item.from };
         });
     }
 
@@ -555,11 +556,46 @@
         return true;
     }
 
+    /* A film deleted on a DLNA server has nothing to open, and unlike a
+     * file deleted from a share here, the app is not told (issue #226).  So
+     * the server is asked about each card that came from one, at most once
+     * in GONE_ASK_MS: a card whose file the server says it no longer has
+     * comes off Recently Played and so off this row.  A server that is
+     * asleep or away says nothing, and its cards stay. */
+    var GONE_ASK_MS = 300000;
+    var goneAsked = {};             // uri → when its server was last asked
+    function dropGoneDlna(items) {
+        if (typeof DLNA === 'undefined' || !DLNA.gone) return;
+        items.forEach(function (c) {
+            var uri = c.item.uri, now = Date.now();
+            if (c.item.from !== 'dlna' && !(DLNA.isServerUrl && DLNA.isServerUrl(uri))) return;
+            if (goneAsked[uri] && now - goneAsked[uri] < GONE_ASK_MS) return;
+            goneAsked[uri] = now;
+            DLNA.gone(uri, function (is) {
+                if (!is) return;
+                if (typeof Debug !== 'undefined') Debug.browse('no longer on its media server: ' + uri);
+                var at = focusedCard(), was = at && at.dataset.uri;
+                removeRecent(uri);
+                if (state.view !== 'home') return;
+                renderContinue();
+                UI.refreshFocusables();
+                // The cursor stays on its card; from the one that went, it
+                // goes to the first that is left.
+                if (!at) return;
+                var cards = document.querySelectorAll('#home-continue .continue-card'), to = null;
+                for (var i = 0; i < cards.length; i++) if (cards[i].dataset.uri === was) to = cards[i];
+                to = to || cards[0] || document.querySelector('.home-tiles .tile');
+                if (to) UI.focusOn(to);
+            });
+        });
+    }
+
     function renderContinue() {
         var wrap = document.getElementById('home-continue-wrap');
         var row  = document.getElementById('home-continue');
         if (!wrap || !row) return;
         var items = continueItems();
+        dropGoneDlna(items);
         // Drawn again only when something changed, so the cursor finds the
         // card it was on when the home screen comes back.
         var sig = JSON.stringify(items.map(function (c) {
@@ -1113,6 +1149,7 @@
             case 'setting-time-format':   openTimeFormatPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
             case 'setting-slideshow-interval': openSlideshowPicker(); break;
+            case 'setting-network-buffer': openNetworkBufferPicker(); break;
             case 'setting-subtitle-size':     openSubtitlePicker('subtitleSize',     I18n.t('settings.subSize'),     SubtitleStyle.forSize());     break;
             case 'setting-subtitle-font':     openSubtitlePicker('subtitleFont',     I18n.t('settings.subFont'),     SubtitleStyle.forFont());     break;
             case 'setting-subtitle-color':    openSubtitlePicker('subtitleColor',    I18n.t('settings.subColor'),    SubtitleStyle.forColor());    break;
@@ -3951,6 +3988,7 @@
         document.getElementById('setting-show-support-value').textContent  = I18n.t(Settings.get('showSupport') ? 'common.on' : 'common.off');
         document.getElementById('support-block').classList.toggle('hidden', !Settings.get('showSupport'));
         document.getElementById('setting-slideshow-interval-value').textContent = slideshowName(Settings.get('slideshowSeconds'));
+        document.getElementById('setting-network-buffer-value').textContent = networkBufferName(Settings.get('networkBuffer'));
         document.getElementById('setting-subtitle-size-value').textContent     = SubtitleStyle.nameForSize(Settings.get('subtitleSize'));
         document.getElementById('setting-subtitle-font-value').textContent     = SubtitleStyle.nameForFont(Settings.get('subtitleFont'));
         document.getElementById('setting-subtitle-color-value').textContent    = SubtitleStyle.nameForColor(Settings.get('subtitleColor'));
@@ -4464,6 +4502,20 @@
             Settings.set('slideshowSeconds', val);
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.slideshow'), slideshowName(val)));
+        });
+    }
+    /* How far AVPlay reads a network file ahead (issue #226); 0 leaves it
+     * to the TV.  Player.avOpen applies it to the next file opened. */
+    var NETWORK_BUFFER_SECONDS = [0, 5, 10, 20, 30];
+    function networkBufferName(sec) { return sec > 0 ? I18n.t('slideshow.seconds', sec) : I18n.t('networkBuffer.auto'); }
+    function openNetworkBufferPicker() {
+        pickerSetting = 'networkBuffer';
+        openPicker(I18n.t('settings.networkBuffer'), NETWORK_BUFFER_SECONDS.map(function (s) {
+            return { code: s, name: networkBufferName(s) };
+        }), Settings.get('networkBuffer') || 0, function (val) {
+            Settings.set('networkBuffer', val);
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.networkBuffer'), networkBufferName(val)));
         });
     }
     function openAutoPlayPicker() {

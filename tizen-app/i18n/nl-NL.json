@@ -495,5 +495,8 @@
   "skip.recap": "Terugblik overslaan",
   "skip.credits": "Aftiteling overslaan",
   "settings.skipChapters": "Intro en aftiteling overslaan aanbieden",
-  "settings.desc.skipChapters": "Als een videobestand zijn intro, terugblik of aftiteling als hoofdstuk aangeeft, sla je die met OK over zolang de melding in beeld staat. Werkt alleen bij bestanden met zulke hoofdstukken."
+  "settings.desc.skipChapters": "Als een videobestand zijn intro, terugblik of aftiteling als hoofdstuk aangeeft, sla je die met OK over zolang de melding in beeld staat. Werkt alleen bij bestanden met zulke hoofdstukken.",
+  "settings.networkBuffer": "Netwerkbuffer",
+  "networkBuffer.auto": "Standaard van de tv",
+  "settings.desc.networkBuffer": "Hoeveel seconden van een video via het netwerk de tv vooruit leest voordat hij afspeelt, en voordat hij verdergaat nadat het beeld stilviel om te laden. Een grotere buffer kan helpen bij grote 4K-bestanden die haperen via het netwerk, en laat een video iets later beginnen. Standaard van de tv laat het aan de tv over. Niet elke tv houdt zich eraan."
 }

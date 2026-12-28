@@ -45,6 +45,9 @@ var Settings = (function () {
         autoPlay:         true,
         // Seconds each picture stays on screen in a slideshow (issue #126).
         slideshowSeconds: 5,
+        // Seconds of a network file AVPlay reads ahead before it plays and
+        // after it ran dry (issue #226).  0: the TV's own amount.
+        networkBuffer:    0,
         // What to do when a file with a saved position is opened again:
         // 'ask' shows a Continue / Start-over prompt, 'always' resumes
         // silently (the pre-1.5 behaviour), 'never' starts from the top.

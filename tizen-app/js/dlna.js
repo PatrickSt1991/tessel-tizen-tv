@@ -71,8 +71,10 @@ var DLNA = (function () {
     function playlistOf(entries) {
         return entries.filter(function (e) { return isPlayable(kindOf(e)); }).map(function (e) {
             var audio = kindOf(e) === 'audio';
+            // from: where Recently Played got it, so a film deleted on the
+            // server can be told from a web stream that is merely offline.
             var item = { uri: e.url, title: e.title, art: e.art || null, tagSrc: audio ? e.url : null,
-                         subtitles: audio ? [] : subtitlesOf(e) };
+                         subtitles: audio ? [] : subtitlesOf(e), from: 'dlna' };
             // The picture's size as the server gave it: the player's 4K /
             // 1080p badge on a TV whose AVPlay does not say (issue #226).
             if (!audio && e.width > 0 && e.height > 0) { item.width = e.width; item.height = e.height; }
@@ -279,6 +281,30 @@ var DLNA = (function () {
             Favorites.list().forEach(function (f) { if (f.kind === 'dlna') controls.push(f.control); });
         return controls.some(function (c) { return hostOf(c) === h; });
     }
+    /* Whether the server says the file behind `url` is no longer there:
+     * cb(true) for a plain 404 or 410, cb(false) for anything else, a server
+     * that is asleep or does not answer included (issue #226: a film deleted
+     * on the server stayed in Continue watching).  One byte is asked for and
+     * the answer is dropped as soon as its status is in. */
+    var GONE_MS = 5000;
+    function gone(url, cb) {
+        var done = false;
+        function finish(is) { if (done) return; done = true; cb(is); }
+        try {
+            var x = new XMLHttpRequest();
+            x.open('GET', url, true);
+            x.timeout = GONE_MS;
+            try { x.setRequestHeader('Range', 'bytes=0-0'); } catch (e) {}
+            x.onreadystatechange = function () {
+                if (x.readyState < 2 || done) return;
+                var status = x.status;
+                finish(status === 404 || status === 410);
+                try { x.abort(); } catch (e) {}
+            };
+            x.onerror = x.ontimeout = function () { finish(false); };
+            x.send(null);
+        } catch (e) { finish(false); }
+    }
     function search() {
         server = null; folder = null; stack = [];
         head(I18n.t('dlna.title'), I18n.t('dlna.searching'));
@@ -424,6 +450,12 @@ var DLNA = (function () {
         // History is kept under the URL the server gives a file, the one
         // the player saves it under.
         var hist = typeof WatchHistory !== 'undefined' ? WatchHistory.snapshot() : null;
+        // A video is looked up at TMDB by its title, as one in a USB or share
+        // folder is by its file name (issue #226).  The folders above it
+        // name the series of an episode titled only "S01E03".
+        var lookUp = typeof MediaMeta !== 'undefined' && MediaMeta.forTitle ? MediaMeta.forTitle : null;
+        var above = stack.concat([folder]).filter(function (f) { return f && f.id !== '0'; })
+                         .map(function (f) { return f.title; }).join('/');
 
         // No ".." row: RETURN goes up, as in every other list, and the
         // cursor starts on the first entry (issue #226).
@@ -451,6 +483,7 @@ var DLNA = (function () {
             if (seen && !seen.finished) { li.dataset.unfinished = 'dlna'; li.dataset.name = e.title; }
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
+            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above), e.title, null, e.title);
             if (focusTitle && e.title === focusTitle) focus = li;
             li.addEventListener('click', function () {
                 if (e.isDir) { stack.push(folder); render({ id: e.id, title: e.title }); return; }
@@ -509,6 +542,7 @@ var DLNA = (function () {
         found:       foundServers,  // the Servers list shows them too, the hidden ones left out
         markServerRow: markServerRow,
         isServerUrl: isServerUrl,
+        gone:        gone,          // a file the server no longer has
         setHidden:   setHidden,
         detach:      teardownBack,
         redraw:      function (focusTitle) { if (server && folder) render(folder, focusTitle); },

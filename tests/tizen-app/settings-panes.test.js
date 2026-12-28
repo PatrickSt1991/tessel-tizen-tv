@@ -30,7 +30,7 @@ test('every help text a row asks for exists, and every setting row asks for one'
     asked.forEach(function (k) { assert.ok(en[k], k); });
     // The rows that open a picker: each explains itself.
     var rows = PAGE.match(/<button class="settings-row" data-action="setting-[a-z-]+"[^>]*>/g) || [];
-    assert.ok(rows.length >= 27, 'found ' + rows.length);
+    assert.ok(rows.length >= 28, 'found ' + rows.length);
     rows.forEach(function (r) { assert.ok(/ data-help="settings\.desc\.[A-Za-z]+"/.test(r), r); });
 });
 

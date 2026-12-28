@@ -215,3 +215,141 @@ test('the new texts are there in English, German and Dutch', function () {
         assert.ok(/\{0\}/.test(j['recent.removed']), l);
     });
 });
+
+/* ── Issue #226, SteffenM-DE on 1.64.0: a film deleted on a DLNA server
+ *    stays in Continue watching, and a network buffer to try. ─────────── */
+function loadDropGone(env) {
+    var sandbox = {
+        DLNA: env.DLNA, Debug: { browse: function () {} },
+        state: { view: env.view || 'home' },
+        removed: [], drawn: 0, focused: [],
+        focusedCard: function () { return env.at || null; },
+        UI: { refreshFocusables: function () {}, focusOn: function (el) { sandbox.focused.push(el); } },
+        document: {
+            querySelectorAll: function () { return env.cards || []; },
+            querySelector: function () { return env.tile || null; }
+        }
+    };
+    sandbox.removeRecent = function (u) { sandbox.removed.push(u); };
+    sandbox.renderContinue = function () { sandbox.drawn++; };
+    var at = APPJS.indexOf('var GONE_ASK_MS');
+    assert.ok(at > 0);
+    vm.runInNewContext(APPJS.slice(at, APPJS.indexOf('function renderContinue()', at)), sandbox);
+    return sandbox;
+}
+function card(uri) { return { dataset: { uri: uri } }; }
+
+test('a card whose DLNA server says the film is gone comes off the list; one it still has stays', function () {
+    var asked = [];
+    var s = loadDropGone({ DLNA: {
+        isServerUrl: function () { return false; },
+        gone: function (u, cb) { asked.push(u); cb(u === 'http://nas/gone.mkv'); }
+    } });
+    s.dropGoneDlna([
+        { item: { uri: 'http://nas/gone.mkv', from: 'dlna' } },
+        { item: { uri: 'http://nas/there.mkv', from: 'dlna' } },
+        { item: { uri: 'https://example.com/live.m3u8' } },
+        { item: { uri: 'file:///opt/media/USBDriveA1/Film.mkv' } }
+    ]);
+    assert.deepStrictEqual(asked, ['http://nas/gone.mkv', 'http://nas/there.mkv']);
+    assert.deepStrictEqual(s.removed, ['http://nas/gone.mkv']);
+    assert.strictEqual(s.drawn, 1);
+});
+
+test('an entry from before the mark is asked about when its address is a known media server', function () {
+    var asked = [];
+    var s = loadDropGone({ DLNA: {
+        isServerUrl: function (u) { return u.indexOf('http://nas/') === 0; },
+        gone: function (u, cb) { asked.push(u); cb(false); }
+    } });
+    s.dropGoneDlna([{ item: { uri: 'http://nas/old.mkv' } }, { item: { uri: 'http://elsewhere/x.mkv' } }]);
+    assert.deepStrictEqual(asked, ['http://nas/old.mkv']);
+    assert.deepStrictEqual(s.removed, []);
+});
+
+test('a server is asked about a film once in five minutes, however often the home screen is drawn', function () {
+    var n = 0;
+    var s = loadDropGone({ DLNA: { gone: function (u, cb) { n++; cb(false); } } });
+    var items = [{ item: { uri: 'http://nas/a.mkv', from: 'dlna' } }];
+    s.dropGoneDlna(items); s.dropGoneDlna(items); s.dropGoneDlna(items);
+    assert.strictEqual(n, 1);
+    assert.strictEqual(vm.runInNewContext('GONE_ASK_MS', s), 300000);
+});
+
+test('the cursor stays on its card; from the card that went it goes to the first one left', function () {
+    var a = card('http://nas/a.mkv'), b = card('http://nas/b.mkv');
+    function run(at, cards) {
+        var s = loadDropGone({ at: at, cards: cards, DLNA: { gone: function (u, cb) { cb(true); } } });
+        s.dropGoneDlna([{ item: { uri: 'http://nas/gone.mkv', from: 'dlna' } }]);
+        return s.focused;
+    }
+    assert.deepStrictEqual(run(b, [a, b]), [b]);
+    assert.deepStrictEqual(run(card('http://nas/gone.mkv'), [a, b]), [a]);
+    assert.deepStrictEqual(run(null, [a, b]), []);
+});
+
+test('a film found gone while another screen is up is taken off without drawing the home screen', function () {
+    var s = loadDropGone({ view: 'player', DLNA: { gone: function (u, cb) { cb(true); } } });
+    s.dropGoneDlna([{ item: { uri: 'http://nas/gone.mkv', from: 'dlna' } }]);
+    assert.deepStrictEqual(s.removed, ['http://nas/gone.mkv']);
+    assert.strictEqual(s.drawn, 0);
+});
+
+test('Recently Played keeps where a DLNA film came from, and plays it with that', function () {
+    assert.ok(/if \(item\.from === 'dlna'\) entry\.from = 'dlna';/.test(fn(APPJS, 'pushRecent')));
+    assert.ok(/from: item\.from/.test(fn(APPJS, 'recentPlaylist')));
+    assert.ok(/dropGoneDlna\(items\);/.test(fn(APPJS, 'renderContinue')));
+});
+
+/* ── The network buffer ──────────────────────────────────────────────── */
+function loadBuffer(seconds, refuse) {
+    var PLAYER = read('js/player.js');
+    var calls = [], notes = [];
+    var sandbox = {
+        Settings: { get: function (k) { return k === 'networkBuffer' ? seconds : undefined; } },
+        Debug: { player: function (m) { notes.push(m); } },
+        av: function () {
+            return { setBufferingParam: function (a, b, c) {
+                if (refuse) throw new Error('NotSupportedError');
+                calls.push([a, b, c]);
+            } };
+        }
+    };
+    vm.runInNewContext(fn(PLAYER, 'avSetNetworkBuffer'), sandbox);
+    return { set: sandbox.avSetNetworkBuffer, calls: calls, notes: notes };
+}
+
+test('with a network buffer chosen, AVPlay is told for the start and for after a stall, in seconds', function () {
+    var b = loadBuffer(20);
+    b.set('http://127.0.0.1:8127/smb/stream?path=Film.mkv');
+    assert.deepStrictEqual(b.calls, [
+        ['PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 20],
+        ['PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 20]
+    ]);
+    assert.strictEqual(b.notes.length, 2);
+});
+
+test('TV default says nothing to AVPlay, and a USB file never gets a network buffer', function () {
+    var off = loadBuffer(0);
+    off.set('http://nas/film.mkv');
+    assert.deepStrictEqual(off.calls, []);
+    var usb = loadBuffer(20);
+    usb.set('/opt/media/USBDriveA1/Film.mkv');
+    assert.deepStrictEqual(usb.calls, []);
+    assert.strictEqual(loadBuffer(undefined).set('http://nas/film.mkv'), undefined);
+});
+
+test('a TV that refuses the buffer plays on, and the debug log says so', function () {
+    var b = loadBuffer(10, true);
+    b.set('https://example.com/film.mp4');
+    assert.deepStrictEqual(b.calls, []);
+    assert.ok(/refused: NotSupportedError/.test(b.notes[0]));
+});
+
+test('the buffer is set between open and prepare, and the setting is off on a fresh install', function () {
+    var PLAYER = read('js/player.js');
+    var open = PLAYER.indexOf('av().open(path)'), set = PLAYER.indexOf('avSetNetworkBuffer(path);'), prep = PLAYER.indexOf('av().prepareAsync(');
+    assert.ok(open > 0 && open < set && set < prep);
+    assert.ok(/networkBuffer:\s+0,/.test(read('js/settings.js')));
+    assert.ok(HTML.indexOf('data-action="setting-network-buffer"') > 0);
+});
