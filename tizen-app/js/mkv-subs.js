@@ -625,6 +625,59 @@ var MkvSubs = (function () {
         };
     }
 
+    /* What the file at an http(s) URL is, told from its first bytes: 'MKV'
+     * (Matroska or WebM), 'MP4' or null.  For an address that does not name
+     * its file, such as a download link made of a token (issue #280): the
+     * player goes by the extension, so an MKV behind such a link had no
+     * track list and none of its ASS tracks.
+     *
+     * One request for twelve bytes.  The address may as well be a live
+     * stream or a server that ignores Range, so the answer is dropped once
+     * it runs past what a sniff could want, and after ten seconds. */
+    var SNIFF_MAX_BYTES  = 64 * 1024;
+    var SNIFF_TIMEOUT_MS = 10000;
+    function sniffContainer(uri, cb) {
+        var finished = false;
+        function finish(label) {
+            if (finished) return;
+            finished = true;
+            cb(label || null);
+        }
+        if (typeof XMLHttpRequest === 'undefined' || !/^https?:/i.test(String(uri || ''))) {
+            finish(null);
+            return;
+        }
+        var xhr = new XMLHttpRequest();
+        try { xhr.open('GET', uri, true); } catch (e) { finish(null); return; }
+        xhr.responseType = 'arraybuffer';
+        try { xhr.timeout = SNIFF_TIMEOUT_MS; } catch (e) {}
+        try { xhr.setRequestHeader('Range', 'bytes=0-11'); } catch (e) {}
+        function drop() {
+            try { xhr.abort(); } catch (e) {}
+            finish(null);
+        }
+        xhr.onprogress = function (e) {
+            if (e && (e.loaded > SNIFF_MAX_BYTES ||
+                      (e.lengthComputable && e.total > SNIFF_MAX_BYTES))) drop();
+        };
+        xhr.onload = function () {
+            if (finished) return;
+            if ((xhr.status !== 206 && xhr.status !== 200) || !xhr.response) { finish(null); return; }
+            var b = new Uint8Array(xhr.response);
+            if (b.length >= 4 && b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) {
+                finish('MKV');                       // the EBML header
+            } else if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+                finish('MP4');                       // an 'ftyp' box
+            } else {
+                finish(null);
+            }
+        };
+        xhr.onerror   = function () { finish(null); };
+        xhr.ontimeout = function () { finish(null); };
+        xhr.onabort   = function () { finish(null); };
+        try { xhr.send(); } catch (e) { finish(null); }
+    }
+
     /* Local files borrow mp4-subs.js' reader, which already knows how to
      * address past 2 GiB on every Tizen FileStream vintage. */
     function openRangeReader(source, cb) {
@@ -1542,6 +1595,7 @@ var MkvSubs = (function () {
         extract:             extract,
         extractTrack:        extractTrack,
         listTracks:          listTracks,
+        sniffContainer:      sniffContainer,
         readFonts:           readFonts,
         parseChapters:       parseChapters,
         readFirstVideoFrame: readFirstVideoFrame,

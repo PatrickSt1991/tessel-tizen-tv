@@ -1411,9 +1411,35 @@ var Player = (function () {
             if (/\.(mp4|m4v|mov)$/.test(lower)) return 'MP4';
             if (/\.(mkv|webm)$/.test(lower))    return 'MKV';
         }
+        if (sniffedContainer && sniffedContainer.uri === String(url || '')) return sniffedContainer.label;
         return null;
     }
     function looksLikeMatroska(url) { return embeddedSubContainer(url) === 'MKV'; }
+
+    /* An address that does not name its file: a download link made of a
+     * token, a link through a proxy (issue #280).  Nothing above can tell
+     * what is behind it, so an MKV there had no track list and none of its
+     * ASS tracks while the same film at an address ending in .mkv had them
+     * all.  The first bytes say what it is; the two scans open() made for
+     * nothing then run again.  Only for a plain http(s) file: a playlist
+     * or a manifest names itself, and a file on a drive has its name. */
+    var sniffedContainer    = null;     // { uri, label } for the file that's open
+    var containerSniffToken = 0;
+    function sniffUnnamedContainer(uri, file) {
+        sniffedContainer = null;
+        var token = ++containerSniffToken;
+        if (file || embeddedSubContainer(uri)) return;
+        if (!/^https?:/i.test(String(uri || '')) || sniffStreamType(uri) !== 'PROGRESSIVE') return;
+        if (typeof MkvSubs === 'undefined' || !MkvSubs.sniffContainer) return;
+        MkvSubs.sniffContainer(uri, function (label) {
+            if (token !== containerSniffToken || !label) return;    // another file opened
+            sniffedContainer = { uri: String(uri), label: label };
+            if (typeof Debug !== 'undefined')
+                Debug.player('the address does not name its file; its first bytes say ' + label);
+            extractAndAppendEmbeddedSubs(uri, null);
+            listContainerSubTracks(uri, null);
+        });
+    }
 
     /* What the first video frame says about HDR, for describe(): the
      * header can't tell HDR10+ from HDR10, and says nothing at all in a
@@ -2326,6 +2352,8 @@ var Player = (function () {
         containerFonts = null;
         containerFontsWaiter = null;
         ++lastContainerListToken;       // and any header read still in flight
+        ++containerSniffToken;          // and a look at the first bytes
+        sniffedContainer = null;
         playerSubtitles = (opts.subtitles) ? opts.subtitles.slice() : [];
         h5Subtitles = playerSubtitles;
         serverAudio = (opts.serverAudio && opts.serverAudio.tracks &&
@@ -2374,6 +2402,7 @@ var Player = (function () {
              * header read works over the SMB proxy too, and it is the only
              * thing that sees every track in a big multi-language mux. */
             listContainerSubTracks(subsSourceUri, opts.file);
+            sniffUnnamedContainer(subsSourceUri, opts.file);
 
             // For local files routed to AVPlay (currently: .mkv), supply a
             // fallback so we degrade gracefully to HTML5 if AVPlay can't
@@ -2455,6 +2484,7 @@ var Player = (function () {
         clearTimeout(h5OpenWatchdog);
         cancelEmbeddedSubExtraction('playback stopped');
         cancelTrackExtraction('playback stopped');
+        ++containerSniffToken;      // a look at the first bytes still under way
         stopExternalSubtitle();
         hideSubtitleText();
         currentExternalSub = null;
