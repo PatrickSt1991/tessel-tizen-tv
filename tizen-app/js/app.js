@@ -3722,6 +3722,11 @@
             msg = I18n.t('err.legacyTitle', ext.toUpperCase());
             hint = I18n.t('err.legacyHint', ext.toUpperCase(), RELEASES_URL,
                           'ffmpeg -i input.' + ext + ' -c:v libx264 -preset fast -c:a aac -b:a 192k output.mp4');
+        } else if (!/^MKV_CODEC:/.test(msg) && /^https?:/i.test(uri) && /connection|network|timeout/i.test(msg)) {
+            /* A stream that stopped arriving, as after a long seek on a slow
+             * host: with an address ending in .mkv this read as a codec
+             * problem in a file that had been playing fine (issue #280). */
+            hint = I18n.t('err.networkHint');
         } else if (isMkv) {
             msg = I18n.t('err.mkvTitle');
             hint = I18n.t('err.mkvHint', RELEASES_URL, 'ffmpeg -i input.mkv -c:v copy -c:a ac3 -b:a 640k output.mkv');
