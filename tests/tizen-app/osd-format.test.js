@@ -155,11 +155,17 @@ test('nothing is lost: repeat and shuffle show as a mark under the title while t
     assert.strictEqual(off['more-shuffle-value'].textContent, 'common.off');
 });
 
-test('a film named "(Genre) Title (Year)" shows its title, with genre and year beside it; any other name whole', function () {
+test('a film named "(Genre) Title (Year)" or "Title (Year)" shows its title, with genre and year beside it; any other name whole', function () {
     assert.deepStrictEqual(OsdFormat.nameParts('(Action) Heat (1995).mkv'), { genre: 'Action', title: 'Heat', year: '1995' });
     assert.deepStrictEqual(OsdFormat.nameParts('(Sci-Fi) Blade Runner 2049 (2017)'), { genre: 'Sci-Fi', title: 'Blade Runner 2049', year: '2017' });
     assert.deepStrictEqual(OsdFormat.nameParts(' ( Drama ) The Hours  (2002).m2ts '), { genre: 'Drama', title: 'The Hours', year: '2002' });
-    assert.strictEqual(OsdFormat.nameParts('Heat (1995).mkv'), null);
+    // Without a genre the year still goes to the line under the title.
+    assert.deepStrictEqual(OsdFormat.nameParts('Heat (1995).mkv'), { genre: '', title: 'Heat', year: '1995' });
+    assert.deepStrictEqual(OsdFormat.nameParts('Blade Runner 2049 (2017)'), { genre: '', title: 'Blade Runner 2049', year: '2017' });
+    assert.strictEqual(OsdFormat.nameParts('(2017) Film (2019)'), null);
+    assert.strictEqual(OsdFormat.nameParts('Heat (Directors Cut) (1995).mkv'), null);
+    assert.strictEqual(OsdFormat.nameParts('(1995)'), null);
+    assert.strictEqual(OsdFormat.nameParts('Heat 1995.mkv'), null);
     assert.strictEqual(OsdFormat.nameParts('(Action) Heat.mkv'), null);
     assert.strictEqual(OsdFormat.nameParts('Heat.1995.1080p.BluRay.mkv'), null);
     assert.strictEqual(OsdFormat.nameParts('(Action) (1995)'), null);
@@ -285,4 +291,40 @@ test('the page stays hidden until app.js is done, and is shown even when startin
     assert.match(HTML, /<html[^>]*\sclass="[^"]*\bapp-pending\b/);
     assert.match(css, /html\.app-pending body\s*\{\s*visibility:\s*hidden;?\s*\}/);
     assert.match(app, /try \{ start\(\); \}\s*finally \{ document\.documentElement\.classList\.remove\('app-pending'\); \}/);
+});
+
+test('the video codec reads the same whether AVPlay gives a fourCC or a MIME type', function () {
+    assert.strictEqual(OsdFormat.videoCodec('video/x-h265'), 'HEVC');
+    assert.strictEqual(OsdFormat.videoCodec('HEVC'), 'HEVC');
+    assert.strictEqual(OsdFormat.videoCodec('video/x-h264'), 'H.264');
+    assert.strictEqual(OsdFormat.videoCodec('H264'), 'H.264');
+    assert.strictEqual(OsdFormat.videoCodec('video/x-av1'), 'AV1');
+    assert.strictEqual(OsdFormat.videoCodec('MPEG-2'), 'MPEG-2');
+    // One the list does not know stays, less the "video/" in front.
+    assert.strictEqual(OsdFormat.videoCodec('video/x-prores'), 'prores');
+    assert.strictEqual(OsdFormat.videoCodec(''), '');
+    assert.strictEqual(OsdFormat.videoCodec(undefined), '');
+});
+
+test('Left and Right go round the row of buttons', function () {
+    assert.strictEqual(OsdFormat.wrap(1, 9), 1);
+    assert.strictEqual(OsdFormat.wrap(9, 9), 0);
+    assert.strictEqual(OsdFormat.wrap(-1, 9), 8);
+    assert.strictEqual(OsdFormat.wrap(0, 0), -1);
+});
+
+test('the cursor starts on the progress bar, and the buttons are a row under it', function () {
+    var bottom = HTML.slice(HTML.indexOf('id="osd-bottom"'), HTML.indexOf('id="more-menu"'));
+    assert.match(bottom, /<div class="progress-bar" id="progress-bar" tabindex="0" data-focus>/);
+    assert.strictEqual((bottom.match(/ data-focus/g) || []).length, 1, 'only the bar is where the cursor starts');
+    var APP_JS = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    // Left / Right walk the row only while a button has the cursor.
+    assert.match(APP_JS, /if \(osdVisible && osdFocusedButton\(\)\) \{ osdStepRow\(-1\); flashOSD\(\); \}\s+else scrubStep\(-1, 10000\);/);
+    assert.match(APP_JS, /if \(osdVisible && osdFocusedButton\(\)\) \{ osdStepRow\(\+1\); flashOSD\(\); \}\s+else scrubStep\(\+1, 10000\);/);
+});
+
+test('the speed button shows the speed alone, and the sample streams are public ones', function () {
+    var APP_JS = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    assert.strictEqual(APP_JS.indexOf('\ud83d\udd07'), -1, 'no muted sign');
+    assert.strictEqual(/wowza/i.test(HTML), false);
 });

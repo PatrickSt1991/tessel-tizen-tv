@@ -20,7 +20,12 @@ test('the bar with the player controls names the keys, in every language', funct
     assert.ok(bar.indexOf('id="time-current"') < bar.indexOf('class="osd-keys"'), 'after the position');
     assert.ok(bar.indexOf('id="time-duration"') < bar.indexOf('class="controls"'), 'above the buttons');
     var named = (keys.match(/data-i18n="([^"]+)"/g) || []).map(function (m) { return m.slice(11, -1); });
-    assert.deepStrictEqual(named, ['hint.seek', 'hint.controls', 'hint.select']);
+    // Three sets, shown by where the cursor is (issue #226): on the
+    // progress bar, on the row of buttons, in the More menu.
+    assert.deepStrictEqual(named, ['hint.seek', 'hint.controls', 'hint.playPause',
+                                   'hint.navigate', 'hint.seek', 'hint.select',
+                                   'hint.navigate', 'hint.change', 'hint.back']);
+    assert.deepStrictEqual((keys.match(/data-for="([^"]+)"/g) || []), ['data-for="bar"', 'data-for="row"', 'data-for="menu"']);
     fs.readdirSync(path.join(APP, 'i18n')).forEach(function (f) {
         var t = JSON.parse(fs.readFileSync(path.join(APP, 'i18n', f), 'utf8'));
         named.forEach(function (k) { assert.ok(t[k], f + ' has ' + k); });

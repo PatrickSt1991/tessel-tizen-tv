@@ -856,6 +856,19 @@ button:focus { outline: none; }
     background: #fff;
 }
 .progress-thumb.scrubbing { transition: none; }
+/* The bar holds the cursor whenever the controls come up, and Left /
+ * Right seek while it does (issue #226): it shows by a thicker track and
+ * a knob in the focus colour.  The track grows around its middle, so the
+ * times under it stay where they are. */
+.progress-bar { outline: none; }
+.progress-bar.focused .progress-track { height: 16px; margin: -3px 0; border-radius: 8px; }
+.progress-bar.focused .progress-thumb {
+    width: 36px; height: 36px;
+    margin: -18px 0 0 -18px;
+    border-radius: 18px;
+    background: var(--focus);
+    box-shadow: 0 0 0 5px rgba(255,255,255,.3);
+}
 
 .time {
     display: flex;
@@ -900,6 +913,11 @@ button:focus { outline: none; }
 }
 .osd-keys .key { padding: 0 10px; margin: 0 4px 0 18px; }
 .osd-keys .key:first-child { margin-left: 0; }
+/* One set of hints at a time, by where the cursor is (app.js). */
+.osd-keys [data-for] { display: none; }
+#osd-bottom[data-keys="bar"] .osd-keys [data-for="bar"],
+#osd-bottom[data-keys="row"] .osd-keys [data-for="row"],
+#osd-bottom[data-keys="menu"] .osd-keys [data-for="menu"] { display: inline; }
 
 .ctrl {
     background: rgba(255,255,255,.12);
@@ -1070,7 +1088,8 @@ button:focus { outline: none; }
 .track-section li.style-row .style-value { margin-left: 24px; color: var(--accent); font-weight: 500; white-space: nowrap; }
 
 /* INFO panel (issue #128): label / value rows in the track menu's box. */
-.file-info dl { margin: 0 0 8px; font-size: var(--fs-min); }
+/* Room under the last row: it sat on the Close button (issue #226). */
+.file-info dl { margin: 0 0 28px; font-size: var(--fs-min); }
 /* One row per pair (app.js wraps them), laid out with flexbox: grid is
  * missing on a 2018 set and its `gap` on a 2019 one. */
 .file-info .info-row { display: flex; align-items: baseline; }

@@ -91,7 +91,10 @@ var Tmdb = (function () {
      * file name, or null when the name says nothing to search for.  folder
      * is the path of the folder it lies in. */
     function guess(fileName, folder) {
-        var s = clean(stem(fileName)), m = null, i;
+        // "(Action) Heat (1995)": the genre in front is no part of the
+        // title (issue #226).  A year there is left for splitYear.
+        var named = stem(fileName).replace(/^\s*\((?!\s*(?:19|20)\d\d\s*\))[^()]*\)\s*(?=\S)/, '');
+        var s = clean(named), m = null, i;
         for (i = 0; i < EPISODE.length && !m; i++) m = EPISODE[i].exec(s);
         if (m) {
             var y = splitYear(s.slice(0, m.index));

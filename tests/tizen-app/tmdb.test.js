@@ -66,6 +66,10 @@ test('a release name is a film with a year', function () {
     assert.deepStrictEqual(plain(Tmdb.guess('The Grand Budapest Hotel (2014).mp4')),
         { kind: 'movie', title: 'The Grand Budapest Hotel', year: 2014, season: null, episode: null });
     assert.strictEqual(Tmdb.guess('Inception 2010 2160p UHD BluRay REMUX HDR HEVC.mkv').title, 'Inception');
+    // "(Genre) Title (Year)": the genre in front is not part of the title (issue #226).
+    assert.deepStrictEqual(plain(Tmdb.guess('(Action) Sample Movie (2019).mkv')),
+        { kind: 'movie', title: 'Sample Movie', year: 2019, season: null, episode: null });
+    assert.strictEqual(Tmdb.guess('(Sci-Fi) Blade Runner 2049 (2017).mkv').title, 'Blade Runner 2049');
     assert.strictEqual(Tmdb.guess('Amélie.2001.FRENCH.720p.mkv').title, 'Amélie');
 });
 

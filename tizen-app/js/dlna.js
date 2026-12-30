@@ -454,6 +454,8 @@ var DLNA = (function () {
         // folder is by its file name (issue #226).  The folders above it
         // name the series of an episode titled only "S01E03".
         var lookUp = typeof MediaMeta !== 'undefined' && MediaMeta.forTitle ? MediaMeta.forTitle : null;
+        // The server's picture of a film is a URL already.
+        function artAt(url) { return { uri: url }; }
         var above = stack.concat([folder]).filter(function (f) { return f && f.id !== '0'; })
                          .map(function (f) { return f.title; }).join('/');
 
@@ -483,7 +485,7 @@ var DLNA = (function () {
             if (seen && !seen.finished) { li.dataset.unfinished = 'dlna'; li.dataset.name = e.title; }
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
-            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above), e.title, null, e.title);
+            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above, e.art), e.title, artAt, e.title);
             if (focusTitle && e.title === focusTitle) focus = li;
             li.addEventListener('click', function () {
                 if (e.isDir) { stack.push(folder); render({ id: e.id, title: e.title }); return; }

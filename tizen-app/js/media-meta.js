@@ -245,12 +245,17 @@ var MediaMeta = (function () {
     /* The same for a video a media server lists by its title alone, with
      * no files beside it to go by (a DLNA folder, issue #226): what TMDB is
      * asked, or null when nothing is.  folder is the titles of the folders
-     * above it, joined by "/". */
-    function forTitle(title, folder) {
-        if (!enabled() || typeof Tmdb === 'undefined' || !Tmdb.enabled()) return null;
+     * above it, joined by "/"; art the URL of the picture the server lists
+     * with it (albumArtURI), if it does. */
+    function forTitle(title, folder, art) {
+        if (!enabled()) return null;
+        var online = typeof Tmdb !== 'undefined' && Tmdb.enabled();
         // A title has no ending to take off: "Heat.1995.1080p" is all name.
-        var g = Tmdb.guess(String(title || '') + '.mkv', folder);
-        return g ? { info: null, kind: null, art: null, tmdb: g } : null;
+        var g = online ? Tmdb.guess(String(title || '') + '.mkv', folder) : null;
+        // The server's own picture of the film comes first and needs no
+        // TMDB key; TMDB then only fills in the details (issue #226).
+        art = typeof art === 'string' && art ? art : null;
+        return g || art ? { info: null, kind: null, art: art, tmdb: g } : null;
     }
 
     /* Mark a video's row with what was found for it.  locate(fileName)
@@ -317,7 +322,16 @@ var MediaMeta = (function () {
         var img = document.createElement('img');
         img.alt = '';
         img.onload  = function () { slot.classList.add('has-thumb'); };
-        img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
+        img.onerror = function () {
+            if (img.parentNode) img.parentNode.removeChild(img);
+            // A picture the media server listed and does not hand out:
+            // TMDB's poster instead, where there is one to ask for.
+            if (!li.metaFiles || !li.metaFiles.tmdb || li.tmdbAsked || li.metaFiles.art !== li.dataset.art) return;
+            li.metaFiles.art = '';
+            li.removeAttribute('data-art');
+            li.dataset.tmdb = '1';
+            if (li.thumbWanted) showThumb(li);
+        };
         img.src = li.dataset.art;
         slot.appendChild(img);
     }
