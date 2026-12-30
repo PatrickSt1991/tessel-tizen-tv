@@ -96,18 +96,42 @@ var OsdFormat = (function () {
         return n.length > SUB_BADGE_MAX ? n.slice(0, SUB_BADGE_MAX - 1) + '\u2026' : n;
     }
 
-    /* A film named "(Genre) Title (Year)", with or without a file ending:
-     * { genre, title, year }, for the line under the title (issue #226).
-     * Any other name: null, and it is shown whole. */
+    /* A film named "(Genre) Title (Year)" or "Title (Year)", with or
+     * without a file ending: { genre, title, year }, for the line under
+     * the title (issue #226); genre is '' when the name has none.  Any
+     * other name: null, and it is shown whole. */
     function nameParts(name) {
-        var m = /^\s*\(([^()]+)\)\s*(.*\S)\s*\(((?:19|20)\d\d)\)\s*(?:\.[A-Za-z0-9]{2,5})?\s*$/.exec(String(name || ''));
+        var m = /^\s*(?:\(([^()]+)\)\s*)?([^()]*[^()\s])\s*\(((?:19|20)\d\d)\)\s*(?:\.[A-Za-z0-9]{2,5})?\s*$/.exec(String(name || ''));
         if (!m) return null;
-        return { genre: m[1].replace(/^\s+|\s+$/g, ''), title: m[2], year: m[3] };
+        // "(2017) Film (2019)" has no genre in front, and is left alone.
+        if (m[1] && /^\s*(?:19|20)\d\d\s*$/.test(m[1])) return null;
+        return { genre: (m[1] || '').replace(/^\s+|\s+$/g, ''), title: m[2], year: m[3] };
+    }
+
+    /* A short name for the video codec AVPlay reports: a fourCC on older
+     * firmware ("HEVC"), a MIME type on newer ("video/x-h265").  A name
+     * not listed is returned as it came, less the "video/" in front. */
+    var VIDEO_CODECS = { H264: 'H.264', AVC: 'H.264', AVC1: 'H.264', HEVC: 'HEVC', H265: 'HEVC',
+                         HVC1: 'HEVC', HEV1: 'HEVC', AV1: 'AV1', AV01: 'AV1', VP9: 'VP9', VP09: 'VP9',
+                         VP8: 'VP8', MPEG2: 'MPEG-2', MPEG4: 'MPEG-4', DIVX: 'MPEG-4', XVID: 'MPEG-4',
+                         VC1: 'VC-1', WMV: 'WMV', MJPEG: 'MJPEG', THEORA: 'Theora',
+                         EAC3: 'E-AC-3', AC3: 'AC-3', DTSHD: 'DTS-HD', TRUEHD: 'TrueHD' };
+    function videoCodec(raw) {
+        var bare = String(raw || '').replace(/^\s+|\s+$/g, '').replace(/^(?:video|audio)\/(?:x-)?/i, '');
+        return VIDEO_CODECS[bare.replace(/[^A-Za-z0-9]/g, '').toUpperCase()] || bare;
+    }
+
+    /* Entry i of n in a row that goes round: one past the last is the
+     * first, one before the first the last. */
+    function wrap(i, n) {
+        if (!(n > 0)) return -1;
+        return ((i % n) + n) % n;
     }
 
     return { resolution: resolution, remaining: remaining, percent: percent,
              audioCodec: audioCodec, channels: channels, left: left,
-             langCode: langCode, subtitle: subtitle, nameParts: nameParts };
+             langCode: langCode, subtitle: subtitle, nameParts: nameParts,
+             videoCodec: videoCodec, wrap: wrap };
 })();
 
 // Ignored by the Tizen/browser build; lets Node tests drive the module.

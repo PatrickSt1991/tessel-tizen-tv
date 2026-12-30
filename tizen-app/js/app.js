@@ -811,6 +811,8 @@
             showSettingsHelp(el);
         });
 
+        UI.onFocus(updateOsdKeys);
+
         watchPlaylistList();
         MediaMeta.init();
         wireTmdbKey();
@@ -2593,12 +2595,13 @@
             if (typeof Debug !== 'undefined') Debug.view('player');
         }
 
-        // "(Genre) Title (Year)" shows as the title, with genre and year
-        // on the line under it; any other name whole (issue #226).
+        // "(Genre) Title (Year)" and "Title (Year)" show as the title,
+        // with genre and year on the line under it; any other name whole
+        // (issue #226).
         var named = OsdFormat.nameParts(title || '');
         document.getElementById('osd-title').textContent = named ? named.title : (title || uri);
         var facts = document.getElementById('osd-facts');
-        facts.textContent = named ? named.genre + ' \u00b7 ' + named.year : '';
+        facts.textContent = named ? (named.genre ? named.genre + ' \u00b7 ' : '') + named.year : '';
         facts.classList.toggle('hidden', !named);
         updateOsdCount();
         osdInfoKnown = false;
@@ -3165,7 +3168,10 @@
         if (!clear) {
             try {
                 var t = Player.getTracks(), i;
-                for (i = 0; i < t.audio.length && !audio; i++) if (t.audio[i].active) audio = t.audio[i].name || '';
+                // Without the note the track menu adds ("may be stereo
+                // without eARC"): it does not fit a badge (issue #226).
+                for (i = 0; i < t.audio.length && !audio; i++)
+                    if (t.audio[i].active) audio = t.audio[i].short || t.audio[i].name || '';
                 // Short, like the audio beside it: the language where the
                 // track has one, the menu has the rest (issue #226).
                 for (i = 0; i < t.subtitle.length && !sub; i++)
@@ -3429,11 +3435,12 @@
         }
         if (visible) {
             UI.refreshFocusables();
-            // Auto-focus the play-pause button when the OSD first appears, so
-            // Up/Down navigation has an anchor and ENTER activates something.
+            // The cursor starts on the progress bar every time the controls
+            // come up: Left / Right seek there as they do with the controls
+            // away, OK pauses, and the buttons are one Down away (issue #226).
             if (wasHidden) {
-                var pp = document.getElementById('btn-playpause');
-                if (pp) UI.focusOn(pp);
+                var bar = document.getElementById('progress-bar');
+                if (bar) UI.focusOn(bar);
             }
         }
         updateSkipOffer();     // it makes way for the controls, and comes back after them
@@ -3531,6 +3538,51 @@
         }, 5000);
     }
     function flashOSD() { showOSD(true); scheduleOSDHide(); }
+
+    /* ── Where the cursor is in the controls (issue #226) ─────────────
+     * Two places: the progress bar and the row of buttons under it.  On
+     * the bar Left / Right seek, Down goes to the buttons and OK pauses;
+     * on the row Left / Right walk the buttons, round from the last to
+     * the first, and Up goes back to the bar. */
+    function osdButtons() {
+        return [].filter.call(document.querySelectorAll('#osd-bottom .controls .ctrl'), function (b) {
+            return !b.classList.contains('hidden') && b.offsetParent !== null;
+        });
+    }
+    /* The button the cursor is on, or null: on the bar, or nowhere yet. */
+    function osdFocusedButton() {
+        var el = document.querySelector('#osd-bottom .controls .ctrl.focused');
+        return el || null;
+    }
+    function osdFocusBar() {
+        var bar = document.getElementById('progress-bar');
+        if (bar && bar.offsetParent !== null) UI.focusOn(bar);
+    }
+    /* Down from the bar: to the button the cursor left it from, so one
+     * look at the position does not cost the place in the row; play /
+     * pause the first time. */
+    var osdLastButton = null;
+    function osdFocusRow() {
+        var buttons = osdButtons();
+        if (!buttons.length) return;
+        UI.focusOn(buttons.indexOf(osdLastButton) >= 0 ? osdLastButton : buttons[0]);
+    }
+    function osdStepRow(delta) {
+        var buttons = osdButtons(), at = buttons.indexOf(osdFocusedButton());
+        if (!buttons.length) return;
+        UI.focusOn(buttons[OsdFormat.wrap(at + delta, buttons.length)]);
+    }
+    /* The key hints between the two times follow the cursor. */
+    function updateOsdKeys(el) {
+        var bottom = document.getElementById('osd-bottom');
+        if (!el || !el.closest) return;
+        var keys = el.closest('#more-menu') ? 'menu'
+                 : el.id === 'progress-bar' ? 'bar'
+                 : el.closest('#osd-bottom') ? 'row' : '';
+        if (!keys) return;
+        if (keys === 'row') osdLastButton = el;
+        bottom.setAttribute('data-keys', keys);
+    }
 
     /* ── Fast seeking / scrub mode (issue: percentage-based seeking) ──
      * Left/Right and RW/FF no longer fire a real seek per press.  They move
@@ -4206,19 +4258,13 @@
      * because episode 1 was. */
     function openSpeedPicker() {
         var cur = String(Player.getSpeed ? Player.getSpeed() : 1);
-        /* On the AVPlay backend, non-1× rates silence audio (Samsung
-         * hardware-decoder limitation — issue #49).  Note that inline in
-         * the option labels so the user isn't blindsided by a mute the
-         * moment they pick 1.5×. */
-        var avplay = Player.getBackend && Player.getBackend() === 'avplay';
-        var muteNote = avplay ? '  ' + I18n.t('speed.mutedNote') : '';
         openPicker(I18n.t('player.speed'), [
-            { code: '0.5',  name: '0.5×' + muteNote },
-            { code: '0.75', name: '0.75×' + muteNote },
+            { code: '0.5',  name: '0.5×' },
+            { code: '0.75', name: '0.75×' },
             { code: '1',    name: I18n.t('speed.normalOption') },
-            { code: '1.25', name: '1.25×' + muteNote },
-            { code: '1.5',  name: '1.5×' + muteNote },
-            { code: '2',    name: '2×' + muteNote }
+            { code: '1.25', name: '1.25×' },
+            { code: '1.5',  name: '1.5×' },
+            { code: '2',    name: '2×' }
         ], cur, function (val) {
             if (!Player.setSpeed(parseFloat(val))) {
                 UI.toast(I18n.t('speed.unsupported'));
@@ -4226,8 +4272,12 @@
             }
             updateSpeedButton();
             var msg = I18n.t('toast.speed', val === '1' ? I18n.t('speed.normal') : val + '×');
-            if (Player.isSpeedMuted && Player.isSpeedMuted())
-                msg += ' — ' + I18n.t('speed.mutedToast');
+            /* What AVPlay does with the sound at another speed differs by
+             * TV: some go silent (issue #49), others keep it and it only
+             * sounds wrong (issue #226).  The app cannot tell which, so it
+             * says once, here, that either may happen. */
+            if (Player.speedAffectsSound && Player.speedAffectsSound())
+                msg += ' \u00b7 ' + I18n.t('speed.soundNote');
             UI.toast(msg);
         });
     }
@@ -4237,9 +4287,6 @@
         var s = Player.getSpeed ? Player.getSpeed() : 1;
         // Compact label: "1×" / "1.5×" — no trailing zeros so "1.5×" not "1.50×".
         var label = (s === Math.floor(s) ? s : (Math.round(s * 100) / 100)) + '×';
-        // 🔇 postfix when audio is silenced by the speed change so the OSD
-        // makes the trade-off visible at a glance (issue #49).
-        if (Player.isSpeedMuted && Player.isSpeedMuted()) label += ' 🔇';
         (btn.querySelector('.ctrl-value') || btn).textContent = label;
     }
     /* Video aspect (user request: "remove the black bars").  Unlike playback
@@ -5263,11 +5310,13 @@
 
         switch (code) {
             // Player view key mapping (issue #28 part 2 + fast seeking):
-            //   Up/Down  → cycle between OSD buttons (no-op when OSD hidden,
-            //              just brings it up)
-            //   Left     → scrub backward (starts at 10 s, accelerates when
-            //              held/tapped rapidly, up to 1–2 % of the duration)
-            //   Right    → scrub forward, same acceleration
+            //   Up/Down  → between the progress bar and the row of buttons
+            //              (OSD hidden: just brings it up, cursor on the bar)
+            //   Left     → on the bar or with the OSD hidden: scrub backward
+            //              (starts at 10 s, accelerates when held/tapped
+            //              rapidly, up to 1 to 2 % of the duration); on the row
+            //              of buttons: the button before (issue #226)
+            //   Right    → scrub forward, or the button after
             //   FF/RW    → same scrub with a 30 s floor
             // Scrub steps only preview on the progress bar; the real seek is
             // committed after a short pause in input, or instantly on OK.
@@ -5275,7 +5324,7 @@
             case K.UP:
                 if (state.view === 'player' && !errorUp && !trackMenuOpen) {
                     if (!osdVisible) { flashOSD(); return true; }
-                    UI.moveFocusCyclic(-1);
+                    osdFocusBar();
                     flashOSD();
                     return true;
                 }
@@ -5288,7 +5337,7 @@
             case K.DOWN:
                 if (state.view === 'player' && !errorUp && !trackMenuOpen) {
                     if (!osdVisible) { flashOSD(); return true; }
-                    UI.moveFocusCyclic(+1);
+                    if (!osdFocusedButton()) osdFocusRow();
                     flashOSD();
                     return true;
                 }
@@ -5300,7 +5349,8 @@
                 return true;
             case K.LEFT:
                 if (state.view === 'player' && !errorUp && !trackMenuOpen) {
-                    scrubStep(-1, 10000);
+                    if (osdVisible && osdFocusedButton()) { osdStepRow(-1); flashOSD(); }
+                    else scrubStep(-1, 10000);
                     return true;
                 }
                 if (caretCanMove(-1)) return false;
@@ -5309,7 +5359,8 @@
                 UI.moveFocus('left');  return true;
             case K.RIGHT:
                 if (state.view === 'player' && !errorUp && !trackMenuOpen) {
-                    scrubStep(+1, 10000);
+                    if (osdVisible && osdFocusedButton()) { osdStepRow(+1); flashOSD(); }
+                    else scrubStep(+1, 10000);
                     return true;
                 }
                 if (caretCanMove(+1)) return false;
@@ -5328,6 +5379,8 @@
                     if (scrub.active) { commitScrub(); return true; }
                     if (!osdVisible && skipOfferUp() && takeSkipOffer()) return true;
                     if (!osdVisible) { Player.togglePause(); flashOSD(); return true; }
+                    // On the bar OK is what it is with the controls away.
+                    if (!osdFocusedButton()) { Player.togglePause(); flashOSD(); return true; }
                     if (!UI.activateFocused()) flashOSD();
                     return true;
                 }

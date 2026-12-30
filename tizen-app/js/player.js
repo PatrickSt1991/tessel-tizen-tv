@@ -2574,12 +2574,9 @@ var Player = (function () {
      * where AVPlay says nothing — the codec's name, the picture size, and
      * HDR, which only the container knows.
      * Every field may be empty; the panel leaves out what it doesn't have. */
-    var AV_CODEC_NAMES = { H264: 'H.264', AVC: 'H.264', HEVC: 'HEVC', H265: 'HEVC', HVC1: 'HEVC',
-                           AV1: 'AV1', VP9: 'VP9', VP8: 'VP8', MPEG2: 'MPEG-2', MPEG4: 'MPEG-4',
-                           EAC3: 'E-AC-3', AC3: 'AC-3', DTSHD: 'DTS-HD', TRUEHD: 'TrueHD' };
     function prettyCodec(fourCC) {
-        var c = String(fourCC || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-        return AV_CODEC_NAMES[c] || String(fourCC || '');
+        // "video/x-h265" on newer firmware, where older ones said "HEVC".
+        return OsdFormat.videoCodec(fourCC);
     }
     function describe() {
         var d = { container: embeddedSubContainer((subsSource && subsSource.uri) || '') || '',
@@ -2661,7 +2658,7 @@ var Player = (function () {
         return /\b(dts|dca|truehd|mlp)/i.test(String(codec || ''));
     }
 
-    /* Audio the TV can decode but can't hand to a soundbar untouched.
+    /* Audio the TV can decode but may not hand to a soundbar untouched.
      *
      * HDMI-ARC / optical carry either LPCM or an IEC 61937-framed bitstream,
      * and only Dolby Digital / DD+ have that framing here.  Anything else —
@@ -2669,7 +2666,11 @@ var Player = (function () {
      * set is LPCM, which plain ARC only carries as 2.0.  So a 5.1 FLAC track
      * plays fine and still arrives at the soundbar as stereo (issue #63).
      * Nothing on the TV side can change that; the fix is to re-encode to Dolby
-     * upstream, which the transcode server's surround setting does. */
+     * upstream, which the transcode server's surround setting does.
+     *
+     * eARC does carry multichannel LPCM: an AAC 5.1 track reaches a Sonos Arc
+     * as PCM 5.1 (issue #226).  The app cannot see which of the two the TV
+     * has, so the note in the track menu says "may", and only there. */
     function isDownmixedAudio(codec, channels) {
         if (!(channels > 2)) return false;
         return !/\b(ac-?3|eac-?3|e-ac-3|ddp?|dolby)/i.test(String(codec || ''));
@@ -2851,20 +2852,25 @@ var Player = (function () {
                     if (t.type === 'VIDEO') continue;
                     if (t.type === 'AUDIO') {
                         var unsupported = isUndecodableAudioCodec(parsed.codec);
-                        // Not silent, just flattened: multichannel audio in a
-                        // format the TV can't bitstream reaches the soundbar as
-                        // stereo however many channels the file has.  Say so in
-                        // the label rather than leaving the user to wonder.
+                        // Not silent, but perhaps flattened: multichannel audio
+                        // in a format the TV can't bitstream reaches a soundbar
+                        // on plain ARC as stereo however many channels the file
+                        // has.  Say so in the track menu rather than leaving
+                        // the user to wonder.
                         var downmixed = !unsupported &&
                                         isDownmixedAudio(parsed.codec, parsed.channels);
                         var note = unsupported ? ' — ' + I18n.t('audio.notSupported')
                                  : downmixed   ? ' — ' + I18n.t('audio.downmixed')
                                  : '';
+                        var bare = parsed.label || I18n.t('audio.numbered', t.index);
                         out.audio.push({
                             index:  t.index,
                             // Flag codecs the TV can't decode right in the
                             // label so the user knows why a track is silent.
-                            name:   (parsed.label || I18n.t('audio.numbered', t.index)) + note,
+                            // short is the name without that, for the badge
+                            // on the player's top bar (issue #226).
+                            name:   bare + note,
+                            short:  bare,
                             lang:   parsed.lang || '',
                             codec:  parsed.codec || '',
                             channels: parsed.channels || 0,
@@ -3598,11 +3604,13 @@ var Player = (function () {
      * any or one whose container the app does not read (issue #253). */
     function chapters()   { return (containerLayout && containerLayout.chapters) || []; }
     function getBackend() { return backend; }
-    /* True when the current backend silences audio at the current rate.
-     * Callers use this to inform the user before they wonder why their
-     * TV suddenly went quiet.  Only AVPlay has this problem — HTML5 with
-     * preservesPitch above keeps audio intact. */
-    function isSpeedMuted() {
+    /* True when the current backend may spoil the sound at the current
+     * rate: AVPlay mutes it on some TVs (issue #49) and plays it distorted
+     * on others (issue #226), and does not say which.  Callers use this to
+     * tell the user before they wonder what happened to the sound.  Only
+     * AVPlay has this problem: HTML5 with preservesPitch above keeps audio
+     * intact. */
+    function speedAffectsSound() {
         return backend === BACKEND_AVPLAY && currentSpeed !== 1;
     }
 
@@ -3653,7 +3661,7 @@ var Player = (function () {
         getSpeed:           getSpeed,
         chapters:           chapters,
         getBackend:         getBackend,
-        isSpeedMuted:       isSpeedMuted,
+        speedAffectsSound:  speedAffectsSound,
         repaintSubtitles:   repaintSubtitles
     };
 })();

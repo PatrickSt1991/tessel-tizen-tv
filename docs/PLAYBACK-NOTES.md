@@ -88,9 +88,12 @@ bit-exactness. And set the TV's **Sound → Expert Settings → Digital Output
 Audio Format** to *Pass-through* / Auto, or it will decode the Dolby stream and
 downmix it again on the way out.
 
-In the audio-track picker, a track that will be flattened this way is labelled
-**"TV downmixes to stereo"**, so you can tell it apart from one the TV can't
-decode at all.
+In the audio-track picker, a track this can happen to is labelled
+**"may be stereo without eARC"**, so you can tell it apart from one the TV can't
+decode at all. Over eARC the TV can send multichannel PCM, and such a track
+then arrives with all its channels (an AAC 5.1 track was seen to reach a
+Sonos Arc as PCM 5.1). The app cannot see which kind of connection the TV
+has, so the label says "may".
 
 ## HLS streams the TV's own player refuses
 

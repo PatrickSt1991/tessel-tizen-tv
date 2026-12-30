@@ -222,6 +222,22 @@ test('without the setting or without a TMDB key a DLNA list stays as it was', fu
     });
 });
 
+test('the picture a media server lists with a film is used first, with or without a TMDB key', function () {
+    withTmdb(true, false, function (asked) {
+        var f = MediaMeta.forTitle('Heat (1995)', '', 'http://nas:23424/cds/resource/7/COVER_IMAGE');
+        assert.deepStrictEqual(f, { info: null, kind: null, art: 'http://nas:23424/cds/resource/7/COVER_IMAGE', tmdb: null });
+        assert.deepStrictEqual(asked, []);
+    });
+    withTmdb(true, true, function () {
+        var f = MediaMeta.forTitle('Heat (1995)', '', 'http://nas/cover.jpg');
+        assert.strictEqual(f.art, 'http://nas/cover.jpg');
+        assert.deepStrictEqual(f.tmdb, { kind: 'movie', title: 'Heat', year: 1995 });   // the details still come from TMDB
+    });
+    withTmdb(false, true, function () {
+        assert.strictEqual(MediaMeta.forTitle('Heat (1995)', '', 'http://nas/cover.jpg'), null);
+    });
+});
+
 test('a row tagged by title shows that title, not a name cut at its last dot', function () {
     var li = { dataset: {} };
     MediaMeta.tag(li, { info: null, kind: null, art: null, tmdb: { kind: 'movie', title: 'Heat' } }, 'Heat.1995', null, 'Heat.1995');

@@ -151,7 +151,6 @@
         <button class="preset" data-url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4">Big Buck Bunny (MP4)</button>
         <button class="preset" data-url="https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8">Apple BipBop (HLS, 16:9)</button>
         <button class="preset" data-url="https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd">DASH test (Akamai)</button>
-        <button class="preset" data-url="rtsp://9627b0bf2a7b.entrypoint.cloud.wowza.com:1935/app-p5260J38/66abe4b9_stream1">My Wowza RTSP</button>
         <button class="preset" data-url="rtsp://170.93.143.139:554/rtplive/470011e600ef003a004ee33696235daa">FAA RTSP (public)</button>
     </div>
 
@@ -300,34 +299,47 @@
     </div>
 
     <!-- Bottom OSD: progress + controls -->
-    <div class="osd osd-bottom hidden" id="osd-bottom">
+    <div class="osd osd-bottom hidden" id="osd-bottom" data-keys="bar">
         <!-- The bar with a knob at the playhead; under it the position on
              the left, and on the right what is left and when it ends. -->
-        <div class="progress-bar">
+        <div class="progress-bar" id="progress-bar" tabindex="0" data-focus>
             <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
             <div class="progress-thumb" id="progress-thumb"></div>
         </div>
         <!-- Between the two times: which key does what while the controls
-             are up.  The row of buttons runs left to right, yet Left /
-             Right seek and Up / Down walk the buttons, which nobody
-             guesses (issue #219). -->
+             are up (issue #219).  It goes by where the cursor is (issue
+             #226): on the bar Left / Right seek, on the row of buttons
+             they walk it, and the More menu has keys of its own. -->
         <div class="time">
             <span id="time-current">00:00</span>
             <span id="time-scrub-delta" class="scrub-delta hidden"></span>
             <span class="osd-keys" id="osd-keys">
-                <span class="key">←→</span> <span data-i18n="hint.seek">seek</span>
-                <span class="key">↑↓</span> <span data-i18n="hint.controls">controls</span>
-                <span class="key">OK</span> <span data-i18n="hint.select">select</span>
+                <span data-for="bar">
+                    <span class="key">←→</span> <span data-i18n="hint.seek">seek</span>
+                    <span class="key">↓</span> <span data-i18n="hint.controls">controls</span>
+                    <span class="key">OK</span> <span data-i18n="hint.playPause">play / pause</span>
+                </span>
+                <span data-for="row">
+                    <span class="key">←→</span> <span data-i18n="hint.navigate">navigate</span>
+                    <span class="key">↑</span> <span data-i18n="hint.seek">seek</span>
+                    <span class="key">OK</span> <span data-i18n="hint.select">select</span>
+                </span>
+                <span data-for="menu">
+                    <span class="key">↑↓</span> <span data-i18n="hint.navigate">navigate</span>
+                    <span class="key">OK</span> <span data-i18n="hint.change">change</span>
+                    <span class="key">RETURN</span> <span data-i18n="hint.back">back</span>
+                </span>
             </span>
             <span id="time-duration">00:00</span>
         </div>
         <!-- One row (issue #226): playback on the left, this file's options
-             on the right, each saying what it is set to.  Up / Down walk
-             them in this order.  No Stop: RETURN leaves the player.  Repeat,
-             shuffle and the file info are behind More. -->
+             on the right, each saying what it is set to.  Down from the
+             bar comes here, Left / Right walk the row, Up goes back to the
+             bar.  No Stop: RETURN leaves the player.  Repeat, shuffle and
+             the file info are behind More. -->
         <div class="controls">
             <div class="ctrl-group play">
-                <button class="ctrl big" data-action="play-pause" id="btn-playpause" data-focus><span class="i-play" data-icon="play"></span><span class="i-pause" data-icon="pause"></span></button>
+                <button class="ctrl big" data-action="play-pause" id="btn-playpause"><span class="i-play" data-icon="play"></span><span class="i-pause" data-icon="pause"></span></button>
                 <button class="ctrl" data-action="rewind"><span data-icon="back-10"></span></button>
                 <button class="ctrl" data-action="forward"><span data-icon="refresh"></span></button>
                 <span class="ctrl-sep" aria-hidden="true"></span>
