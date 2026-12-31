@@ -19,6 +19,9 @@
  * A video with no details file can be looked up at The Movie Database
  * instead, when the viewer entered a TMDB API key (tmdb.js, issue #237).
  *
+ * A folder of a USB drive or an SMB share that holds a film or a series shows
+ * TMDB's poster and details as well (tagFolder).
+ *
  * The first half (pair, parse) is plain data in, data out; the second half
  * draws into #view-browse, for the USB, SMB and WebDAV browsers alike. */
 
@@ -277,6 +280,83 @@ var MediaMeta = (function () {
         };
     }
 
+    /* ── Folders ──────────────────────────────────────────────────────
+     *
+     * A folder that holds a film or a series shows its poster too.  Whether
+     * it does is read from what lies in it, not from words in its name: a
+     * game's folder has no video.  A folder is listed when its row comes
+     * near the screen; one that held something is not listed again until
+     * the app starts anew. */
+    var SEASON_DIR = /^(season|series|staffel|seizoen|saison|temporada|stagione|s)[ ._-]*\d{1,2}$/i;
+    var LISTINGS_AT_ONCE = 2;
+    var folderKnown = {}, folderQueue = [], folderRunning = 0;
+
+    /* What to ask TMDB for a folder, or null.  entries: [{ name, isDir }]. */
+    function guessFolder(name, path, entries) {
+        function whole(g) {         // the series, not one episode of it
+            return g && { kind: g.kind, title: g.title, year: g.year, season: null, episode: null };
+        }
+        var videos = [], seasons = false;
+        (entries || []).forEach(function (e) {
+            if (e.isDir) seasons = seasons || SEASON_DIR.test(e.name);
+            else if (FileTypes.kind(e.name) === 'video' && !/(^|[^a-z])sample([^a-z]|$)/i.test(stem(e.name))) videos.push(e.name);
+        });
+        if (!videos.length) return seasons ? whole(Tmdb.guess('S01E01.mkv', path)) : null;
+        var films = [], titles = {}, i;
+        for (i = 0; i < videos.length; i++) {
+            var g = Tmdb.guess(videos[i], path);
+            if (g && g.kind === 'tv') return whole(g);
+            if (g) { films.push(g); titles[g.title.toLowerCase()] = true; }
+        }
+        var own = Tmdb.guess(name + '.mkv', '');
+        // Several films in one folder: it is none of them.
+        if (Object.keys(titles).length > 1) return own && own.year ? whole(own) : null;
+        var dated = films.filter(function (f) { return f.year; })[0];
+        return whole(dated || own || films[0] || null);
+    }
+
+    /* A folder's row.  key names the folder among all drives and shares;
+     * list(cb) lists it: cb(err, [{ name, isDir }]). */
+    function tagFolder(li, name, path, key, list) {
+        if (!enabled() || typeof Tmdb === 'undefined' || !Tmdb.enabled()) return;
+        if (folderKnown[key]) { markFolder(li, name, folderKnown[key]); return; }
+        li.dataset.folder = '1';
+        li.metaFolder = { name: name, path: path, key: key, list: list };
+    }
+    function markFolder(li, name, g) {
+        li.dataset.tmdb = '1';
+        li.dataset.meta = '1';
+        li.metaFiles = { title: name, art: '', info: null, tmdb: g };
+    }
+    function lookInside(li) {
+        var f = li.metaFolder;
+        if (!f || li.folderAsked) return;
+        li.folderAsked = true;
+        folderQueue.push(function (release) {
+            // Scrolled past or left meanwhile: not worth a listing.
+            if (!li.parentNode || !li.thumbWanted) { li.folderAsked = false; release(); return; }
+            f.list(function (err, entries) {
+                release();
+                var g = err ? null : guessFolder(f.name, f.path, entries);
+                if (!g) return;
+                folderKnown[f.key] = g;
+                if (!li.parentNode) return;
+                markFolder(li, f.name, g);
+                li.parentNode.classList.add('with-thumbs');
+                makeRoom();
+                if (li.thumbWanted) showThumb(li);
+                if (li.classList.contains('focused')) onFocus(li);
+            });
+        });
+        nextFolder();
+    }
+    function nextFolder() {
+        while (folderRunning < LISTINGS_AT_ONCE && folderQueue.length) {
+            folderRunning++;
+            folderQueue.shift()(function () { folderRunning--; setTimeout(nextFolder, 0); });
+        }
+    }
+
     /* The picture found for a video, as a URL an <img> takes, or null: what
      * a Continue watching card and Recently Played show for it (issue #226). */
     function artUri(found, locate) {
@@ -291,7 +371,7 @@ var MediaMeta = (function () {
     var thumbObserver = null;
     function loadThumbs(ul) {
         if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null; }
-        var rows = ul.querySelectorAll('li[data-art], li[data-tmdb]');
+        var rows = ul.querySelectorAll('li[data-art], li[data-tmdb], li[data-folder]');
         if (!rows.length) return;
         if (typeof IntersectionObserver === 'undefined') {
             for (var i = 0; i < rows.length && i < THUMBS_WITHOUT_OBSERVER; i++) showThumb(rows[i]);
@@ -306,6 +386,7 @@ var MediaMeta = (function () {
     }
     function showThumb(li) {
         li.thumbWanted = true;
+        if (li.metaFolder && !li.metaFiles) { lookInside(li); return; }
         if (!li.dataset.art) {
             // A poster from TMDB: asked for once, shown if the row is still near.
             if (li.tmdbAsked || !li.metaFiles || !li.metaFiles.tmdb || typeof Tmdb === 'undefined') return;
@@ -451,6 +532,7 @@ var MediaMeta = (function () {
      * Recently Played, a playlist).  A list that changes width may have
      * wrapped its names differently, so the cursor's row is then brought
      * back to where the list scrolling wants it. */
+    var makeRoom = function () {};      // init: the panel's place, once a folder turns out to have one
     function init() {
         var ul = $('browse-list'), view = $('view-browse');
         if (!ul || !view) return;
@@ -465,6 +547,7 @@ var MediaMeta = (function () {
             var at = ul.querySelector('li.focused');
             if (at) UI.focusOn(at);
         }
+        makeRoom = update;
         new MutationObserver(function () {
             ul.classList.toggle('with-thumbs', !!ul.querySelector('li[data-art], li[data-tmdb]'));
             loadThumbs(ul);
@@ -484,6 +567,8 @@ var MediaMeta = (function () {
         forFolder: forFolder,
         forTitle:  forTitle,
         tag:       tag,
+        tagFolder: tagFolder,
+        guessFolder: guessFolder,
         artUri:    artUri,
         init:      init
     };
