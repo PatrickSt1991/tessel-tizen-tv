@@ -1686,7 +1686,10 @@
         }
         // A DLNA folder's path is an id that says nothing: name its server.
         if (f.kind === 'dlna') return f.path === '0' ? 'DLNA' : (f.srvName || 'DLNA');
-        return f.path;
+        // A drive as in Recently Played: "USB/Series/Show", not the name
+        // the TV mounted it under (/opt/media/USBDriveA1/..., issue #226).
+        var usb = UsbPaths.split(f.path);
+        return usb ? 'USB' + usb.rest : f.path;
     }
     /* focusId: the entry to put the cursor on, when coming back out of a
      * pinned folder.  false when there is nothing to list. */
@@ -3962,6 +3965,7 @@
         'grp-cast': 'settings.desc.grp-cast', 'grp-backup': 'settings.desc.grp-backup',
         'grp-dbg': 'settings.desc.grp-dbg', 'grp-tvinfo': 'settings.desc.grp-tvinfo'
     };
+    var SETTINGS_HELP_ROOM = 164, SETTINGS_HELP_GAP = 24;   // px, as in css/style.css
     function showSettingsHelp(el) {
         var box = document.getElementById('settings-help');
         if (!box) return;
@@ -3971,6 +3975,11 @@
         if (text === key) text = '';
         document.getElementById('settings-help-text').textContent = text;
         box.classList.toggle('hidden', !text);
+        // The rows end where the help begins.  It is three lines high; a
+        // text that runs to a fourth, in a longer language or a wider
+        // font, pushed up over the last row in view (issue #226).
+        var room = text ? box.offsetHeight + SETTINGS_HELP_GAP : 0;
+        box.parentNode.style.setProperty('--help-room', Math.max(SETTINGS_HELP_ROOM, room) + 'px');
     }
     /* The settings that are only on or off show a switch.  The word stays
      * in the element for a screen reader; the stylesheet draws the switch
@@ -5305,6 +5314,10 @@
                             !document.getElementById('file-info').classList.contains('hidden') ||
                             !document.getElementById('more-menu').classList.contains('hidden');
         var pickerOpen    = !document.getElementById('picker').classList.contains('hidden');
+        // Either one owns the arrows and OK while it is up: the controls
+        // under it stay where they are (issue #226).  A picker opens over the
+        // player too, from Speed and Picture.
+        var menuUp = trackMenuOpen || pickerOpen;
         // OSD currently visible? Determines whether keys navigate within OSD
         // or perform seek shortcuts.
         var osdVisible = !document.getElementById('osd-bottom').classList.contains('hidden');
@@ -5323,7 +5336,7 @@
             // committed after a short pause in input, or instantly on OK.
             // BACK during a scrub cancels it without seeking.
             case K.UP:
-                if (state.view === 'player' && !errorUp && !trackMenuOpen) {
+                if (state.view === 'player' && !errorUp && !menuUp) {
                     if (!osdVisible) { flashOSD(); return true; }
                     osdFocusBar();
                     flashOSD();
@@ -5336,7 +5349,7 @@
                 UI.moveFocus('up');
                 return true;
             case K.DOWN:
-                if (state.view === 'player' && !errorUp && !trackMenuOpen) {
+                if (state.view === 'player' && !errorUp && !menuUp) {
                     if (!osdVisible) { flashOSD(); return true; }
                     if (!osdFocusedButton()) osdFocusRow();
                     flashOSD();
@@ -5349,7 +5362,7 @@
                 UI.moveFocus('down');
                 return true;
             case K.LEFT:
-                if (state.view === 'player' && !errorUp && !trackMenuOpen) {
+                if (state.view === 'player' && !errorUp && !menuUp) {
                     if (osdVisible && osdFocusedButton()) { osdStepRow(-1); flashOSD(); }
                     else scrubStep(-1, 10000);
                     return true;
@@ -5359,7 +5372,7 @@
                 if (browseShowing() && !pickerOpen && (hideServerRow() || forgetWatchedRow())) return true;
                 UI.moveFocus('left');  return true;
             case K.RIGHT:
-                if (state.view === 'player' && !errorUp && !trackMenuOpen) {
+                if (state.view === 'player' && !errorUp && !menuUp) {
                     if (osdVisible && osdFocusedButton()) { osdStepRow(+1); flashOSD(); }
                     else scrubStep(+1, 10000);
                     return true;
@@ -5376,7 +5389,7 @@
                 // remote's dedicated Play/Pause hard key isn't delivered to
                 // the app (Smart Monitor M5 and friends — issues #42, #57)
                 // a working way to pause without opening the OSD first.
-                if (state.view === 'player' && !errorUp && !trackMenuOpen) {
+                if (state.view === 'player' && !errorUp && !menuUp) {
                     if (scrub.active) { commitScrub(); return true; }
                     if (!osdVisible && skipOfferUp() && takeSkipOffer()) return true;
                     if (!osdVisible) { Player.togglePause(); flashOSD(); return true; }

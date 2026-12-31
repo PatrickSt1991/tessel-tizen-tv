@@ -200,6 +200,15 @@ test('→ on a row of Recently Played takes it off; the hint says so', function 
     assert.ok(/escapeHtml\(recentWhere\(entry\.uri\)\)/.test(APPJS));
 });
 
+test('a pinned folder on a drive is shown the same way: USB and its path, not the mount', function () {
+    var where = vm.runInNewContext(fn(APPJS, 'favoriteWhere') + '\nfavoriteWhere;', { UsbPaths: UsbPaths });
+    assert.strictEqual(where({ kind: 'usb', path: '/opt/media/USBDriveA1/Series/Show' }), 'USB/Series/Show');
+    assert.strictEqual(where({ kind: 'usb', path: 'removable_sda1/Series/Show' }), 'USB/Series/Show');
+    assert.strictEqual(where({ kind: 'usb', path: '/opt/media/USBDriveB1' }), 'USB');
+    // Anything that is not on a drive stays as it is.
+    assert.strictEqual(where({ kind: 'usb', path: '/home/owner/content/Videos' }), '/home/owner/content/Videos');
+});
+
 test('OK held on a card opens Play / Remove; a short press plays on release; repeats do not pick', function () {
     assert.ok(/if \(!pickerOpen && focusedCard\(\)\) \{ holdCard\(focusedCard\(\)\); return true; \}/.test(APPJS));
     assert.ok(/window\.addEventListener\('keyup'/.test(APPJS));
