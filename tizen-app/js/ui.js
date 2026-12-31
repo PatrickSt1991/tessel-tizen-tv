@@ -80,12 +80,16 @@ var UI = (function () {
         var trackMenu = document.getElementById('track-menu');
         var errorOv   = document.getElementById('error-overlay');
         var moreMenu  = document.getElementById('more-menu');
+        var fileInfo  = document.getElementById('file-info');
 
         var scope = currentView;
         if (picker    && !picker.classList.contains('hidden'))    scope = picker;
         else if (errorOv   && !errorOv.classList.contains('hidden')) scope = errorOv;
         else if (trackMenu && !trackMenu.classList.contains('hidden')) scope = trackMenu;
         else if (moreMenu  && !moreMenu.classList.contains('hidden'))  scope = moreMenu;
+        // INFO is drawn over the player: Left from Close went to a button
+        // of the controls under it (issue #226).
+        else if (fileInfo  && !fileInfo.classList.contains('hidden'))  scope = fileInfo;
 
         focusable = scope
             ? Array.prototype.slice.call(scope.querySelectorAll(FOCUSABLE_SELECTOR))
