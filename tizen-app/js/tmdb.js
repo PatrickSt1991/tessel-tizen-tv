@@ -369,6 +369,13 @@ var Tmdb = (function () {
         find(g, function (hit) { cb(thumbOf(hit)); });
     }
 
+    /* cb(url | ''): the poster for the panel, for a video whose details
+     * come from its own file but which has no picture next to it.  The
+     * search the row's picture already made answers it. */
+    function poster(g, cb) {
+        find(g, function (hit) { cb(hit && hit.poster ? IMAGES + POSTER_SIZE + hit.poster : ''); });
+    }
+
     /* Try a key: cb(null) when TMDB takes it, cb(err) otherwise
      * (err.status 401: refused). */
     function test(k, cb) {
@@ -381,6 +388,7 @@ var Tmdb = (function () {
         guess:        guess,
         enabled:      enabled,
         thumb:        thumb,
+        poster:       poster,
         details:      details,
         test:         test,
         keyChanged:   keyChanged,

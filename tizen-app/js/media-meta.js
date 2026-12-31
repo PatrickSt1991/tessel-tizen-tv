@@ -443,7 +443,19 @@ var MediaMeta = (function () {
             if (!files.info) { lookUp(); return; }
             readInfo(files.info, function (meta) {
                 if (seq !== run) return;
-                if (meta) paint(files, meta); else lookUp();
+                if (!meta) { lookUp(); return; }
+                paint(files, meta);
+                // The details are the file's own.  Only a picture it has
+                // none of comes from TMDB, as it does in its row: without
+                // this the row had a poster and the panel beside it none.
+                if (files.art || meta.art || !files.tmdb || typeof Tmdb === 'undefined' || !Tmdb.poster) return;
+                Tmdb.poster(files.tmdb, function (url) {
+                    if (seq !== run || !url) return;
+                    var withArt = {};
+                    for (var k in meta) if (Object.prototype.hasOwnProperty.call(meta, k)) withArt[k] = meta[k];
+                    withArt.art = url;
+                    paint(files, withArt);
+                });
             });
         }, SETTLE_MS);
     }

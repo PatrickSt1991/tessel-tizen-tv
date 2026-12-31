@@ -172,6 +172,17 @@ test('nothing is asked without a key, with the setting off, or with the network 
     assert.strictEqual(none.calls.length, 0);
 });
 
+test('the panel\'s poster for a video with its own details costs no search beyond the row\'s', async function () {
+    var t = load({ routes: { '/search/movie': function () { return { results: [HEAT] }; } } });
+    var g = t.Tmdb.guess('Heat.1995.1080p.mkv'), urls = [];
+    t.Tmdb.thumb(g, function (u) { urls.push(u); });
+    await later();
+    t.Tmdb.poster(g, function (u) { urls.push(u); });
+    await later();
+    assert.deepStrictEqual(urls, ['https://image.tmdb.org/t/p/w185/heat.jpg', 'https://image.tmdb.org/t/p/w342/heat.jpg']);
+    assert.strictEqual(t.calls.length, 1);
+});
+
 test('a row\'s poster costs one search, once: the answer is kept, also across a restart', async function () {
     var routes = { '/search/movie': function () { return { results: [HEAT] }; } };
     var t = load({ routes: routes });

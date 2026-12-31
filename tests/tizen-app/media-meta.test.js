@@ -272,7 +272,8 @@ async function panelWith(nfo) {
         Tmdb: {
             enabled: function () { return true; },
             guess:   function () { return { kind: 'movie', title: 'Heat', year: 1995 }; },
-            details: function (g, cb) { asked++; cb({ title: 'Heat, from TMDB' }); }
+            details: function (g, cb) { asked++; cb({ title: 'Heat, from TMDB' }); },
+            poster:  function (g, cb) { cb('poster/' + g.title); }
         }
     };
     Object.keys(stubs).forEach(function (k) { global[k] = stubs[k]; });
@@ -284,7 +285,7 @@ async function panelWith(nfo) {
         MediaMeta.tag(row, found, 'Heat.1995.mkv', function (name) { return { uri: nfo.length + '/' + name }; });
         onFocus(row);
         await new Promise(function (r) { setTimeout(r, 350); });
-        return { title: els['meta-title'].textContent, asked: asked, row: row };
+        return { title: els['meta-title'].textContent, asked: asked, row: row, art: els['meta-art'].attrs.src };
     } finally { Object.keys(stubs).forEach(function (k) { delete global[k]; }); }
 }
 
@@ -299,4 +300,6 @@ test('a .nfo with film info still wins over TMDB', async function () {
     var p = await panelWith('<movie><title>Heat, from the file</title><year>1995</year></movie>');
     assert.strictEqual(p.title, 'Heat, from the file');
     assert.strictEqual(p.asked, 0);
+    // It has no picture next to it: the panel shows TMDB's, as its row does.
+    assert.strictEqual(p.art, 'poster/Heat');
 });
