@@ -191,3 +191,10 @@ test('i18n.js shows the page even when translating it throws', function () {
     assert.throws(function () { runOnPage(doc); }, /no DOM/);
     assert.strictEqual(doc.documentElement.className, '');
 });
+
+/* German is kept whole, like English: a key it lacks shows in English in
+ * the middle of a German screen (issue #226, five of them). */
+test('German has every text English has', function () {
+    var de = JSON.parse(read('i18n/de-DE.json'));
+    assert.deepStrictEqual(Object.keys(en).filter(function (k) { return !(k in de); }), []);
+});

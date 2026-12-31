@@ -2552,6 +2552,10 @@
         // the new file (and not for the previous file).
         prefsAppliedFor = null;
         lastProgress = { time: 0, duration: 0 };
+        // The bar and the times on screen were the previous file's, and
+        // stayed until the new one reported its first position (issue
+        // #226).  A file opened again where it was keeps them.
+        if (!opts.resume) updateProgress(0, 0);
         lastResumeSaveAt = 0;
         durationNoted = false;
         prevRestartLit = false;

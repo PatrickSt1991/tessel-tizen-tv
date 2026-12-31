@@ -287,6 +287,10 @@ var Debug = (function () {
     function player(m){ send('PLAYER', m); }
     function browse(m){ send('BROWSE', m); }
     function key   (m){ send('KEY',    m); }
+    /* What the app asks of the internet and of its own service: tmdb.js,
+     * online-subs.js, url-drop.js and server.js.  They called this before
+     * it existed, so none of their lines were written (issue #226). */
+    function net   (m){ send('NET',    m); }
 
     /* Update + persist the endpoint config (called by the settings form). */
     function configure(c) {
@@ -423,7 +427,7 @@ var Debug = (function () {
         send: send,
         info: info, warn: warn, error: error,
         view: view, action: action,
-        player: player, browse: browse, key: key,
+        player: player, browse: browse, key: key, net: net,
         configure: configure, getConfig: getConfig,
         exportText: exportText, lineCount: lineCount, memory: memory,
         crashLog: crashLog, exportCrashText: exportCrashText, endsCleanly: endsCleanly,

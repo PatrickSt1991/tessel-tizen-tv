@@ -935,12 +935,10 @@ button:focus { outline: none; }
     color: var(--fg);
     display: flex; align-items: center; justify-content: center;
 }
-/* Play / pause: the same size as the rest, told apart by its colour. */
-.ctrl.big {
-    font-size: 32px;
-    background: var(--accent);
-    color: var(--focus-fg);
-}
+/* Play / pause: grey like the rest until the cursor is on it.  Filled in
+ * the accent colour it looked selected while the bar had the cursor
+ * (issue #226). */
+.ctrl.big { font-size: 32px; }
 /* Play while paused, pause while playing. */
 .ctrl .i-pause, .ctrl.is-playing .i-play { display: none; }
 .ctrl.is-playing .i-pause { display: inline; }

@@ -126,3 +126,22 @@ test('the in-memory log keeps the last 2000 lines and says how many went before'
     assert.ok(/\[INFO\] line 2499$/m.test(text), 'the newest line is there');
     assert.ok(/earlier lines dropped/.test(text), 'the header says lines were dropped');
 });
+
+/* Issue #226: tmdb.js, online-subs.js, url-drop.js and server.js logged
+ * through Debug.net, which did not exist, so nothing of theirs was written. */
+test('every Debug call the app makes is one debug.js has', function () {
+    var dir = path.join(__dirname, '../../tizen-app/js');
+    var Debug = loadDebug().Debug, unknown = [];
+    fs.readdirSync(dir).forEach(function (f) {
+        var src = fs.readFileSync(path.join(dir, f), 'utf8'), re = /\bDebug\.([A-Za-z_]\w*)/g, m;
+        while ((m = re.exec(src))) if (!(m[1] in Debug)) unknown.push(f + ': Debug.' + m[1]);
+    });
+    assert.deepStrictEqual(unknown, []);
+});
+
+test('what the app asks of the internet is logged under NET', function () {
+    var d = loadDebug();
+    d.Debug.net('[tmdb] search movie "Heat" (1995), en: 3 results');
+    assert.ok(d.logged.some(function (l) { return /\[NET\] \[tmdb\] search movie "Heat"/.test(l); }));
+    assert.ok(/\[NET\] \[tmdb\] search movie/.test(d.Debug.exportText({})));
+});
