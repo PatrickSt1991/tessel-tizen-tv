@@ -1172,6 +1172,11 @@ var SMB = (function () {
                 if (focusName && e.name === focusName) focus = li;
                 if (!e.isDir && isPlayable(e.name)) li.dataset.uri = playableUrl(join(path, e.name), current);
                 if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
+                else MediaMeta.tagFolder(li, e.name, join(path, e.name), 'smb:' + (srv || '') + ':' + join(path, e.name), function (cb) {
+                    getJson(BASE + '/smb/list?path=' + encodeURIComponent(join(path, e.name)) + srvParam(srv), function (err, res) {
+                        cb(err || (res.ok ? null : new Error(res.error || 'list failed')), res && res.entries);
+                    });
+                });
                 li.addEventListener('click', function () {
                     if (e.isDir) {
                         pathStack.push(path);

@@ -1557,6 +1557,7 @@
                 if (e.isDir) markFavoriteRow(li, usbFavorite(e.file, e.name));
                 else if (e.playable && !media) rows.push({ entry: e, li: li });
                 if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
+                else MediaMeta.tagFolder(li, e.name, e.file.fullPath, 'usb:' + e.file.fullPath, function (cb) { Browser.listDir(e.file, cb); });
                 li.addEventListener('click', function () {
                     switch (e.kind) {
                         case 'dir':

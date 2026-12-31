@@ -249,6 +249,141 @@ test('a row tagged by title shows that title, not a name cut at its last dot', f
     assert.strictEqual(plain.metaFiles.title, 'Film');
 });
 
+/* ── A folder shows the poster of what it holds ─────────────────────── */
+var realTmdb = require('../../tizen-app/js/tmdb.js');
+
+function guessed(name, names) {
+    global.Tmdb = { guess: realTmdb.guess };
+    try {
+        return MediaMeta.guessFolder(name, '/Films/' + name, names.map(function (n) {
+            return n.slice(-1) === '/' ? { name: n.slice(0, -1), isDir: true } : { name: n, isDir: false };
+        }));
+    } finally { delete global.Tmdb; }
+}
+function film(title, year) { return { kind: 'movie', title: title, year: year, season: null, episode: null }; }
+function series(title, year) { return { kind: 'tv', title: title, year: year, season: null, episode: null }; }
+
+test('a folder is known by the video in it, whatever the folder is called', function () {
+    assert.deepStrictEqual(guessed('new', ['Heat.1995.1080p.mkv', 'Heat.1995.1080p.nfo']), film('Heat', 1995));
+    assert.deepStrictEqual(guessed('Heat (1995)', ['film.mkv']), film('Heat', 1995));
+    // Two versions of one film are still that film.
+    assert.deepStrictEqual(guessed('x', ['Heat.1995.2160p.mkv', 'Heat.1995.720p.mkv']), film('Heat', 1995));
+});
+
+test('a folder with episodes or seasons is the series, not one episode', function () {
+    assert.deepStrictEqual(guessed('Dark.S01.1080p', ['Dark.S01E01.mkv', 'Dark.S01E02.mkv']), series('Dark', null));
+    assert.deepStrictEqual(guessed('Breaking Bad (2008)', ['Season 1/', 'Season 2/']), series('Breaking Bad', 2008));
+});
+
+test('a folder without a film of its own is not looked up', function () {
+    assert.strictEqual(guessed('Cyberpunk 2077 (2020)', ['setup.exe', 'data.bin', 'MD5/']), null);
+    assert.strictEqual(guessed('Heat (1995)', ['sample.mkv']), null);
+    assert.strictEqual(guessed('Films', ['Heat.1995.mkv', 'Ronin.1998.mkv']), null);
+    assert.strictEqual(guessed('Empty (1995)', []), null);
+});
+
+test('a sample clip is told from a film with the word in its title', function () {
+    assert.strictEqual(guessed('Heat (1995)', ['sample.mkv']), null);
+    assert.strictEqual(guessed('Heat (1995)', ['Heat.1995.sample.mkv', 'sample-heat.mkv']), null);
+    assert.deepStrictEqual(guessed('x', ['Heat.1995.mkv', 'Heat.1995.Sample.mkv']), film('Heat', 1995));
+    assert.deepStrictEqual(guessed('The Sample (2020)', ['The.Sample.2020.mkv']), film('The Sample', 2020));
+});
+
+test('a film is asked for with its year, so a folder of home videos gets no film\'s poster', function () {
+    // By title alone TMDB gives its first hit: "Kids" is a film of 1995.
+    assert.strictEqual(guessed('Kids', ['birthday.mp4', 'photo1.jpg']), null);
+    assert.strictEqual(guessed('Wedding', ['wedding.mp4']), null);
+    assert.strictEqual(guessed('Camera', ['VID_20190812_101500.mp4']), null);
+    assert.strictEqual(guessed('Heat', ['film.mkv']), null);
+    // The year may come from either name.
+    assert.deepStrictEqual(guessed('Heat', ['Heat.1995.mkv']), film('Heat', 1995));
+    assert.deepStrictEqual(guessed('Heat (1995)', ['film.mkv']), film('Heat', 1995));
+    // A series is known by its episodes and needs none.
+    assert.deepStrictEqual(guessed('Dark', ['Dark.S01E01.mkv']), series('Dark', null));
+});
+
+/* A list of folders { name: [files] } drawn once: { rows, listed, asked, most:
+ * how many listings ran at a time }. */
+async function drawFolders(folders, opts) {
+    var els = {}, changed = null, running = 0, out = { listed: [], asked: [], most: 0 };
+    function el() {
+        var on = {};
+        return { attrs: {}, dataset: {}, textContent: '', children: [], scrollHeight: 0, clientHeight: 0,
+                 classList: { add: function (c) { on[c] = true; }, remove: function (c) { delete on[c]; },
+                              contains: function (c) { return !!on[c]; },
+                              toggle: function (c, v) { if (v) on[c] = true; else delete on[c]; } },
+                 getAttribute: function (k) { return this.attrs[k]; }, setAttribute: function (k, v) { this.attrs[k] = v; },
+                 removeAttribute: function (k) { delete this.attrs[k]; }, appendChild: function (c) { this.children.push(c); },
+                 querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+    }
+    var stubs = {
+        document: { getElementById: function (id) { return els[id] || (els[id] = el()); }, createElement: el },
+        Settings: { get: function (k) { return k === 'showMeta' && !opts.off; } },
+        I18n:     { t: function (k) { return k; } },
+        UI:       { onFocus: function () {}, focusOn: function () {} },
+        MutationObserver: function (cb) { changed = cb; this.observe = function () {}; },
+        Tmdb: { enabled: function () { return !opts.noKey; }, guess: realTmdb.guess,
+                thumb: function (g, cb) { out.asked.push(g.title); cb('poster/' + g.title); } }
+    };
+    Object.keys(stubs).forEach(function (k) { global[k] = stubs[k]; });
+    try {
+        MediaMeta.init();
+        var ul = els['browse-list'];
+        out.rows = Object.keys(folders).map(function (name) {
+            var li = el(), slot = el();
+            li.parentNode = ul;
+            li.querySelector = function () { return slot; };
+            MediaMeta.tagFolder(li, name, '/' + name, opts.key + name, function (cb) {
+                out.listed.push(name);
+                out.most = Math.max(out.most, ++running);
+                if (folders[name] === 'silent') return;         // a drive the TV hangs on
+                setTimeout(function () {
+                    running--;
+                    if (!folders[name]) cb(new Error('denied'));
+                    else cb(null, folders[name].map(function (n) { return { name: n, isDir: false }; }));
+                }, 5);
+            });
+            return li;
+        });
+        ul.querySelectorAll = function () { return out.rows.filter(function (r) { return r.dataset.folder || r.dataset.tmdb; }); };
+        changed();
+        await new Promise(function (r) { setTimeout(r, opts.wait || 120); });
+        return out;
+    } finally { Object.keys(stubs).forEach(function (k) { delete global[k]; }); }
+}
+var FOLDERS = { 'Heat (1995)': ['Heat.1995.mkv'], 'Game (2020)': ['setup.exe'], 'Locked (1998)': null, 'Dark': ['Dark.S01E01.mkv'] };
+
+test('a folder row gets its poster once it was looked into, two at a time and once per film', async function () {
+    var d = await drawFolders(FOLDERS, { key: 'a:' });
+    assert.deepStrictEqual(d.rows.map(function (r) { return r.dataset.art; }), ['poster/Heat', undefined, undefined, 'poster/Dark']);
+    assert.deepStrictEqual(d.rows.map(function (r) { return r.dataset.meta; }), ['1', undefined, undefined, '1']);
+    assert.strictEqual(d.listed.length, 4);
+    assert.strictEqual(d.most, 2);
+    // The next time only the folder that could not be listed is looked into:
+    // one without a film is not listed on every visit.
+    var again = await drawFolders(FOLDERS, { key: 'a:' });
+    assert.deepStrictEqual(again.listed, ['Locked (1998)']);
+    assert.strictEqual(again.rows[0].dataset.art, 'poster/Heat');
+});
+
+test('folders that never answer give up their place, and the ones after them get their poster', async function (t) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    var drawn = drawFolders({ 'One (1990)': 'silent', 'Two (1991)': 'silent', 'Heat (1995)': ['Heat.1995.mkv'] },
+                            { key: 'd:', wait: 30000 });
+    // Both places are taken, and stay taken for as long as a listing may.
+    t.mock.timers.tick(19000);
+    for (var i = 0; i < 30; i++) { t.mock.timers.tick(500); await Promise.resolve(); }
+    var d = await drawn;
+    assert.deepStrictEqual(d.listed, ['One (1990)', 'Two (1991)', 'Heat (1995)']);
+    assert.strictEqual(d.rows[2].dataset.art, 'poster/Heat');
+});
+
+test('with the setting off or without a TMDB key no folder is looked into', async function () {
+    var off = await drawFolders(FOLDERS, { key: 'b:', off: true }), noKey = await drawFolders(FOLDERS, { key: 'c:', noKey: true });
+    assert.deepStrictEqual(off.listed.concat(noKey.listed), []);
+    assert.deepStrictEqual(off.asked.concat(noKey.asked), []);
+});
+
 /* ── A .nfo that is a release group's text file ─────────────────────── */
 
 /* The panel for 'Heat.1995.mkv' beside a .nfo of this text, once the cursor
