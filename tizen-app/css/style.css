@@ -1203,6 +1203,9 @@ button:focus { outline: none; }
 }
 .settings-content > .settings-group {
     position: absolute; left: 540px; right: 0; top: 86px; bottom: 164px;
+    /* The help under it says how high it is when a text runs past three
+     * lines (showSettingsHelp in app.js), so it never covers a row. */
+    bottom: var(--help-room, 164px);
     margin: 0; padding: 0 8px 0 0;
     border: 0;
     overflow-y: auto;
@@ -1326,7 +1329,8 @@ button:focus { outline: none; }
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 28px;
+    min-height: 88px;           /* as high as a row: SMB, WebDAV and the transcode server were lower */
+    padding: 16px 28px;
     margin: 0 0 10px;
     background: var(--bg-card);
     border: 3px solid var(--border);
@@ -1345,6 +1349,7 @@ button:focus { outline: none; }
 }
 .settings-content > .settings-section-toggle {
     width: 480px;
+    min-height: 0;
     padding: 12px 20px;
     margin: 0 0 6px;
     background: transparent;

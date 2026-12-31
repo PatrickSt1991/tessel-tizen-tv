@@ -16,8 +16,9 @@
  * Nothing is indexed or kept: a folder's files are matched by name when it
  * is listed, and a details file is read when the cursor rests on its row.
  *
- * A video with no details file can be looked up at The Movie Database
- * instead, when the viewer entered a TMDB API key (tmdb.js, issue #237).
+ * A video with no details file, or with a .nfo that is only a release
+ * group's text, can be looked up at The Movie Database instead, when the
+ * viewer entered a TMDB API key (tmdb.js, issue #237).
  *
  * The first half (pair, parse) is plain data in, data out; the second half
  * draws into #view-browse, for the USB, SMB and WebDAV browsers alike. */
@@ -233,10 +234,11 @@ var MediaMeta = (function () {
         return {
             of:    function (name) {
                 var p = pairs[name] || null;
-                // Its own details file wins; TMDB is for a video without one.
-                if (!online || !name || (p && p.info) || FileTypes.kind(name) !== 'video') return p;
+                // Its own details file wins; TMDB is for a video without one, or
+                // whose .nfo turns out to be a release group's text file.
+                if (!online || !name || FileTypes.kind(name) !== 'video') return p;
                 var g = Tmdb.guess(name, folder);
-                return g ? { info: null, kind: null, art: p ? p.art : null, tmdb: g } : p;
+                return g ? { info: p ? p.info : null, kind: p ? p.kind : null, art: p ? p.art : null, tmdb: g } : p;
             },
             hides: function (name) { return hidden[name] === true; }
         };
@@ -431,16 +433,29 @@ var MediaMeta = (function () {
         var seq = ++run, files = el.metaFiles;
         if (!files) { paint(null); return; }
         settle = setTimeout(function () {
-            if (!files.info && files.tmdb && typeof Tmdb !== 'undefined') {
+            function lookUp() {
                 paint(files);
+                if (!files.tmdb || typeof Tmdb === 'undefined') return;
                 Tmdb.details(files.tmdb, function (meta) {
                     if (seq === run && meta) paint(files, meta);
                 });
-                return;
             }
-            if (!files.info) { paint(files); return; }
+            if (!files.info) { lookUp(); return; }
             readInfo(files.info, function (meta) {
-                if (seq === run) paint(files, meta);
+                if (seq !== run) return;
+                if (!meta) { lookUp(); return; }
+                paint(files, meta);
+                // The details are the file's own.  Only a picture it has
+                // none of comes from TMDB, as it does in its row: without
+                // this the row had a poster and the panel beside it none.
+                if (files.art || meta.art || !files.tmdb || typeof Tmdb === 'undefined' || !Tmdb.poster) return;
+                Tmdb.poster(files.tmdb, function (url) {
+                    if (seq !== run || !url) return;
+                    var withArt = {};
+                    for (var k in meta) if (Object.prototype.hasOwnProperty.call(meta, k)) withArt[k] = meta[k];
+                    withArt.art = url;
+                    paint(files, withArt);
+                });
             });
         }, SETTLE_MS);
     }
