@@ -292,6 +292,10 @@ var MediaMeta = (function () {
      * that TMDB gives its first hit, and "Kids" with a birthday clip in it
      * is no film.  A series has its episodes' names to go by. */
     var SEASON_DIR = /^(season|series|staffel|seizoen|saison|temporada|stagione|s)[ ._-]*\d{1,2}$/i;
+    // A release's sample clip: "sample.mkv", "Heat.1995.sample.mkv".  The
+    // word at either end of the name, not inside it: "The.Sample.2020.mkv"
+    // is a film.
+    var SAMPLE = /^sample([ ._-]|$)|[ ._-]sample$/i;
     var LISTINGS_AT_ONCE = 2;
     // A drive the TV hangs on never answers at all (browser.js listDir):
     // its place in the queue is given up after this long.
@@ -306,7 +310,7 @@ var MediaMeta = (function () {
         var videos = [], seasons = false;
         (entries || []).forEach(function (e) {
             if (e.isDir) seasons = seasons || SEASON_DIR.test(e.name);
-            else if (FileTypes.kind(e.name) === 'video' && !/(^|[^a-z])sample([^a-z]|$)/i.test(stem(e.name))) videos.push(e.name);
+            else if (FileTypes.kind(e.name) === 'video' && !SAMPLE.test(stem(e.name))) videos.push(e.name);
         });
         if (!videos.length) return seasons ? whole(Tmdb.guess('S01E01.mkv', path)) : null;
         var films = [], titles = {}, i;

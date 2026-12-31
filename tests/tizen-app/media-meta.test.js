@@ -282,6 +282,13 @@ test('a folder without a film of its own is not looked up', function () {
     assert.strictEqual(guessed('Empty (1995)', []), null);
 });
 
+test('a sample clip is told from a film with the word in its title', function () {
+    assert.strictEqual(guessed('Heat (1995)', ['sample.mkv']), null);
+    assert.strictEqual(guessed('Heat (1995)', ['Heat.1995.sample.mkv', 'sample-heat.mkv']), null);
+    assert.deepStrictEqual(guessed('x', ['Heat.1995.mkv', 'Heat.1995.Sample.mkv']), film('Heat', 1995));
+    assert.deepStrictEqual(guessed('The Sample (2020)', ['The.Sample.2020.mkv']), film('The Sample', 2020));
+});
+
 test('a film is asked for with its year, so a folder of home videos gets no film\'s poster', function () {
     // By title alone TMDB gives its first hit: "Kids" is a film of 1995.
     assert.strictEqual(guessed('Kids', ['birthday.mp4', 'photo1.jpg']), null);
