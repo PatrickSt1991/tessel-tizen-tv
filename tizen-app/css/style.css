@@ -709,12 +709,18 @@ button:focus { outline: none; }
     font-family: var(--sub-font, 'SamsungOneUI', 'Samsung One UI', 'SamsungOne', 'TizenSans', 'Helvetica Neue', Helvetica, Arial, sans-serif);
     font-weight: var(--sub-weight, 500);
     line-height: 1.3;
+    /* The outline: a copy of the text on all eight sides.  With the four
+     * corners alone, thin strokes got a gap at their ends; the blur rounds
+     * the steps between the copies. */
     text-shadow:
-         0 0 4px rgba(0,0,0,.95),
-         2px 2px 0 rgba(0,0,0,.85),
-        -2px 2px 0 rgba(0,0,0,.85),
-         2px -2px 0 rgba(0,0,0,.85),
-        -2px -2px 0 rgba(0,0,0,.85);
+        -2.4px -2.4px 2.4px #000,
+         0     -2.4px 2.4px #000,
+         2.4px -2.4px 2.4px #000,
+        -2.4px  0     2.4px #000,
+         2.4px  0     2.4px #000,
+        -2.4px  2.4px 2.4px #000,
+         0      2.4px 2.4px #000,
+         2.4px  2.4px 2.4px #000;
 }
 .sub-band-top    { top: 8%; }
 .sub-band-middle { top: 50%; transform: translateY(-50%); }
