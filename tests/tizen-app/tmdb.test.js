@@ -50,6 +50,7 @@ function load(opts) {
         setTimeout: setTimeout, clearTimeout: clearTimeout, Date: Date, URL: URL
     };
     if (opts.networkAccess) sandbox.NetworkAccess = opts.networkAccess;
+    if (opts.log) sandbox.Debug = { net: function (m) { opts.log.push(m); } };
     vm.createContext(sandbox);
     vm.runInContext(SRC, sandbox);
     return { Tmdb: sandbox.module.exports, calls: calls, store: store, settings: settings };
@@ -301,4 +302,47 @@ test('the page loads tmdb.js before media-meta.js, and the settings row explains
     assert.ok(/id="tmdb-key"/.test(html) && /id="tmdb-save"/.test(html));
     var en = JSON.parse(fs.readFileSync(path.join(APP, 'i18n/en.json'), 'utf8'));
     assert.ok(/not endorsed or certified by TMDB/.test(en['settings.desc.tmdbKey']), 'the notice TMDB asks for');
+});
+
+/* Issue #226: a DLNA list showed no details, and nothing said why. */
+test('saving the key asks again for what was not found', async function () {
+    var found = false;
+    var t = load({ routes: { '/search/movie': function () {
+        return { results: found ? [{ id: 949, title: 'Heat', release_date: '1995-12-15' }] : [] };
+    } } });
+    var g = t.Tmdb.guess('Heat (1995).mkv'), hits = [];
+    t.Tmdb.thumb(g, function () {});
+    await later();
+    found = true;
+    t.Tmdb.thumb(g, function () {});
+    await later();
+    assert.strictEqual(t.calls.length, 1, 'a "not found" is kept for a week');
+    t.Tmdb.keyChanged();
+    t.Tmdb.details(g, function (m) { hits.push(m); });
+    await later();
+    await later();
+    assert.strictEqual(t.calls[1].route, '/search/movie', 'and asked again once the key is saved');
+    assert.strictEqual(hits.length, 1);
+    assert.strictEqual(hits[0] && hits[0].title, 'Heat');
+});
+
+test('the debug log says what was searched, what came back and why nothing is asked', async function () {
+    var log = [];
+    var t = load({ log: log, routes: { '/search/movie': function (p) {
+        return { results: p.query === 'Heat' ? [{ id: 949, title: 'Heat', release_date: '1995-12-15' }] : [] };
+    } } });
+    t.Tmdb.thumb(t.Tmdb.guess('Heat (1995).mkv'), function () {});
+    t.Tmdb.thumb(t.Tmdb.guess('No Such Film (2001).mkv'), function () {});
+    await later();
+    await later();
+    assert.ok(log.some(function (l) { return /search movie "Heat" \(1995\), en: 1 results, took movie 949 "Heat"/.test(l); }), log.join('\n'));
+    assert.ok(log.some(function (l) { return /search movie "No Such Film" \(2001\), en: 0 results, none fits/.test(l); }), log.join('\n'));
+    t.Tmdb.thumb(t.Tmdb.guess('No Such Film (2001).mkv'), function () {});
+    assert.ok(log.some(function (l) { return /"No Such Film" \(2001\): not found when last asked/.test(l); }), log.join('\n'));
+
+    var off = [];
+    var none = load({ log: off, settings: { tmdbKey: '' } });
+    none.Tmdb.thumb(none.Tmdb.guess('Heat (1995).mkv'), function () {});
+    none.Tmdb.thumb(none.Tmdb.guess('Ronin (1998).mkv'), function () {});
+    assert.deepStrictEqual(off, ['[tmdb] not asking: no key']);
 });

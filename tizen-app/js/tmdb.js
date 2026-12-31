@@ -251,6 +251,9 @@ var Tmdb = (function () {
                     }
                 };
                 x.onerror   = function () { finish(new Error('network')); };
+                // Without this a request the TV dropped kept its place in
+                // the queue for good; two of them and nothing was asked.
+                x.onabort   = function () { finish(new Error('aborted')); };
                 x.ontimeout = function () { finish(new Error('timeout')); };
                 x.send(null);
             } catch (e) { finish(e); }
@@ -294,17 +297,35 @@ var Tmdb = (function () {
         kept = {};
         try { localStorage.removeItem(STORE_KEY); } catch (e) {}
     }
+    /* Drop what was "not found": it is asked again, not in a week. */
+    function forgetMisses() {
+        var all = load(), n = 0;
+        Object.keys(all).forEach(function (k) { if (!all[k].hit) { delete all[k]; n++; } });
+        if (n) save();
+        return n;
+    }
 
     /* ── Looking a video up ───────────────────────────────────────────── */
 
     var asking = {};            // key → [callbacks], while a search is under way
     var refused = false;        // TMDB turned the key down: stop asking until it changes
+    var whyNot = false;         // the reason nothing is asked has been logged
 
     /* cb(hit | null): the film or show a guess stands for. */
     function find(g, cb) {
-        if (!g || !enabled() || refused) { cb(null); return; }
-        var k = keyOf(g), known = recall(k);
-        if (known !== undefined) { cb(known); return; }
+        if (!g || !enabled() || refused) {
+            if (g && !whyNot) {         // once, not for every row of a list
+                whyNot = true;
+                log('not asking: ' + (refused ? 'the key was refused' : !key() ? 'no key'
+                    : !Settings.get('showMeta') ? 'film and episode info is off' : 'network access does not allow it'));
+            }
+            cb(null); return;
+        }
+        var k = keyOf(g), known = recall(k), what = g.kind + ' "' + g.title + '"' + (g.year ? ' (' + g.year + ')' : '');
+        if (known !== undefined) {
+            if (!known) log(what + ': not found when last asked, asked again after ' + MISS_DAYS + ' days or when the key is saved');
+            cb(known); return;
+        }
         if (asking[k]) { asking[k].push(cb); return; }
         asking[k] = [cb];
         function answer(hit, keep) {
@@ -319,11 +340,14 @@ var Tmdb = (function () {
             get('/search/' + kind, params, function (err, json) {
                 if (err) {
                     if (err.status === 401) { refused = true; log('the key was refused'); }
-                    else log('search ' + g.title + ': ' + err.message);
+                    else log('search ' + what + ': ' + err.message);
                     answer(null, false);                    // not an answer worth keeping
                     return;
                 }
                 var r = pickResult(json.results, g);
+                log('search ' + kind + ' "' + g.title + '"' + (g.year ? ' (' + g.year + ')' : '') + ', ' + language() + ': ' +
+                    (json.results || []).length + ' results, ' +
+                    (r ? 'took ' + kind + ' ' + r.id + ' "' + (r.title || r.name || '') + '"' : 'none fits'));
                 then(r ? fromSearch(r, kind) : null);
             });
         }
@@ -359,6 +383,7 @@ var Tmdb = (function () {
             get('/' + hit.kind + '/' + hit.id, { language: language(), append_to_response: 'credits' },
                 function (err, d) {
                     if (!err && d) { addDetails(hit, d); remember(keyOf(g), hit); }
+                    else log('details of ' + hit.kind + ' ' + hit.id + ': ' + (err ? err.message : 'empty answer'));
                     episode();
                 });
         });
@@ -381,8 +406,10 @@ var Tmdb = (function () {
     function test(k, cb) {
         get('/configuration', {}, function (err) { cb(err || null); }, String(k || '').trim());
     }
-    /* The key changed: ask again, also what was "not found" with the old one. */
-    function keyChanged() { refused = false; }
+    /* The key was saved: ask again, also what was "not found" before.
+     * The comment always said so; only the refusal was forgotten, and a
+     * "not found" stayed for a week whatever the viewer did (issue #226). */
+    function keyChanged() { refused = false; whyNot = false; forgetMisses(); }
 
     return {
         guess:        guess,
