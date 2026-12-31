@@ -248,3 +248,55 @@ test('a row tagged by title shows that title, not a name cut at its last dot', f
     MediaMeta.tag(plain, { info: null, kind: null, art: null, tmdb: {} }, 'Film.mkv', null);
     assert.strictEqual(plain.metaFiles.title, 'Film');
 });
+
+/* ── A .nfo that is a release group's text file ─────────────────────── */
+
+/* The panel for 'Heat.1995.mkv' beside a .nfo of this text, once the cursor
+ * has rested on its row: { title, asked: how often TMDB was asked, row }. */
+async function panelWith(nfo) {
+    var els = {}, onFocus = null, asked = 0;
+    function el() {
+        return { attrs: {}, dataset: {}, textContent: '', scrollHeight: 0, clientHeight: 0,
+                 classList: { toggle: function () {}, contains: function () { return false; } },
+                 getAttribute: function (k) { return this.attrs[k]; },
+                 setAttribute: function (k, v) { this.attrs[k] = v; },
+                 removeAttribute: function (k) { delete this.attrs[k]; } };
+    }
+    var stubs = {
+        document:   { getElementById: function (id) { return els[id] || (els[id] = el()); } },
+        Settings:   { get: function (k) { return k === 'showMeta'; } },
+        I18n:       { t: function (k) { return k; } },
+        UI:         { onFocus: function (fn) { onFocus = fn; } },
+        TextDecode: require('../../tizen-app/js/text-decode.js'),
+        Browser:    { readHead: function (src, max, cb) { cb(null, new Uint8Array(Buffer.from(nfo, 'utf8'))); } },
+        Tmdb: {
+            enabled: function () { return true; },
+            guess:   function () { return { kind: 'movie', title: 'Heat', year: 1995 }; },
+            details: function (g, cb) { asked++; cb({ title: 'Heat, from TMDB' }); }
+        }
+    };
+    Object.keys(stubs).forEach(function (k) { global[k] = stubs[k]; });
+    try {
+        MediaMeta.init();
+        var row = { dataset: {}, parentNode: els['browse-list'] };
+        var found = MediaMeta.forFolder(['Heat.1995.mkv', 'Heat.1995.nfo'], '/Films').of('Heat.1995.mkv');
+        // A name of its own for each text: what was read is kept by address.
+        MediaMeta.tag(row, found, 'Heat.1995.mkv', function (name) { return { uri: nfo.length + '/' + name }; });
+        onFocus(row);
+        await new Promise(function (r) { setTimeout(r, 350); });
+        return { title: els['meta-title'].textContent, asked: asked, row: row };
+    } finally { Object.keys(stubs).forEach(function (k) { delete global[k]; }); }
+}
+
+test('a release group\'s .nfo does not keep a video from TMDB', async function () {
+    var p = await panelWith('▄▄▄ SOME.GROUP presents ▄▄▄\nRelease: Heat.1995.1080p\n');
+    assert.strictEqual(p.title, 'Heat, from TMDB');
+    assert.strictEqual(p.asked, 1);
+    assert.strictEqual(p.row.dataset.tmdb, '1');        // and the row asks for its poster
+});
+
+test('a .nfo with film info still wins over TMDB', async function () {
+    var p = await panelWith('<movie><title>Heat, from the file</title><year>1995</year></movie>');
+    assert.strictEqual(p.title, 'Heat, from the file');
+    assert.strictEqual(p.asked, 0);
+});

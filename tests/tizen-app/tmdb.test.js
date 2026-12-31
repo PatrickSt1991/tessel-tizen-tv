@@ -262,7 +262,7 @@ test('the long read access token goes in a header, the short key in the address'
 
 /* ── In the folder list ─────────────────────────────────────────────── */
 
-test('a video with its own details file is not looked up; one without is', function () {
+test('a video is matched with what to ask TMDB, and keeps its own files', function () {
     var sandbox = {
         module: { exports: {} },
         Settings: { get: function (k) { return k === 'showMeta'; } },
@@ -274,8 +274,9 @@ test('a video with its own details file is not looked up; one without is', funct
     var meta = sandbox.module.exports.forFolder(
         ['Heat.1995.mkv', 'Ronin.1998.mkv', 'Ronin.1998.nfo', 'Alien.1979.mkv', 'Alien.1979-poster.jpg', 'notes.txt'], '/Films');
     assert.strictEqual(meta.of('Heat.1995.mkv').tmdb.title, 'Heat');
-    assert.strictEqual(meta.of('Ronin.1998.mkv').tmdb, undefined);
+    // Read first; asked about only when it turns out to say nothing (media-meta.test.js).
     assert.strictEqual(meta.of('Ronin.1998.mkv').info, 'Ronin.1998.nfo');
+    assert.strictEqual(meta.of('Ronin.1998.mkv').tmdb.title, 'Ronin');
     // Its own poster stays; only the details come from TMDB.
     assert.strictEqual(meta.of('Alien.1979.mkv').art, 'Alien.1979-poster.jpg');
     assert.strictEqual(meta.of('Alien.1979.mkv').tmdb.year, 1979);
