@@ -530,7 +530,7 @@
                 <div class="settings-value" id="setting-subtitle-files-value">By language</div>
             </button>
             <label class="settings-row settings-row-input" data-help="settings.desc.osubKey"><span class="settings-label" data-i18n="settings.osubKey">OpenSubtitles.com API key (find subtitles online)</span><input id="osub-key" type="text" autocomplete="off" spellcheck="false"></label>
-            <button id="osub-save" class="settings-row" data-help="settings.desc.osubKey"><span class="settings-label" data-i18n="settings.osubSave">Save and test the OpenSubtitles key</span><span class="settings-value" id="osub-state"></span></button>
+            <button id="osub-save" class="settings-row" data-help="settings.desc.osubSave"><span class="settings-label" data-i18n="settings.osubSave">Save and test the OpenSubtitles key</span><span class="settings-value" id="osub-state"></span></button>
             <button class="settings-row" data-action="setting-save-subs" data-help="settings.desc.saveSubs">
                 <div class="settings-label" data-i18n="settings.saveSubs">Save found subtitles next to the video</div>
                 <div class="settings-value" id="setting-save-subs-value">On</div>
@@ -595,7 +595,7 @@
                 <div class="settings-value" id="setting-show-meta-value">Off</div>
             </button>
             <label class="settings-row settings-row-input" data-help="settings.desc.tmdbKey"><span class="settings-label" data-i18n="settings.tmdbKey">TMDB API key (posters and details from the internet)</span><input id="tmdb-key" type="text" autocomplete="off" spellcheck="false"></label>
-            <button id="tmdb-save" class="settings-row" data-help="settings.desc.tmdbKey"><span class="settings-label" data-i18n="settings.tmdbSave">Save and test the TMDB key</span><span class="settings-value" id="tmdb-state"></span></button>
+            <button id="tmdb-save" class="settings-row" data-help="settings.desc.tmdbSave"><span class="settings-label" data-i18n="settings.tmdbSave">Save and test the TMDB key</span><span class="settings-value" id="tmdb-state"></span></button>
             <button class="settings-row" data-action="setting-recent" data-help="settings.desc.recent">
                 <div class="settings-label" data-i18n="home.recent">Recently Played</div>
                 <div class="settings-value" id="setting-recent-value">On</div>
@@ -617,18 +617,18 @@
                 <span class="settings-section-chev" aria-hidden="true">▸</span>
             </button>
             <div class="settings-group is-collapsed" id="grp-smb">
-                <button class="settings-row" id="smb-server"><div class="settings-label" data-i18n="smb.server">Server to edit</div><div class="settings-value" id="smb-server-val"></div></button>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.host">Server (IP/host)</span><input id="smb-host"   type="text"     placeholder="192.168.1.10"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.port">Port</span><input id="smb-port"   type="text"     inputmode="numeric" placeholder="445"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.share">Share</span><input id="smb-share"  type="text"     placeholder="Media"></label>
-                <button class="settings-row" id="smb-find-shares"><span class="settings-label" data-i18n="smb.findShares">Find shares on this server</span></button>
-                <button class="settings-row" id="smb-anon"><div class="settings-label" data-i18n="smb.guest">Guest (no login)</div><div class="settings-value" id="smb-anon-val">Off</div></button>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.user">Username</span><input id="smb-user"   type="text"     placeholder="guest"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.pass">Password</span><input id="smb-pass"   type="password"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.domain">Domain (optional)</span><input id="smb-domain" type="text"></label>
-                <button id="smb-save" class="settings-row"><span class="settings-label" data-i18n="smb.save">Save SMB server</span></button>
-                <button id="smb-add-share" class="settings-row"><span class="settings-label" data-i18n="smb.addShare">Add another share from this server</span></button>
-                <button id="smb-remove" class="settings-row"><span class="settings-label" data-i18n="smb.removeServer">Remove this server</span></button>
+                <button class="settings-row" data-help="settings.desc.smbServer" id="smb-server"><div class="settings-label" data-i18n="smb.server">Server to edit</div><div class="settings-value" id="smb-server-val"></div></button>
+                <label class="settings-row settings-row-input" data-help="settings.desc.smbHost"><span class="settings-label" data-i18n="smb.host">Server (IP/host)</span><input id="smb-host"   type="text"     placeholder="192.168.1.10"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.smbPort"><span class="settings-label" data-i18n="smb.port">Port</span><input id="smb-port"   type="text"     inputmode="numeric" placeholder="445"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.smbShare"><span class="settings-label" data-i18n="smb.share">Share</span><input id="smb-share"  type="text"     placeholder="Media"></label>
+                <button class="settings-row" data-help="settings.desc.smbFindShares" id="smb-find-shares"><span class="settings-label" data-i18n="smb.findShares">Find shares on this server</span></button>
+                <button class="settings-row" data-help="settings.desc.smbGuest" id="smb-anon"><div class="settings-label" data-i18n="smb.guest">Guest (no login)</div><div class="settings-value" id="smb-anon-val">Off</div></button>
+                <label class="settings-row settings-row-input" data-help="settings.desc.smbUser"><span class="settings-label" data-i18n="smb.user">Username</span><input id="smb-user"   type="text"     placeholder="guest"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.smbPass"><span class="settings-label" data-i18n="smb.pass">Password</span><input id="smb-pass"   type="password"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.smbDomain"><span class="settings-label" data-i18n="smb.domain">Domain (optional)</span><input id="smb-domain" type="text"></label>
+                <button id="smb-save" class="settings-row" data-help="settings.desc.smbSave"><span class="settings-label" data-i18n="smb.save">Save SMB server</span></button>
+                <button id="smb-add-share" class="settings-row" data-help="settings.desc.smbAddShare"><span class="settings-label" data-i18n="smb.addShare">Add another share from this server</span></button>
+                <button id="smb-remove" class="settings-row" data-help="settings.desc.smbRemove"><span class="settings-label" data-i18n="smb.removeServer">Remove this server</span></button>
             </div>
 
             <button class="settings-section-toggle" data-toggle="grp-dav" aria-expanded="false">
@@ -636,14 +636,14 @@
                 <span class="settings-section-chev" aria-hidden="true">▸</span>
             </button>
             <div class="settings-group is-collapsed" id="grp-dav">
-                <button class="settings-row" id="dav-server"><div class="settings-label" data-i18n="smb.server">Server to edit</div><div class="settings-value" id="dav-server-val"></div></button>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="dav.url">Address (URL)</span><input id="dav-url"  type="url"  placeholder="https://cloud.example.com/remote.php/dav/files/user/"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.user">Username</span><input id="dav-user" type="text"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="smb.pass">Password</span><input id="dav-pass" type="password"></label>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="dav.name">Name (optional)</span><input id="dav-name" type="text" placeholder="My Nextcloud"></label>
-                <button class="settings-row" id="dav-insecure"><div class="settings-label" data-i18n="dav.insecure">Accept a self-signed certificate</div><div class="settings-value" id="dav-insecure-val">Off</div></button>
-                <button id="dav-save" class="settings-row"><span class="settings-label" data-i18n="dav.save">Save WebDAV server</span></button>
-                <button id="dav-remove" class="settings-row"><span class="settings-label" data-i18n="smb.removeServer">Remove this server</span></button>
+                <button class="settings-row" data-help="settings.desc.davServer" id="dav-server"><div class="settings-label" data-i18n="smb.server">Server to edit</div><div class="settings-value" id="dav-server-val"></div></button>
+                <label class="settings-row settings-row-input" data-help="settings.desc.davUrl"><span class="settings-label" data-i18n="dav.url">Address (URL)</span><input id="dav-url"  type="url"  placeholder="https://cloud.example.com/remote.php/dav/files/user/"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.davUser"><span class="settings-label" data-i18n="smb.user">Username</span><input id="dav-user" type="text"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.davPass"><span class="settings-label" data-i18n="smb.pass">Password</span><input id="dav-pass" type="password"></label>
+                <label class="settings-row settings-row-input" data-help="settings.desc.davName"><span class="settings-label" data-i18n="dav.name">Name (optional)</span><input id="dav-name" type="text" placeholder="My Nextcloud"></label>
+                <button class="settings-row" data-help="settings.desc.davInsecure" id="dav-insecure"><div class="settings-label" data-i18n="dav.insecure">Accept a self-signed certificate</div><div class="settings-value" id="dav-insecure-val">Off</div></button>
+                <button id="dav-save" class="settings-row" data-help="settings.desc.davSave"><span class="settings-label" data-i18n="dav.save">Save WebDAV server</span></button>
+                <button id="dav-remove" class="settings-row" data-help="settings.desc.davRemove"><span class="settings-label" data-i18n="smb.removeServer">Remove this server</span></button>
             </div>
 
             <button class="settings-section-toggle" data-toggle="grp-srv" aria-expanded="false">
@@ -652,16 +652,16 @@
             </button>
             <div class="settings-group is-collapsed" id="grp-srv">
                 <div class="settings-row"><div class="settings-label" data-i18n="srv.status">Status</div><div class="settings-value" id="srv-status-val">Not paired</div></div>
-                <button id="srv-find" class="settings-row"><span class="settings-label" data-i18n="srv.find">Find server on my network</span></button>
-                <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="srv.address">Server address</span><input id="srv-addr" type="text" placeholder="192.168.1.20"></label>
-                <button id="srv-connect" class="settings-row"><span class="settings-label" data-i18n="srv.connect">Connect to this address</span></button>
-                <button id="srv-surround" class="settings-row"><div class="settings-label" data-i18n="srv.surround">Surround sound</div><div class="settings-value" id="srv-surround-val">—</div></button>
-                <button id="srv-smart" class="settings-row"><div class="settings-label" data-i18n="srv.smart">Smart routing (play compatible files directly)</div><div class="settings-value" id="srv-smart-val">Off</div></button>
-                <button id="srv-local" class="settings-row"><div class="settings-label" data-i18n="srv.local">Play USB files through the server</div><div class="settings-value" id="srv-local-val">Off</div></button>
-                <button id="srv-adopt" class="settings-row"><span class="settings-label" data-i18n="srv.adopt">Get share settings from the server</span></button>
-                <button id="srv-push" class="settings-row"><span class="settings-label" data-i18n="srv.push">Send my share settings to the server</span></button>
-                <button id="srv-pair" class="settings-row"><span class="settings-label" data-i18n="srv.pair">Pair with a code (needs internet)</span></button>
-                <button id="srv-unpair" class="settings-row"><span class="settings-label" data-i18n="srv.unpair">Remove transcode server</span></button>
+                <button id="srv-find" class="settings-row" data-help="settings.desc.srvFind"><span class="settings-label" data-i18n="srv.find">Find server on my network</span></button>
+                <label class="settings-row settings-row-input" data-help="settings.desc.srvAddress"><span class="settings-label" data-i18n="srv.address">Server address</span><input id="srv-addr" type="text" placeholder="192.168.1.20"></label>
+                <button id="srv-connect" class="settings-row" data-help="settings.desc.srvConnect"><span class="settings-label" data-i18n="srv.connect">Connect to this address</span></button>
+                <button id="srv-surround" class="settings-row" data-help="settings.desc.srvSurround"><div class="settings-label" data-i18n="srv.surround">Surround sound</div><div class="settings-value" id="srv-surround-val">—</div></button>
+                <button id="srv-smart" class="settings-row" data-help="settings.desc.srvSmart"><div class="settings-label" data-i18n="srv.smart">Smart routing (play compatible files directly)</div><div class="settings-value" id="srv-smart-val">Off</div></button>
+                <button id="srv-local" class="settings-row" data-help="settings.desc.srvLocal"><div class="settings-label" data-i18n="srv.local">Play USB files through the server</div><div class="settings-value" id="srv-local-val">Off</div></button>
+                <button id="srv-adopt" class="settings-row" data-help="settings.desc.srvAdopt"><span class="settings-label" data-i18n="srv.adopt">Get share settings from the server</span></button>
+                <button id="srv-push" class="settings-row" data-help="settings.desc.srvPush"><span class="settings-label" data-i18n="srv.push">Send my share settings to the server</span></button>
+                <button id="srv-pair" class="settings-row" data-help="settings.desc.srvPair"><span class="settings-label" data-i18n="srv.pair">Pair with a code (needs internet)</span></button>
+                <button id="srv-unpair" class="settings-row" data-help="settings.desc.srvUnpair"><span class="settings-label" data-i18n="srv.unpair">Remove transcode server</span></button>
             </div>
         </div>
 
@@ -687,10 +687,10 @@
             <span class="settings-section-chev" aria-hidden="true">▸</span>
         </button>
         <div class="settings-group is-collapsed" id="grp-backup">
-            <button class="settings-row" id="backup-pass"><div class="settings-label" data-i18n="backup.passwords">Include SMB and WebDAV passwords (saved as plain text)</div><div class="settings-value" id="backup-pass-val">Off</div></button>
-            <button class="settings-row" id="backup-history"><div class="settings-label" data-i18n="backup.history">Include history and resume positions</div><div class="settings-value" id="backup-history-val">On</div></button>
-            <button id="backup-save" class="settings-row"><span class="settings-label" data-i18n="backup.save">Save backup to USB or an SMB share</span></button>
-            <button id="backup-restore" class="settings-row"><span class="settings-label" data-i18n="backup.restore">Restore backup from USB or an SMB share</span></button>
+            <button class="settings-row" data-help="settings.desc.backupPasswords" id="backup-pass"><div class="settings-label" data-i18n="backup.passwords">Include SMB and WebDAV passwords (saved as plain text)</div><div class="settings-value" id="backup-pass-val">Off</div></button>
+            <button class="settings-row" data-help="settings.desc.backupHistory" id="backup-history"><div class="settings-label" data-i18n="backup.history">Include history and resume positions</div><div class="settings-value" id="backup-history-val">On</div></button>
+            <button id="backup-save" class="settings-row" data-help="settings.desc.backupSave"><span class="settings-label" data-i18n="backup.save">Save backup to USB or an SMB share</span></button>
+            <button id="backup-restore" class="settings-row" data-help="settings.desc.backupRestore"><span class="settings-label" data-i18n="backup.restore">Restore backup from USB or an SMB share</span></button>
         </div>
 
         <button class="settings-section-toggle" data-toggle="grp-dbg" aria-expanded="false">
@@ -698,12 +698,12 @@
             <span class="settings-section-chev" aria-hidden="true">▸</span>
         </button>
         <div class="settings-group is-collapsed" id="grp-dbg">
-            <button class="settings-row" id="dbg-enabled"><div class="settings-label" data-i18n="dbg.enabled">Send debug logs</div><div class="settings-value" id="dbg-enabled-val">Off</div></button>
-            <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="dbg.host">Listener IP</span><input id="dbg-host" type="text" placeholder="192.168.1.50"></label>
-            <label class="settings-row settings-row-input"><span class="settings-label" data-i18n="dbg.port">Listener port</span><input id="dbg-port" type="text" placeholder="9999"></label>
-            <button id="dbg-save" class="settings-row"><span class="settings-label" data-i18n="dbg.save">Save debug settings</span></button>
-            <button id="dbg-export" class="settings-row"><span class="settings-label" data-i18n="dbg.export">Save debug log to USB or an SMB share</span></button>
-            <button id="dbg-export-crash" class="settings-row hidden"><div class="settings-label" data-i18n="dbg.exportCrash">Save the log of the session that closed unexpectedly</div><div class="settings-value" id="dbg-export-crash-val"></div></button>
+            <button class="settings-row" data-help="settings.desc.dbgEnabled" id="dbg-enabled"><div class="settings-label" data-i18n="dbg.enabled">Send debug logs</div><div class="settings-value" id="dbg-enabled-val">Off</div></button>
+            <label class="settings-row settings-row-input" data-help="settings.desc.dbgHost"><span class="settings-label" data-i18n="dbg.host">Listener IP</span><input id="dbg-host" type="text" placeholder="192.168.1.50"></label>
+            <label class="settings-row settings-row-input" data-help="settings.desc.dbgPort"><span class="settings-label" data-i18n="dbg.port">Listener port</span><input id="dbg-port" type="text" placeholder="9999"></label>
+            <button id="dbg-save" class="settings-row" data-help="settings.desc.dbgSave"><span class="settings-label" data-i18n="dbg.save">Save debug settings</span></button>
+            <button id="dbg-export" class="settings-row" data-help="settings.desc.dbgExport"><span class="settings-label" data-i18n="dbg.export">Save debug log to USB or an SMB share</span></button>
+            <button id="dbg-export-crash" class="settings-row hidden" data-help="settings.desc.dbgExportCrash"><div class="settings-label" data-i18n="dbg.exportCrash">Save the log of the session that closed unexpectedly</div><div class="settings-value" id="dbg-export-crash-val"></div></button>
         </div>
 
         <button class="settings-section-toggle" data-toggle="grp-tvinfo" aria-expanded="false">

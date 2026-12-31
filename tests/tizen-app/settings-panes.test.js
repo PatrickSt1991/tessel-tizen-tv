@@ -76,3 +76,36 @@ test('the two panes are laid out without grid', function () {
     var rule = /\.settings-content > \.settings-group \{[^}]*\}/.exec(CSS);
     assert.ok(rule && /position: absolute/.test(rule[0]) && /overflow-y: auto/.test(rule[0]));
 });
+
+/* ── What a reader found on 1.66.0 (issue #226) ─────────────────────── */
+
+test('every row the cursor can land on has a help text of its own', function () {
+    var rows = PAGE.match(/<(button|label)[^>]*class="settings-row[^"]*"[^>]*>/g) || [];
+    assert.ok(rows.length >= 80, 'found ' + rows.length);
+    var seen = {};
+    rows.forEach(function (r) {
+        var m = / data-help="(settings\.desc\.[A-Za-z0-9]+)"/.exec(r);
+        assert.ok(m, r);
+        // Not the text of the row above it: Save and test said what the key's field said.
+        assert.ok(!seen[m[1]], m[1] + ' is used once');
+        seen[m[1]] = true;
+    });
+});
+
+test('a help text fits the three lines the box has', function () {
+    // About 88 characters to a line at the pane's width; a text over that
+    // ran up over the last row in view.
+    Object.keys(en).filter(function (k) { return /^settings\.desc\./.test(k); }).forEach(function (k) {
+        assert.ok(en[k].length <= 255, k + ' is ' + en[k].length + ' characters');
+    });
+    // And when one runs longer anyway, in another language or font, the
+    // rows end where the box begins.
+    var rule = /\.settings-content > \.settings-group \{[^}]*\}/.exec(CSS)[0];
+    assert.ok(/bottom: 164px;[^}]*bottom: var\(--help-room, 164px\);/.test(rule));
+    assert.ok(/setProperty\('--help-room'/.test(APPJS.slice(APPJS.indexOf('function showSettingsHelp'))));
+});
+
+test('a header inside a group is as high as the rows around it', function () {
+    var row = /\n\.settings-row \{[^}]*\}/.exec(CSS)[0], head = /\n\.settings-section-toggle \{[^}]*\}/.exec(CSS)[0];
+    assert.strictEqual(/min-height: (\d+)px/.exec(head)[1], /min-height: (\d+)px/.exec(row)[1]);
+});
