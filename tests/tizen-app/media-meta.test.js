@@ -266,7 +266,6 @@ function series(title, year) { return { kind: 'tv', title: title, year: year, se
 test('a folder is known by the video in it, whatever the folder is called', function () {
     assert.deepStrictEqual(guessed('new', ['Heat.1995.1080p.mkv', 'Heat.1995.1080p.nfo']), film('Heat', 1995));
     assert.deepStrictEqual(guessed('Heat (1995)', ['film.mkv']), film('Heat', 1995));
-    assert.deepStrictEqual(guessed('Heat', ['film.mkv']), film('Heat', null));
     // Two versions of one film are still that film.
     assert.deepStrictEqual(guessed('x', ['Heat.1995.2160p.mkv', 'Heat.1995.720p.mkv']), film('Heat', 1995));
 });
@@ -281,6 +280,19 @@ test('a folder without a film of its own is not looked up', function () {
     assert.strictEqual(guessed('Heat (1995)', ['sample.mkv']), null);
     assert.strictEqual(guessed('Films', ['Heat.1995.mkv', 'Ronin.1998.mkv']), null);
     assert.strictEqual(guessed('Empty (1995)', []), null);
+});
+
+test('a film is asked for with its year, so a folder of home videos gets no film\'s poster', function () {
+    // By title alone TMDB gives its first hit: "Kids" is a film of 1995.
+    assert.strictEqual(guessed('Kids', ['birthday.mp4', 'photo1.jpg']), null);
+    assert.strictEqual(guessed('Wedding', ['wedding.mp4']), null);
+    assert.strictEqual(guessed('Camera', ['VID_20190812_101500.mp4']), null);
+    assert.strictEqual(guessed('Heat', ['film.mkv']), null);
+    // The year may come from either name.
+    assert.deepStrictEqual(guessed('Heat', ['Heat.1995.mkv']), film('Heat', 1995));
+    assert.deepStrictEqual(guessed('Heat (1995)', ['film.mkv']), film('Heat', 1995));
+    // A series is known by its episodes and needs none.
+    assert.deepStrictEqual(guessed('Dark', ['Dark.S01E01.mkv']), series('Dark', null));
 });
 
 /* A list of folders { name: [files] } drawn once: { rows, listed, asked, most:
@@ -317,6 +329,7 @@ async function drawFolders(folders, opts) {
             MediaMeta.tagFolder(li, name, '/' + name, opts.key + name, function (cb) {
                 out.listed.push(name);
                 out.most = Math.max(out.most, ++running);
+                if (folders[name] === 'silent') return;         // a drive the TV hangs on
                 setTimeout(function () {
                     running--;
                     if (!folders[name]) cb(new Error('denied'));
@@ -327,7 +340,7 @@ async function drawFolders(folders, opts) {
         });
         ul.querySelectorAll = function () { return out.rows.filter(function (r) { return r.dataset.folder || r.dataset.tmdb; }); };
         changed();
-        await new Promise(function (r) { setTimeout(r, 120); });
+        await new Promise(function (r) { setTimeout(r, opts.wait || 120); });
         return out;
     } finally { Object.keys(stubs).forEach(function (k) { delete global[k]; }); }
 }
@@ -339,10 +352,23 @@ test('a folder row gets its poster once it was looked into, two at a time and on
     assert.deepStrictEqual(d.rows.map(function (r) { return r.dataset.meta; }), ['1', undefined, undefined, '1']);
     assert.strictEqual(d.listed.length, 4);
     assert.strictEqual(d.most, 2);
-    // The next time only the folders that held nothing are looked into.
+    // The next time only the folder that could not be listed is looked into:
+    // one without a film is not listed on every visit.
     var again = await drawFolders(FOLDERS, { key: 'a:' });
-    assert.deepStrictEqual(again.listed, ['Game (2020)', 'Locked (1998)']);
+    assert.deepStrictEqual(again.listed, ['Locked (1998)']);
     assert.strictEqual(again.rows[0].dataset.art, 'poster/Heat');
+});
+
+test('folders that never answer give up their place, and the ones after them get their poster', async function (t) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    var drawn = drawFolders({ 'One (1990)': 'silent', 'Two (1991)': 'silent', 'Heat (1995)': ['Heat.1995.mkv'] },
+                            { key: 'd:', wait: 30000 });
+    // Both places are taken, and stay taken for as long as a listing may.
+    t.mock.timers.tick(19000);
+    for (var i = 0; i < 30; i++) { t.mock.timers.tick(500); await Promise.resolve(); }
+    var d = await drawn;
+    assert.deepStrictEqual(d.listed, ['One (1990)', 'Two (1991)', 'Heat (1995)']);
+    assert.strictEqual(d.rows[2].dataset.art, 'poster/Heat');
 });
 
 test('with the setting off or without a TMDB key no folder is looked into', async function () {
