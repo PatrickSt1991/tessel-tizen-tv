@@ -36,7 +36,7 @@ Every feature, with the fine print: [docs/FEATURES.md](docs/FEATURES.md).
 
 1. **Developer Mode** on the TV: Apps → press `1 2 3 4 5` → Developer Mode **ON** → enter your PC's IP → reboot.
 2. **Easy:** install [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung/releases/latest), pick the *Tizen Community* channel and choose **Tessel**. It signs and sideloads for you.
-3. **Manual:** download `tessel.wgt` from [Releases](https://github.com/PatrickSt1991/tessel-tizen-tv/releases), re-sign it with your own distributor certificate in Tizen Studio, then:
+3. **Manual:** download `tessel.wgt` from [Releases](https://github.com/PatrickSt1991/tessel-tizen-tv/releases), sign it with your own distributor certificate in Tizen Studio (the release file is not signed), then:
 
    ```bash
    sdb connect <tv-ip>
