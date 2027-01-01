@@ -626,6 +626,8 @@ button:focus { outline: none; }
 .browse-meta .meta-title { font-size: 28px; line-height: 1.25; word-wrap: break-word; }
 .browse-meta .meta-facts { color: var(--fg-mute); font-size: var(--fs-min); margin-top: 10px; }
 .browse-meta .meta-genres { color: var(--fg-dim); font-size: var(--fs-min); margin-top: 6px; }
+/* Why there are no details: TMDB turned the key down (issue #226). */
+.browse-meta .meta-note { color: var(--danger); font-size: var(--fs-min); line-height: 32px; margin-top: 10px; }
 /* The plot in full, up to eight lines; the names below it get the room
  * that is left and are cut off there. */
 .browse-meta .meta-plot {
@@ -1613,6 +1615,10 @@ button:focus { outline: none; }
     word-break: break-all;
 }
 #pair-qr { display: flex; align-items: center; justify-content: center; }
+/* The same block under Settings → Enter the keys on a phone or PC. */
+.keys-block { margin-top: 10px; }
+.keys-qr { display: flex; align-items: center; justify-content: center; }
+.keys-qr img { display: block; border-radius: 4px; }
 #pair-qr img { display: block; border-radius: 4px; }
 
 /* ── Picture viewer ───────────────────────────────────────────────── */

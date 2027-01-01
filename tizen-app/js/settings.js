@@ -94,6 +94,12 @@ var Settings = (function () {
         // that has no poster or details file is looked up there (tmdb.js,
         // issue #237).  Empty: nothing is asked of TMDB.
         tmdbKey:          '',
+        // Which picture a film on a media server (DLNA) gets: 'server' the
+        // one the server lists with it, TMDB's where it lists none;
+        // 'tmdb' TMDB's poster, the server's where TMDB has none.  A
+        // server that cuts its pictures out of the film often shows a
+        // black frame or the opening titles (issue #226).
+        serverPictures:   'server',
         // Where the cursor sits while a long list scrolls: 'middle' keeps
         // it mid-screen with rows above and below it (issue #156), 'edge'
         // lets it run to the top or bottom row before the list moves

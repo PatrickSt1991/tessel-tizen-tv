@@ -260,7 +260,26 @@ var MediaMeta = (function () {
         // The server's own picture of the film comes first and needs no
         // TMDB key; TMDB then only fills in the details (issue #226).
         art = typeof art === 'string' && art ? art : null;
-        return g || art ? { info: null, kind: null, art: art, tmdb: g } : null;
+        if (!g && !art) return null;
+        var found = { info: null, kind: null, art: art, tmdb: g };
+        // Unless the viewer would rather have TMDB's poster: a server
+        // that makes its pictures from a frame of the film often shows a
+        // black screen or the opening titles.  The server's picture is
+        // then the spare one, for a film TMDB has no poster of.
+        if (g && art && tmdbFirst()) found.tmdbFirst = true;
+        return found;
+    }
+    /* Settings → Pictures for films on a media server. */
+    function tmdbFirst() { return typeof Settings !== 'undefined' && Settings.get('serverPictures') === 'tmdb'; }
+
+    /* cb(url | ''): TMDB's picture for the Continue watching card of a
+     * film from a media server, when TMDB's pictures are the ones wanted
+     * and TMDB knows the film; '' leaves the card with the server's. */
+    function serverFilmArt(title, folder, cb) {
+        if (!enabled() || !tmdbFirst() || typeof Tmdb === 'undefined' || !Tmdb.enabled() || !Tmdb.wide) { cb(''); return; }
+        var g = Tmdb.guess(String(title || '') + '.mkv', folder || '');
+        if (!g) { cb(''); return; }
+        Tmdb.wide(g, cb);
     }
 
     /* Mark a video's row with what was found for it.  locate(fileName)
@@ -271,15 +290,21 @@ var MediaMeta = (function () {
         if (!found) return;
         var art = found.art && locate(found.art);
         var info = found.info && locate(found.info);
-        if (art && art.uri) li.dataset.art = art.uri;
+        var uri = (art && art.uri) || '';
+        // TMDB's poster first: the picture that is there is kept as the
+        // spare one (showThumb and the panel fall back on it).
+        var spare = found.tmdbFirst && found.tmdb ? uri : '';
+        if (spare) uri = '';
+        if (uri) li.dataset.art = uri;
         else if (found.tmdb) li.dataset.tmdb = '1';     // its picture is asked for when the row comes near
         li.dataset.meta = '1';
         li.metaFiles = {
             title: title || stem(name),
-            art:   (art && art.uri) || '',
+            art:   uri,
             info:  info ? { src: info.src || info.uri, key: info.uri || found.info, kind: found.kind } : null,
             tmdb:  found.tmdb || null
         };
+        if (spare) li.metaFiles.spare = spare;
     }
 
     /* ── Folders ──────────────────────────────────────────────────────
@@ -413,6 +438,8 @@ var MediaMeta = (function () {
             if (li.tmdbAsked || !li.metaFiles || !li.metaFiles.tmdb || typeof Tmdb === 'undefined') return;
             li.tmdbAsked = true;
             Tmdb.thumb(li.metaFiles.tmdb, function (url) {
+                // TMDB has no poster of it: the server's picture after all.
+                if (!url && li.metaFiles.spare && !li.spareUsed) { li.spareUsed = true; url = li.metaFiles.spare; }
                 if (!url || !li.parentNode) return;
                 li.dataset.art = url;
                 if (li.thumbWanted) showThumb(li);
@@ -426,6 +453,13 @@ var MediaMeta = (function () {
         img.onload  = function () { slot.classList.add('has-thumb'); };
         img.onerror = function () {
             if (img.parentNode) img.parentNode.removeChild(img);
+            // TMDB's poster did not load: the server's picture, once.
+            if (li.metaFiles && li.metaFiles.spare && !li.spareUsed) {
+                li.spareUsed = true;
+                li.dataset.art = li.metaFiles.spare;
+                if (li.thumbWanted) showThumb(li);
+                return;
+            }
             // A picture the media server listed and does not hand out:
             // TMDB's poster instead, where there is one to ask for.
             if (!li.metaFiles || !li.metaFiles.tmdb || li.tmdbAsked || li.metaFiles.art !== li.dataset.art) return;
@@ -495,12 +529,14 @@ var MediaMeta = (function () {
         art.classList.toggle('hidden', !src);
         function text(id, value) {
             var el = $(id);
+            if (!el) return;
             el.textContent = value || '';
             el.classList.toggle('hidden', !value);
         }
         text('meta-show', show);
         text('meta-title', title);
         text('meta-facts', files ? facts(m) : '');
+        text('meta-note', files ? m.note : '');
         text('meta-genres', (m.genres || []).join(' · '));
         text('meta-plot', m.plot);
         var dl = $('meta-people');
@@ -537,7 +573,19 @@ var MediaMeta = (function () {
                 paint(files);
                 if (!files.tmdb || typeof Tmdb === 'undefined') return;
                 Tmdb.details(files.tmdb, function (meta) {
-                    if (seq === run && meta) paint(files, meta);
+                    if (seq !== run) return;
+                    if (!meta) {
+                        // Nothing from TMDB: the server's picture after all,
+                        // and a word when it is the key TMDB turned down.
+                        // The panel just stayed empty (issue #226).
+                        var bare = {};
+                        if (files.spare) bare.art = files.spare;
+                        if (Tmdb.keyRefused && Tmdb.keyRefused()) bare.note = I18n.t('tmdb.refusedPanel');
+                        if (bare.art || bare.note) paint(files, bare);
+                        return;
+                    }
+                    if (!meta.art && files.spare) meta.art = files.spare;
+                    paint(files, meta);
                 });
             }
             if (!files.info) { lookUp(); return; }
@@ -600,6 +648,7 @@ var MediaMeta = (function () {
         parse:     parse,
         forFolder: forFolder,
         forTitle:  forTitle,
+        serverFilmArt: serverFilmArt,
         tag:       tag,
         tagFolder: tagFolder,
         guessFolder: guessFolder,

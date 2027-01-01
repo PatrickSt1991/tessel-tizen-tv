@@ -2463,6 +2463,183 @@ function handleLocalDisable(req, res) {
     sendJson(res, 200, { ok: true });
 }
 
+/* ── API keys typed on a phone or PC (issue #226) ────────────────────────────
+ *
+ * A TMDB or OpenSubtitles key is 32 characters and more; with the remote that
+ * is tedious, and one wrong character is a key that does not work.  While the
+ * viewer has Settings → "Enter the keys on a phone or PC" open, this page is
+ * served on the home network: two fields and the six digits the TV shows.
+ * What is sent waits here until the app on this TV fetches it (GET /keys/poll
+ * on the main port, which answers this TV alone).
+ *
+ * The key goes from the browser to the TV and nowhere else: no relay, no
+ * internet.  The page is there only
+ *   - while the app keeps it open (POST /keys/open; the LAN listener does not
+ *     route that, so only the app on this TV can open it),
+ *   - for ten minutes at most, and until a key has been fetched,
+ *   - for a sender in the home network (a private address),
+ *   - and it takes a key only with the code on the TV: five wrong ones close it.
+ * Closed, the socket isn't open.
+ * ------------------------------------------------------------------------ */
+var KEYS_PORT      = 8129;
+var KEYS_OPEN_MS   = 10 * 60 * 1000;
+var KEYS_MAX_WRONG = 5;
+var KEYS_MAX_BODY  = 4096;
+var KEYS_MAX_LEN   = 400;       // TMDB's long read access token is some 270
+var KEYS_TEXTS = {
+    title:  'Tessel: enter your API keys',
+    intro:  'What you send goes straight to your TV over your home network. A field you leave empty changes nothing.',
+    code:   'Code shown on the TV',
+    tmdb:   'TMDB API key',
+    osub:   'OpenSubtitles.com API key',
+    send:   'Send to the TV',
+    sent:   'Sent. Your TV has the rest.',
+    wrong:  'That is not the code on the TV. Try again.',
+    empty:  'Both fields are empty: nothing was sent.',
+    closed: 'This page is closed. Open it again on the TV.'
+};
+var keysServer = null, keysTimer = null;
+var keysCode = '', keysTexts = KEYS_TEXTS, keysGot = null, keysWrong = 0, keysEnded = '';
+
+function keysCodeOK(c) {
+    c = String(c || '');
+    if (!keysCode || c.length !== keysCode.length) return false;
+    var diff = 0;
+    for (var i = 0; i < keysCode.length; i++) diff |= keysCode.charCodeAt(i) ^ c.charCodeAt(i);
+    return diff === 0;
+}
+/* A sender in the home network: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16. */
+function privatePeer(req) {
+    var a = peerIp(req);
+    if (a === '::1') return true;
+    var m = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(a);
+    if (!m) return false;
+    var x = +m[1], y = +m[2];
+    return x === 127 || x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 169 && y === 254);
+}
+function htmlEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function keysUrl() {
+    var ip = lanAddress();
+    return ip ? 'http://' + ip + ':' + KEYS_PORT + '/' : '';
+}
+/* The page: a plain form, so it works in any browser, script or not. */
+function keysPage(res, status, message, good, code, done) {
+    var t = keysTexts;
+    function field(name, label, value, extra) {
+        return '<label>' + htmlEsc(label) + '<input name="' + name + '" value="' + htmlEsc(value || '') + '" ' +
+               'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"' + (extra || '') + '></label>';
+    }
+    var html = '<!doctype html><html><head><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Tessel</title><style>' +
+        'body{margin:0;padding:24px;background:#14161a;color:#eef0f3;font:17px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
+        'main{max-width:560px;margin:0 auto}h1{font-size:22px;margin:0 0 8px}p{color:#aab1bb;margin:0 0 20px}' +
+        'label{display:block;margin:0 0 16px;color:#aab1bb;font-size:15px}' +
+        'input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:12px;font:16px/1.3 Consolas,Menlo,monospace;' +
+        'color:#eef0f3;background:#1e2127;border:1px solid #3a3f48;border-radius:8px}' +
+        'button{width:100%;padding:14px;font:inherit;font-weight:600;color:#14161a;background:#3fd0c9;border:0;border-radius:8px}' +
+        '.msg{padding:12px 14px;border-radius:8px;background:#3a2326;color:#ffb4b4}.msg.good{background:#1d3432;color:#9be8e2}' +
+        '</style></head><body><main><h1>' + htmlEsc(t.title) + '</h1>' +
+        (message ? '<p class="msg' + (good ? ' good' : '') + '">' + htmlEsc(message) + '</p>' : '') +
+        (done ? '' :
+            '<p>' + htmlEsc(t.intro) + '</p><form method="post" action="/send">' +
+            field('code', t.code, code, ' inputmode="numeric" maxlength="6"') +
+            field('tmdb', t.tmdb, '') + field('osub', t.osub, '') +
+            '<button type="submit">' + htmlEsc(t.send) + '</button></form>') +
+        '</main></body></html>';
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+                            'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+    res.end(html);
+}
+function keysClean(v) { return String(v || '').replace(/\s+/g, '').slice(0, KEYS_MAX_LEN); }
+function keysClose(why) {
+    if (keysTimer) { clearTimeout(keysTimer); keysTimer = null; }
+    if (keysServer) { try { keysServer.close(); } catch (e) {} keysServer = null; log('KEYS_PAGE_CLOSED', why || ''); }
+    keysCode = '';
+    keysEnded = why || '';
+}
+function handleKeysRequest(req, res) {
+    var u = require('url').parse(req.url, true);
+    if (!privatePeer(req)) { log('KEYS_PEER_REFUSED', peerIp(req)); res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Forbidden'); }
+    if (u.pathname === '/' && req.method === 'GET')
+        return keysPage(res, 200, '', false, /^\d{6}$/.test(String(u.query.c || '')) ? String(u.query.c) : '');
+    if (u.pathname === '/send' && req.method === 'POST') {
+        var raw = '', over = false;
+        req.on('data', function (c) { if (over) return; raw += c; if (raw.length > KEYS_MAX_BODY) over = true; });
+        req.on('end', function () {
+            if (over) { res.writeHead(413, { 'Content-Type': 'text/plain' }); return res.end('Too large'); }
+            if (!keysServer) return keysPage(res, 410, keysTexts.closed, false, '', true);
+            var f = require('url').parse('/?' + raw, true).query;
+            var code = String(f.code || '').replace(/\D/g, '');
+            if (!keysCodeOK(code)) {
+                keysWrong++;
+                log('KEYS_WRONG_CODE', peerIp(req) + ' (' + keysWrong + ')');
+                if (keysWrong >= KEYS_MAX_WRONG) { keysClose('wrong'); return keysPage(res, 403, keysTexts.closed, false, '', true); }
+                return keysPage(res, 403, keysTexts.wrong, false, '');
+            }
+            var tmdb = keysClean(f.tmdb), osub = keysClean(f.osub);
+            if (!tmdb && !osub) return keysPage(res, 400, keysTexts.empty, false, code);
+            keysGot = { tmdb: tmdb, osub: osub };
+            // Which key, never the key itself: this log can end up in an issue.
+            log('KEYS_RECEIVED', (tmdb ? 'tmdb ' : '') + (osub ? 'osub' : ''));
+            keysPage(res, 200, keysTexts.sent, true, '', true);
+        });
+        return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not Found');
+}
+/* POST /keys/open { code, texts }: from the app on this TV only. */
+function handleKeysOpen(req, res) {
+    var raw = '';
+    req.on('data', function (c) { raw += c; });
+    req.on('end', function () {
+        var body;
+        try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+        var code = String(body.code || '');
+        if (!/^\d{6}$/.test(code)) return sendJson(res, 400, { ok: false, error: 'the code is six digits' });
+        var url = keysUrl();
+        if (!url) return sendJson(res, 503, { ok: false, error: 'this TV has no address on the home network' });
+
+        var texts = {}, given = body.texts || {};
+        for (var k in KEYS_TEXTS) texts[k] = typeof given[k] === 'string' && given[k] ? given[k].slice(0, 300) : KEYS_TEXTS[k];
+        keysCode = code; keysTexts = texts; keysGot = null; keysWrong = 0; keysEnded = '';
+        if (keysTimer) clearTimeout(keysTimer);
+        keysTimer = setTimeout(function () { keysClose('time'); }, KEYS_OPEN_MS);
+
+        // Open already: the new code and texts take over.
+        if (keysServer) return sendJson(res, 200, { ok: true, url: url });
+        try {
+            keysServer = http.createServer(handleKeysRequest);
+            keysServer.on('error', function (e) {
+                log('KEYS_LISTEN_ERR', e && e.message);
+                keysServer = null;
+                keysClose('error');
+            });
+            keysServer.listen(KEYS_PORT, '0.0.0.0', function () {
+                log('KEYS_PAGE_OPEN', url);
+                sendJson(res, 200, { ok: true, url: url });
+            });
+        } catch (e) {
+            log('KEYS_LISTEN_THREW', e && e.message);
+            keysServer = null;
+            keysClose('error');
+            sendJson(res, 500, { ok: false, error: 'could not open a port on the home network: ' + (e && e.message) });
+        }
+    });
+}
+/* GET /keys/poll: what was sent since the last poll, handed out once. */
+function handleKeysPoll(req, res) {
+    var got = keysGot;
+    keysGot = null;
+    sendJson(res, 200, { ok: true, open: !!keysServer, ended: keysEnded, keys: got });
+}
+function handleKeysClose(req, res) {
+    keysGot = null;
+    keysClose('app');
+    sendJson(res, 200, { ok: true });
+}
+
 /* ── LAN discovery: find the transcode server without a pairing code ─────────
  *
  * Pairing used to mean reading a random code off one screen and typing it into
@@ -3464,6 +3641,11 @@ var server = http.createServer(function (req, res) {
     if (u.pathname === '/local/status')
         return sendJson(res, 200, { ok: true, enabled: !!localServer, url: localServer ? localURL() : '' });
 
+    // API keys typed on a phone or PC: the page itself is on its own port.
+    if (u.pathname === '/keys/open' && req.method === 'POST')  return handleKeysOpen(req, res);
+    if (u.pathname === '/keys/close' && req.method === 'POST') return handleKeysClose(req, res);
+    if (u.pathname === '/keys/poll')  return handleKeysPoll(req, res);
+
     // LAN discovery — replaces typing a pairing code between two screens.
     if (u.pathname === '/discover') return handleDiscover(req, res, u.query);
 
@@ -3517,6 +3699,7 @@ function startServer() {
 function handleQuit(req, res) {
     log('SERVICE_QUIT', { version: SERVICE_VERSION });
     sendJson(res, 200, { ok: true });
+    keysClose('quit');
     setTimeout(function () {
         try { server.close(); } catch (e) {}
         serverStarted = false;

@@ -426,7 +426,7 @@
   "tmdb.set": "Ingesteld",
   "tmdb.notSet": "Niet ingesteld",
   "tmdb.removed": "TMDB-sleutel verwijderd",
-  "tmdb.badShape": "Dit lijkt geen TMDB-sleutel: die bestaat uit 32 letters en cijfers",
+  "tmdb.badShape": "Niet opgeslagen: dit lijkt geen TMDB-sleutel, die bestaat uit 32 letters en cijfers",
   "tmdb.blocked": "Netwerktoegang staat op alles blokkeren, dus TMDB is niet bereikbaar",
   "tmdb.testing": "Sleutel wordt getest bij TMDB…",
   "tmdb.works": "De TMDB-sleutel werkt",
