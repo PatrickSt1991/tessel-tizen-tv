@@ -69,7 +69,14 @@ jobs:
               -c US -s California -ct SanFrancisco \
               -o VLCTV -n VLCTV-Author \
               -e dev@example.org \
-              -f vlctvAuthor
+              -f vlctvAuthor || {
+            echo "== certificate failed: what the CLI wrote"
+            java -version 2>&1 || true
+            find "${GITHUB_WORKSPACE}/tizen-studio-data" "${GITHUB_WORKSPACE}/tizen-studio/tools/ide" $HOME -maxdepth 6 \( -name '*.log' -o -name 'cli*.log*' \) -mmin -10 2>/dev/null | while read l; do echo "---- $l"; tail -60 "$l"; done
+            ls -la "${GITHUB_WORKSPACE}/tizen-studio/tools/certificate-generator" "${GITHUB_WORKSPACE}/tizen-studio/tools/certificate-generator/certificates/developer"
+            ls "${GITHUB_WORKSPACE}/tizen-studio/tools/ide/lib-ncli" 2>/dev/null | head -40
+            exit 1
+          }
 
           $TIZEN security-profiles add \
               -n ${PROFILE} \
