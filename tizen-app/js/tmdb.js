@@ -22,7 +22,7 @@ var Tmdb = (function () {
 
     var API    = 'https://api.themoviedb.org/3';
     var IMAGES = 'https://image.tmdb.org/t/p/';
-    var THUMB_SIZE = 'w185', POSTER_SIZE = 'w342';
+    var THUMB_SIZE = 'w185', POSTER_SIZE = 'w342', WIDE_SIZE = 'w780';
     var STORE_KEY  = 'tessel_tmdb_v1';
     var MAX_KEPT   = 400;                       // answers kept on the TV
     var MISS_DAYS  = 7;                         // a "not found" is asked again after this
@@ -149,7 +149,8 @@ var Tmdb = (function () {
             year:   yearOf(kind === 'tv' ? r.first_air_date : r.release_date),
             plot:   String(r.overview || '').slice(0, MAX_PLOT),
             rating: rating(r.vote_average),
-            poster: r.poster_path || ''
+            poster: r.poster_path || '',
+            wide:   r.backdrop_path || ''
         };
     }
     /* …and of the details call, laid over it. */
@@ -164,6 +165,7 @@ var Tmdb = (function () {
         var run = hit.kind === 'tv' ? (d.episode_run_time || [])[0] : d.runtime;
         hit.runtime = run > 0 ? run : null;
         if (d.overview) hit.plot = String(d.overview).slice(0, MAX_PLOT);
+        if (hit.wide === undefined) hit.wide = d.backdrop_path || '';
         hit.detailed = true;
         return hit;
     }
@@ -401,11 +403,39 @@ var Tmdb = (function () {
         find(g, function (hit) { cb(hit && hit.poster ? IMAGES + POSTER_SIZE + hit.poster : ''); });
     }
 
+    /* cb(url | ''): the picture for a card that is wider than it is high
+     * (Continue watching): TMDB's wide still of the film, else its poster.
+     * An answer kept from before 1.68.0 does not say whether there is a
+     * wide one: the film's own page is asked, once. */
+    function wide(g, cb) {
+        find(g, function (hit) {
+            function url() {
+                return hit.wide ? IMAGES + WIDE_SIZE + hit.wide : hit.poster ? IMAGES + POSTER_SIZE + hit.poster : '';
+            }
+            if (!hit) { cb(''); return; }
+            if (hit.wide !== undefined) { cb(url()); return; }
+            get('/' + hit.kind + '/' + hit.id, { language: language() }, function (err, d) {
+                if (!err && d) { hit.wide = d.backdrop_path || ''; remember(keyOf(g), hit); }
+                cb(url());
+            });
+        });
+    }
+
     /* Try a key: cb(null) when TMDB takes it, cb(err) otherwise
      * (err.status 401: refused). */
     function test(k, cb) {
-        get('/configuration', {}, function (err) { cb(err || null); }, String(k || '').trim());
+        k = String(k || '').trim();
+        get('/configuration', {}, function (err) {
+            // The saved key, turned down: the lists say so too (keyRefused).
+            if (err && err.status === 401 && k === key()) refused = true;
+            cb(err || null);
+        }, k);
     }
+    /* TMDB turned the saved key down, so nothing is asked until another
+     * is saved.  The panel beside a list says so: it just stayed empty,
+     * and a typing mistake in the key took a debug log to find
+     * (issue #226). */
+    function keyRefused() { return refused; }
     /* The key was saved: ask again, also what was "not found" before.
      * The comment always said so; only the refusal was forgotten, and a
      * "not found" stayed for a week whatever the viewer did (issue #226). */
@@ -416,9 +446,11 @@ var Tmdb = (function () {
         enabled:      enabled,
         thumb:        thumb,
         poster:       poster,
+        wide:         wide,
         details:      details,
         test:         test,
         keyChanged:   keyChanged,
+        keyRefused:   keyRefused,
         plausibleKey: plausibleKey,
         forget:       forget,
         // for the Node tests

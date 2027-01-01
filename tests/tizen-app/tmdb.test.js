@@ -346,3 +346,66 @@ test('the debug log says what was searched, what came back and why nothing is as
     none.Tmdb.thumb(none.Tmdb.guess('Ronin (1998).mkv'), function () {});
     assert.deepStrictEqual(off, ['[tmdb] not asking: no key']);
 });
+
+/* ── Issue #226: a key TMDB refuses shows, and TMDB's pictures first ── */
+test('a refused key is known as refused, from a search or from the test of the saved key', async function () {
+    var t = load({ routes: { '/search/movie': function () { return { status: 401 }; } } });
+    assert.strictEqual(t.Tmdb.keyRefused(), false);
+    t.Tmdb.thumb(t.Tmdb.guess('Heat.1995.mkv'), function () {});
+    await later();
+    assert.strictEqual(t.Tmdb.keyRefused(), true);
+    t.Tmdb.keyChanged();
+    assert.strictEqual(t.Tmdb.keyRefused(), false, 'another key gets its chance');
+
+    var s = load({ routes: { '/configuration': function () { return { status: 401 }; } } });
+    var errs = [];
+    // A key that is only tried, not the saved one, says nothing about the saved one.
+    s.Tmdb.test('b'.repeat(32), function (e) { errs.push(e && e.status); });
+    await later();
+    assert.strictEqual(s.Tmdb.keyRefused(), false);
+    s.Tmdb.test(s.settings.tmdbKey, function (e) { errs.push(e && e.status); });
+    await later();
+    assert.deepStrictEqual(errs, [401, 401]);
+    assert.strictEqual(s.Tmdb.keyRefused(), true);
+});
+
+test('a key with a hyphen, or too short, is not a TMDB key', function () {
+    assert.strictEqual(Tmdb.plausibleKey('0123456789abcdef0123456789abcdef'), true);
+    assert.strictEqual(Tmdb.plausibleKey('0123456789abcdef-123456789abcdef'), false);
+    assert.strictEqual(Tmdb.plausibleKey('0123456789abcdef0123456789abcde'), false);
+    assert.strictEqual(Tmdb.plausibleKey('eyJhbGciOiJIUzI1NiJ9.' + 'x'.repeat(60) + '.si-g_1'), true);
+});
+
+test('a wide card gets TMDB\'s wide picture, the poster where there is none, at no extra search', async function () {
+    var t = load({ routes: { '/search/movie': function (p) {
+        return { results: p.query === 'Heat'
+            ? [{ id: 949, title: 'Heat', release_date: '1995-12-15', poster_path: '/heat.jpg', backdrop_path: '/heat-wide.jpg' }]
+            : p.query === 'Ronin' ? [{ id: 8195, title: 'Ronin', release_date: '1998-09-25', poster_path: '/ronin.jpg' }] : [] };
+    } } });
+    var got = [];
+    t.Tmdb.thumb(t.Tmdb.guess('Heat (1995).mkv'), function () {});
+    await later();
+    t.Tmdb.wide(t.Tmdb.guess('Heat (1995).mkv'), function (u) { got.push(u); });
+    t.Tmdb.wide(t.Tmdb.guess('Ronin (1998).mkv'), function (u) { got.push(u); });
+    t.Tmdb.wide(t.Tmdb.guess('Nothing Like It (1990).mkv'), function (u) { got.push(u); });
+    await later();
+    assert.deepStrictEqual(got, ['https://image.tmdb.org/t/p/w780/heat-wide.jpg',
+                                 'https://image.tmdb.org/t/p/w342/ronin.jpg', '']);
+    assert.deepStrictEqual(t.calls.map(function (c) { return c.params.query; }), ['Heat', 'Ronin', 'Nothing Like It']);
+});
+
+test('an answer kept by an older version is asked for its wide picture once', async function () {
+    var t = load({ routes: { '/movie/949': function () { return { id: 949, backdrop_path: '/heat-wide.jpg' }; } } });
+    var g = t.Tmdb.guess('Heat (1995).mkv');
+    // What 1.67 kept: a hit without a word on a wide picture.
+    var kept = {};
+    kept['movie|heat|1995|en'] = { at: Date.now(), hit: { kind: 'movie', id: 949, title: 'Heat', year: 1995, poster: '/heat.jpg' } };
+    t.store.tessel_tmdb_v1 = JSON.stringify(kept);
+    var got = [];
+    t.Tmdb.wide(g, function (u) { got.push(u); });
+    await later();
+    t.Tmdb.wide(g, function (u) { got.push(u); });
+    await later();
+    assert.deepStrictEqual(got, ['https://image.tmdb.org/t/p/w780/heat-wide.jpg', 'https://image.tmdb.org/t/p/w780/heat-wide.jpg']);
+    assert.deepStrictEqual(t.calls.map(function (c) { return c.route; }), ['/movie/949']);
+});

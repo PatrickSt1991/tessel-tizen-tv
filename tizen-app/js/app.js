@@ -48,6 +48,9 @@
         if (typeof item.tagSrc === 'string') entry.tagSrc = item.tagSrc;
         if (typeof item.art === 'string') entry.art = item.art;
         if (item.from === 'dlna') entry.from = 'dlna';
+        // The folders a media server's film lay in: what TMDB is asked
+        // for its Continue watching card (MediaMeta.serverFilmArt).
+        if (typeof item.above === 'string' && item.above) entry.above = item.above.slice(0, 300);
         if (item.width > 0 && item.height > 0) { entry.width = item.width; entry.height = item.height; }
 
         // The same USB file under the name the drive was mounted by last
@@ -368,7 +371,7 @@
     function recentPlaylist() {
         return getRecent().map(function (item) {
             return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
-                     width: item.width, height: item.height, from: item.from };
+                     width: item.width, height: item.height, from: item.from, above: item.above };
         });
     }
 
@@ -600,7 +603,8 @@
         // card it was on when the home screen comes back.
         var sig = JSON.stringify(items.map(function (c) {
             return [c.item.uri, c.item.title, c.item.art || '', c.seen.progress, c.seen.left];
-        }));
+        // …and whose pictures are wanted: the cards follow that setting.
+        }).concat([[Settings.get('serverPictures'), typeof Tmdb !== 'undefined' && Tmdb.enabled()]]));
         if (sig === continueShown) return;
         continueShown = sig;
         row.innerHTML = '';
@@ -621,7 +625,11 @@
                     (c.seen.progress !== null ? progressBar(c.seen) : '') + '</div>' +
                 '<div class="continue-name">' + escapeHtml(cardTitle(c.item.title)) + '</div>' +
                 '<div class="continue-sub">' + escapeHtml(left) + '</div>';
-            if (typeof c.item.art === 'string' && c.item.art) {
+            var own = typeof c.item.art === 'string' && c.item.art ? c.item.art : '';
+            var frame = card.firstChild;
+            /* The card's picture; spare is tried when it does not load. */
+            function picture(src, spare) {
+                if (!src) return;
                 var img = document.createElement('img');
                 img.alt = '';
                 var tried = false;
@@ -634,15 +642,31 @@
                         tried = true;
                         SMB.ensureConnected(srv, function (e) {
                             if (e) { if (img.parentNode) img.parentNode.removeChild(img); return; }
-                            img.src = c.item.art + (c.item.art.indexOf('?') >= 0 ? '&' : '?') + 'again=1';
+                            img.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'again=1';
                         });
                         return;
                     }
                     if (img.parentNode) img.parentNode.removeChild(img);
+                    picture(spare, '');
                 };
-                img.src = c.item.art;
-                card.firstChild.appendChild(img);
+                img.src = src;
+                frame.appendChild(img);
             }
+            // A film from a media server, with TMDB's pictures wanted: TMDB's
+            // wide picture of it, and the server's where TMDB has none
+            // (issue #226).  Every other card shows the picture it has.
+            var fromServer = c.item.from === 'dlna' ||
+                (typeof DLNA !== 'undefined' && DLNA.isServerUrl && DLNA.isServerUrl(c.item.uri));
+            // Music keeps its cover: a song's title is no film to look up.
+            // (A server's music carries tagSrc; its films often have no
+            // ending to tell them by.)
+            var icon = continueIcon(c.item);
+            var film = fromServer && !c.item.tagSrc && icon !== 'music' && icon !== 'image';
+            if (film && typeof MediaMeta !== 'undefined' && MediaMeta.serverFilmArt) {
+                MediaMeta.serverFilmArt(c.item.title, c.item.above, function (url) {
+                    picture(url || own, url ? own : '');
+                });
+            } else picture(own, '');
             card.dataset.uri = c.item.uri;
             card.dataset.title = c.item.title || '';
             card.addEventListener('click', function () { playContinue(c.item.uri); });
@@ -817,6 +841,7 @@
         MediaMeta.init();
         wireTmdbKey();
         wireOsubKey();
+        wireKeysFromPhone();
 
         // Preset URL chips
         document.querySelectorAll('.preset').forEach(function (el) {
@@ -1148,6 +1173,7 @@
             case 'setting-skip-chapters': openSkipChaptersPicker(); break;
             case 'setting-subtitle-ass-hold': openSubAssHoldPicker(); break;
             case 'setting-show-meta':     openShowMetaPicker(); break;
+            case 'setting-server-pictures': openServerPicturesPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-time-format':   openTimeFormatPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
@@ -2757,7 +2783,12 @@
             }
         }, 1000);
 
-        pushRecent({ uri: uri, title: title || uri, subtitles: opts.subtitles, tagSrc: opts.tagSrc, art: folderArtFor(uri) });
+        // What the list it was opened from knew about it goes along: that
+        // it came from a media server, the folders above it, its size.
+        var listed = state.playlist[state.playlistIndex];
+        if (!listed || listed.uri !== uri) listed = {};
+        pushRecent({ uri: uri, title: title || uri, subtitles: opts.subtitles, tagSrc: opts.tagSrc, art: folderArtFor(uri),
+                     from: listed.from, above: listed.above, width: listed.width, height: listed.height });
         scheduleOSDHide();
     }
 
@@ -4071,6 +4102,7 @@
         document.getElementById('setting-show-meta-value').textContent     = I18n.t(Settings.get('showMeta') ? 'common.on' : 'common.off');
         tmdbKeyState();
         osubKeyState();
+        document.getElementById('setting-server-pictures-value').textContent = serverPicturesName(Settings.get('serverPictures'));
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-time-format-value').textContent   = timeFormatName(Settings.get('timeFormat'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
@@ -4455,53 +4487,192 @@
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.folderPlayRows'), I18n.t(val === 'on' ? 'common.on' : 'common.off')));
         });
     }
-    /* The viewer's TMDB API key (issue #237): saved as typed, then tried,
-     * so a typing mistake shows here and not as folders without posters. */
+    /* The viewer's TMDB API key (issue #237): tried when it is saved, so a
+     * typing mistake shows here and not as folders without posters. */
     function tmdbKeyState() {
         var el = document.getElementById('tmdb-state');
-        if (el) el.textContent = Settings.get('tmdbKey') ? I18n.t('tmdb.set') : I18n.t('tmdb.notSet');
+        if (!el) return;
+        el.textContent = I18n.t(!Settings.get('tmdbKey') ? 'tmdb.notSet'
+            : Tmdb.keyRefused && Tmdb.keyRefused() ? 'tmdb.setRefused' : 'tmdb.set');
+    }
+    /* Save a TMDB key and try it; done() once the last word on it is on
+     * screen.  A key of the wrong shape is not saved: one with a hyphen
+     * in it was kept and shown as "Set", and no film got its details
+     * (issue #226).  It stays in the field to be put right. */
+    function saveTmdbKey(k, done) {
+        done = done || function () {};
+        var input = document.getElementById('tmdb-key');
+        k = String(k || '').replace(/\s+/g, '');
+        if (input) input.value = k;
+        if (k && !Tmdb.plausibleKey(k)) { UI.toast(I18n.t('tmdb.badShape')); done(); return; }
+        Settings.set('tmdbKey', k);
+        Tmdb.keyChanged();
+        tmdbKeyState();
+        if (!k) { UI.toast(I18n.t('tmdb.removed')); done(); return; }
+        if (!NetworkAccess.allows('https://api.themoviedb.org/')) { UI.toast(I18n.t('tmdb.blocked')); done(); return; }
+        UI.toast(I18n.t('tmdb.testing'));
+        Tmdb.test(k, function (err) {
+            if (!err)                    UI.toast(I18n.t(Settings.get('showMeta') ? 'tmdb.works' : 'tmdb.worksMetaOff'));
+            else if (err.status === 401) UI.toast(I18n.t('tmdb.refused'));
+            else                         UI.toast(I18n.t('tmdb.unreachable', err.message || String(err)));
+            tmdbKeyState();
+            done();
+        });
     }
     function wireTmdbKey() {
         var input = document.getElementById('tmdb-key'), save = document.getElementById('tmdb-save');
         if (!input || !save) return;
         input.value = Settings.get('tmdbKey') || '';
         tmdbKeyState();
-        save.addEventListener('click', function () {
-            var k = input.value.replace(/\s+/g, '');
-            input.value = k;
-            Settings.set('tmdbKey', k);
-            Tmdb.keyChanged();
-            tmdbKeyState();
-            if (!k) { UI.toast(I18n.t('tmdb.removed')); return; }
-            if (!Tmdb.plausibleKey(k)) { UI.toast(I18n.t('tmdb.badShape')); return; }
-            if (!NetworkAccess.allows('https://api.themoviedb.org/')) { UI.toast(I18n.t('tmdb.blocked')); return; }
-            UI.toast(I18n.t('tmdb.testing'));
-            Tmdb.test(k, function (err) {
-                if (!err)                    UI.toast(I18n.t(Settings.get('showMeta') ? 'tmdb.works' : 'tmdb.worksMetaOff'));
-                else if (err.status === 401) UI.toast(I18n.t('tmdb.refused'));
-                else                         UI.toast(I18n.t('tmdb.unreachable', err.message || String(err)));
-            });
-        });
+        save.addEventListener('click', function () { saveTmdbKey(input.value); });
     }
     /* The viewer's OpenSubtitles.com API key, the same way. */
     function osubKeyState() {
         var el = document.getElementById('osub-state');
         if (el) el.textContent = I18n.t(Settings.get('openSubtitlesKey') ? 'tmdb.set' : 'tmdb.notSet');
     }
+    function saveOsubKey(k) {
+        var input = document.getElementById('osub-key');
+        k = String(k || '').replace(/\s+/g, '');
+        if (input) input.value = k;
+        Settings.set('openSubtitlesKey', k);
+        osubKeyState();
+        if (!k) { UI.toast(I18n.t('osub.removed')); return; }
+        if (!OnlineSubs.enabled()) { UI.toast(I18n.t('osub.blocked')); return; }
+        UI.toast(I18n.t('osub.testing'));
+        OnlineSubs.test(k, function (err) { UI.toast(err ? osubError(err) : I18n.t('osub.works')); });
+    }
     function wireOsubKey() {
         var input = document.getElementById('osub-key'), save = document.getElementById('osub-save');
         if (!input || !save) return;
         input.value = Settings.get('openSubtitlesKey') || '';
         osubKeyState();
-        save.addEventListener('click', function () {
-            var k = input.value.replace(/\s+/g, '');
-            input.value = k;
-            Settings.set('openSubtitlesKey', k);
-            osubKeyState();
-            if (!k) { UI.toast(I18n.t('osub.removed')); return; }
-            if (!OnlineSubs.enabled()) { UI.toast(I18n.t('osub.blocked')); return; }
-            UI.toast(I18n.t('osub.testing'));
-            OnlineSubs.test(k, function (err) { UI.toast(err ? osubError(err) : I18n.t('osub.works')); });
+        save.addEventListener('click', function () { saveOsubKey(input.value); });
+    }
+
+    /* Both keys typed on a phone or PC (issue #226): 32 characters with
+     * the remote are tedious, and one wrong character is a key that does
+     * not work.  The row opens a block under itself with the address of a
+     * page the background service serves on the home network, as a QR
+     * code too, and a code (js/key-entry.js).  The block is the whole of
+     * it: the page is there while the block is, and closes with it. */
+    var KEYS_POLL_MS = 2000, KEYS_NEXT_TOAST_MS = 2500;
+    var keysBlock = null, keysTimer = null;
+    function closeKeysFromPhone() {
+        clearInterval(keysTimer); keysTimer = null;
+        if (!keysBlock) return;
+        keysBlock.classList.add('hidden');
+        keysBlock.innerHTML = '';
+        keysBlock = null;
+        // A key sent in the last moment is still taken: the page said "Sent".
+        KeyEntry.poll(function (e, r) {
+            KeyEntry.close();
+            if (!e && r && r.keys) takeKeysFromPhone(r.keys);
+        });
+    }
+    function keysMessage(block, text) {
+        block.innerHTML = '<div class="support-text"><div class="cast-hint">' + escapeHtml(text) + '</div></div>';
+    }
+    function keysPageTexts() {
+        return {
+            title:  I18n.t('keys.page.title'),
+            intro:  I18n.t('keys.page.intro'),
+            code:   I18n.t('keys.page.code'),
+            tmdb:   I18n.t('keys.page.tmdb'),
+            osub:   I18n.t('keys.page.osub'),
+            send:   I18n.t('keys.page.send'),
+            sent:   I18n.t('keys.page.sent'),
+            wrong:  I18n.t('keys.page.wrong'),
+            empty:  I18n.t('keys.page.empty'),
+            closed: I18n.t('keys.page.closed')
+        };
+    }
+    function drawKeysBlock(block, info) {
+        var qr = '';
+        try {
+            if (typeof qrcode !== 'undefined') {
+                var q = qrcode(0, 'M');
+                q.addData(KeyEntry.withCode(info.url, info.code));
+                q.make();
+                qr = '<div class="support-qr keys-qr"><img alt="' + escapeHtml(I18n.t('keys.qrAlt')) + '" ' +
+                     'style="width:100%;height:100%;image-rendering:pixelated" src="' + q.createDataURL(8, 8) + '"></div>';
+            }
+        } catch (e) { if (typeof Debug !== 'undefined') Debug.error('keys-qr: ' + e); }
+        function emph(t) { return '<span class="pair-emph">' + escapeHtml(t) + '</span>'; }
+        // The address and the code are put in after the escaping, as marked text.
+        var goTo = escapeHtml(I18n.t('keys.orGoTo', '\u0001', '\u0002'))
+            .replace('\u0001', emph(info.url)).replace('\u0002', emph(info.code));
+        block.innerHTML = qr +
+            '<div class="support-text"><div class="support-headline">' + escapeHtml(I18n.t('keys.headline')) + '</div>' +
+            '<div class="cast-hint"><span>' + escapeHtml(I18n.t('keys.scan')) + '</span><br><span>' + goTo + '</span><br>' +
+            '<span>' + escapeHtml(I18n.t('keys.waiting')) + '</span></div></div>';
+    }
+    /* What came from the page.  One key after the other, so what is said
+     * about the first is read before the second is tried. */
+    function takeKeysFromPhone(keys) {
+        var tmdb = String(keys.tmdb || ''), osub = String(keys.osub || '');
+        if (typeof Debug !== 'undefined') Debug.net('[keys] received from the page:' + (tmdb ? ' TMDB' : '') + (osub ? ' OpenSubtitles' : ''));
+        if (!tmdb) { if (osub) saveOsubKey(osub); return; }
+        saveTmdbKey(tmdb, function () {
+            if (osub) setTimeout(function () { saveOsubKey(osub); }, KEYS_NEXT_TOAST_MS);
+        });
+    }
+    function openKeysFromPhone(block) {
+        closeKeysFromPhone();
+        keysBlock = block;
+        block.classList.remove('hidden');
+        keysMessage(block, I18n.t('keys.starting'));
+        KeyEntry.open(keysPageTexts(), function (err, info) {
+            if (keysBlock !== block) {
+                // Closed while the service was starting: the page it has
+                // put up since is taken down again.
+                if (!err && !keysBlock) KeyEntry.close();
+                return;
+            }
+            if (err) {
+                if (typeof Debug !== 'undefined') Debug.error('keys page: ' + (err.message || err));
+                keysMessage(block, I18n.t('keys.failed', err.message || String(err)));
+                return;
+            }
+            drawKeysBlock(block, info);
+            clearInterval(keysTimer);
+            keysTimer = setInterval(function () {
+                // Its group folded or Settings left: the page goes with it.
+                if (keysBlock !== block || block.offsetParent === null) { if (keysBlock === block) closeKeysFromPhone(); return; }
+                KeyEntry.poll(function (e, r) {
+                    if (e || keysBlock !== block || !keysTimer) return;     // a poll that failed is asked again
+                    if (r.keys) { takeKeysFromPhone(r.keys); closeKeysFromPhone(); return; }
+                    if (r.open) return;
+                    clearInterval(keysTimer); keysTimer = null;
+                    keysMessage(block, I18n.t(r.ended === 'wrong' ? 'keys.endedWrong' : 'keys.endedTime'));
+                });
+            }, KEYS_POLL_MS);
+        });
+    }
+    function wireKeysFromPhone() {
+        if (typeof KeyEntry === 'undefined') return;
+        ['tmdb-phone', 'osub-phone'].forEach(function (id) {
+            var row = document.getElementById(id), block = document.getElementById(id + '-block');
+            if (!row || !block) return;
+            // The row again closes it.
+            row.addEventListener('click', function () {
+                if (keysBlock === block) closeKeysFromPhone(); else openKeysFromPhone(block);
+            });
+        });
+    }
+    /* Which picture a film on a media server gets (issue #226). */
+    function serverPicturesName(code) {
+        return I18n.t(code === 'tmdb' ? 'serverPictures.tmdb' : 'serverPictures.server');
+    }
+    function openServerPicturesPicker() {
+        pickerSetting = 'serverPictures';
+        openPicker(I18n.t('settings.serverPictures'), [
+            { code: 'server', name: I18n.t('serverPictures.serverOption') },
+            { code: 'tmdb',   name: I18n.t('serverPictures.tmdbOption') }
+        ], Settings.get('serverPictures') === 'tmdb' ? 'tmdb' : 'server', function (val) {
+            Settings.set('serverPictures', val);
+            refreshSettingsValues();
+            UI.toast(I18n.t('toast.setTo', I18n.t('settings.serverPictures'), serverPicturesName(val)));
         });
     }
     function openSaveSubsPicker() {

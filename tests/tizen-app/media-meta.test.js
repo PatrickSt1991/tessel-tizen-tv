@@ -438,3 +438,141 @@ test('a .nfo with film info still wins over TMDB', async function () {
     // It has no picture next to it: the panel shows TMDB's, as its row does.
     assert.strictEqual(p.art, 'poster/Heat');
 });
+
+/* ── Issue #226: TMDB's poster before the media server's picture ────── */
+function withPictures(which, fn) {
+    global.Settings = { get: function (k) { return k === 'showMeta' ? true : k === 'serverPictures' ? which : undefined; } };
+    global.Tmdb = { enabled: function () { return true; },
+                    guess: function (name) { return /^S\d+E\d+/.test(name) ? null : { kind: 'movie', title: 'Heat', year: 1995 }; },
+                    wide: function (g, cb) { cb('tmdb/wide/' + g.title); } };
+    try { return fn(); } finally { delete global.Settings; delete global.Tmdb; }
+}
+
+test('with TMDB\'s pictures wanted, the server\'s picture is the spare one', function () {
+    withPictures('tmdb', function () {
+        var f = MediaMeta.forTitle('Heat (1995)', '', 'http://nas/frame.jpg');
+        assert.strictEqual(f.tmdbFirst, true);
+        var li = { dataset: {} };
+        MediaMeta.tag(li, f, 'Heat (1995)', function (u) { return { uri: u }; }, 'Heat (1995)');
+        assert.strictEqual(li.dataset.art, undefined, 'the row waits for TMDB\'s poster');
+        assert.strictEqual(li.dataset.tmdb, '1');
+        assert.strictEqual(li.metaFiles.art, '');
+        assert.strictEqual(li.metaFiles.spare, 'http://nas/frame.jpg');
+        // Nothing to ask TMDB about: the server's picture is all there is.
+        var bare = MediaMeta.forTitle('S01E03', '', 'http://nas/frame.jpg');
+        assert.strictEqual(bare.tmdbFirst, undefined);
+        assert.strictEqual(bare.art, 'http://nas/frame.jpg');
+    });
+    withPictures('server', function () {
+        var f = MediaMeta.forTitle('Heat (1995)', '', 'http://nas/frame.jpg'), li = { dataset: {} };
+        assert.strictEqual(f.tmdbFirst, undefined);
+        MediaMeta.tag(li, f, 'Heat (1995)', function (u) { return { uri: u }; }, 'Heat (1995)');
+        assert.strictEqual(li.dataset.art, 'http://nas/frame.jpg');
+        assert.strictEqual(li.metaFiles.spare, undefined);
+    });
+});
+
+test('a Continue watching card asks TMDB only when its pictures are the ones wanted', function () {
+    var got = [];
+    withPictures('tmdb', function () {
+        MediaMeta.serverFilmArt('Heat (1995)', 'Films', function (u) { got.push(u); });
+        MediaMeta.serverFilmArt('S01E03', '', function (u) { got.push(u); });
+    });
+    withPictures('server', function () { MediaMeta.serverFilmArt('Heat (1995)', 'Films', function (u) { got.push(u); }); });
+    assert.deepStrictEqual(got, ['tmdb/wide/Heat', '', '']);
+});
+
+/* A list of one DLNA row, drawn and with the cursor on it.  tmdb: what the
+ * stand-in TMDB does.  Returns the row, its picture slot and the panel. */
+async function drawRow(which, tmdb) {
+    var els = {}, changed = null, focus = null;
+    function el() {
+        var on = {};
+        return { attrs: {}, dataset: {}, textContent: '', children: [], scrollHeight: 0, clientHeight: 0,
+                 classList: { add: function (c) { on[c] = true; }, remove: function (c) { delete on[c]; },
+                              contains: function (c) { return !!on[c]; },
+                              toggle: function (c, v) { if (v) on[c] = true; else delete on[c]; } },
+                 getAttribute: function (k) { return this.attrs[k]; }, setAttribute: function (k, v) { this.attrs[k] = v; },
+                 removeAttribute: function (k) { delete this.attrs[k]; delete this.dataset[k.replace(/^data-/, '')]; },
+                 appendChild: function (c) { c.parentNode = this; this.children.push(c); },
+                 removeChild: function (c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; },
+                 querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+    }
+    var stubs = {
+        document: { getElementById: function (id) { return els[id] || (els[id] = el()); }, createElement: el },
+        Settings: { get: function (k) { return k === 'showMeta' ? true : k === 'serverPictures' ? which : undefined; } },
+        I18n:     { t: function (k) { return k; } },
+        UI:       { onFocus: function (f) { focus = f; }, focusOn: function () {} },
+        MutationObserver: function (cb) { changed = cb; this.observe = function () {}; },
+        Tmdb: tmdb
+    };
+    Object.keys(stubs).forEach(function (k) { global[k] = stubs[k]; });
+    try {
+        MediaMeta.init();
+        var ul = els['browse-list'], li = el(), slot = el();
+        li.parentNode = ul;
+        li.querySelector = function () { return slot; };
+        slot.querySelector = function () { return slot.children[0] || null; };
+        MediaMeta.tag(li, MediaMeta.forTitle('Heat (1995)', '', 'http://nas/frame.jpg'), 'Heat (1995)',
+                      function (u) { return { uri: u }; }, 'Heat (1995)');
+        ul.querySelectorAll = function () { return [li]; };
+        ul.querySelector = function () { return li; };
+        changed();
+        focus(li);
+        await new Promise(function (r) { setTimeout(r, 320); });
+        return { li: li, slot: slot, els: els, document: stubs.document };
+    } finally { Object.keys(stubs).forEach(function (k) { delete global[k]; }); }
+}
+function standIn(over) {
+    var t = { enabled: function () { return true; }, guess: function () { return { kind: 'movie', title: 'Heat', year: 1995 }; },
+              thumb: function (g, cb) { cb('tmdb/thumb'); },
+              details: function (g, cb) { cb({ title: 'Heat', year: 1995, art: 'tmdb/poster', source: 'TMDB' }); },
+              keyRefused: function () { return false; } };
+    Object.keys(over || {}).forEach(function (k) { t[k] = over[k]; });
+    return t;
+}
+
+test('the row and the panel show TMDB\'s poster when it is the one wanted', async function () {
+    var r = await drawRow('tmdb', standIn());
+    assert.strictEqual(r.slot.children[0].src, 'tmdb/thumb');
+    assert.strictEqual(r.els['meta-art'].attrs.src, 'tmdb/poster');
+    var server = await drawRow('server', standIn());
+    assert.strictEqual(server.slot.children[0].src, 'http://nas/frame.jpg');
+    assert.strictEqual(server.els['meta-art'].attrs.src, 'http://nas/frame.jpg');
+});
+
+test('a film TMDB has no poster of, or whose poster does not load, keeps the server\'s picture', async function () {
+    var none = await drawRow('tmdb', standIn({
+        thumb: function (g, cb) { cb(''); },
+        details: function (g, cb) { cb({ title: 'Heat', art: '', source: 'TMDB' }); } }));
+    assert.strictEqual(none.slot.children[0].src, 'http://nas/frame.jpg');
+    assert.strictEqual(none.els['meta-art'].attrs.src, 'http://nas/frame.jpg');
+
+    var broken = await drawRow('tmdb', standIn());
+    var img = broken.slot.children[0];
+    global.document = broken.document;      // the picture fails after the list was drawn
+    try {
+        img.onerror();
+        assert.strictEqual(broken.slot.children.length, 1);
+        assert.strictEqual(broken.slot.children[0].src, 'http://nas/frame.jpg');
+        // The spare one failing too ends it: no loop between the two.
+        broken.slot.children[0].onerror();
+        assert.strictEqual(broken.slot.children.length, 0);
+    } finally { delete global.document; }
+});
+
+test('the panel says so when TMDB refused the key, and stays quiet for a film that is merely unknown', async function () {
+    var refused = await drawRow('server', standIn({
+        details: function (g, cb) { cb(null); }, keyRefused: function () { return true; } }));
+    assert.strictEqual(refused.els['meta-note'].textContent, 'tmdb.refusedPanel');
+    assert.strictEqual(refused.els['meta-note'].classList.contains('hidden'), false);
+    assert.strictEqual(refused.els['meta-title'].textContent, 'Heat (1995)');
+
+    var unknown = await drawRow('tmdb', standIn({ thumb: function (g, cb) { cb(''); }, details: function (g, cb) { cb(null); } }));
+    assert.strictEqual(unknown.els['meta-note'].textContent, '');
+    assert.strictEqual(unknown.els['meta-note'].classList.contains('hidden'), true);
+    assert.strictEqual(unknown.els['meta-art'].attrs.src, 'http://nas/frame.jpg', 'with the server\'s picture after all');
+
+    var html = fs.readFileSync(path.join(__dirname, '../../tizen-app/index.html'), 'utf8');
+    assert.ok(/id="meta-note"/.test(html));
+});

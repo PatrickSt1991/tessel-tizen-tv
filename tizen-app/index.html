@@ -188,6 +188,7 @@
             <div class="meta-show hidden" id="meta-show"></div>
             <div class="meta-title hidden" id="meta-title"></div>
             <div class="meta-facts hidden" id="meta-facts"></div>
+            <div class="meta-note hidden" id="meta-note"></div>
             <div class="meta-genres hidden" id="meta-genres"></div>
             <div class="meta-plot hidden" id="meta-plot"></div>
             <dl class="meta-people" id="meta-people"></dl>
@@ -531,6 +532,8 @@
             </button>
             <label class="settings-row settings-row-input" data-help="settings.desc.osubKey"><span class="settings-label" data-i18n="settings.osubKey">OpenSubtitles.com API key (find subtitles online)</span><input id="osub-key" type="text" autocomplete="off" spellcheck="false"></label>
             <button id="osub-save" class="settings-row" data-help="settings.desc.osubSave"><span class="settings-label" data-i18n="settings.osubSave">Save and test the OpenSubtitles key</span><span class="settings-value" id="osub-state"></span></button>
+            <button id="osub-phone" class="settings-row" data-help="settings.desc.osubPhone"><span class="settings-label" data-i18n="settings.keysPhone">Enter the keys on a phone or PC</span></button>
+            <div class="support-block keys-block hidden" id="osub-phone-block"></div>
             <button class="settings-row" data-action="setting-save-subs" data-help="settings.desc.saveSubs">
                 <div class="settings-label" data-i18n="settings.saveSubs">Save found subtitles next to the video</div>
                 <div class="settings-value" id="setting-save-subs-value">On</div>
@@ -596,6 +599,12 @@
             </button>
             <label class="settings-row settings-row-input" data-help="settings.desc.tmdbKey"><span class="settings-label" data-i18n="settings.tmdbKey">TMDB API key (posters and details from the internet)</span><input id="tmdb-key" type="text" autocomplete="off" spellcheck="false"></label>
             <button id="tmdb-save" class="settings-row" data-help="settings.desc.tmdbSave"><span class="settings-label" data-i18n="settings.tmdbSave">Save and test the TMDB key</span><span class="settings-value" id="tmdb-state"></span></button>
+            <button id="tmdb-phone" class="settings-row" data-help="settings.desc.tmdbPhone"><span class="settings-label" data-i18n="settings.keysPhone">Enter the keys on a phone or PC</span></button>
+            <div class="support-block keys-block hidden" id="tmdb-phone-block"></div>
+            <button class="settings-row" data-action="setting-server-pictures" data-help="settings.desc.serverPictures">
+                <div class="settings-label" data-i18n="settings.serverPictures">Pictures for films on a media server</div>
+                <div class="settings-value" id="setting-server-pictures-value">The server’s</div>
+            </button>
             <button class="settings-row" data-action="setting-recent" data-help="settings.desc.recent">
                 <div class="settings-label" data-i18n="home.recent">Recently Played</div>
                 <div class="settings-value" id="setting-recent-value">On</div>
@@ -783,6 +792,7 @@
 <script src="js/watch-sync.js"></script>
 <script src="js/media-info.js"></script>
 <script src="js/tmdb.js"></script>
+<script src="js/key-entry.js"></script>
 <script src="js/online-subs.js"></script>
 <script src="js/media-meta.js"></script>
 <script src="js/backup.js"></script>

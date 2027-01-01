@@ -458,6 +458,9 @@ var DLNA = (function () {
         function artAt(url) { return { uri: url }; }
         var above = stack.concat([folder]).filter(function (f) { return f && f.id !== '0'; })
                          .map(function (f) { return f.title; }).join('/');
+        // Kept with a film that is played, so its Continue watching card
+        // can be looked up the way its row was.
+        if (above) playlist.forEach(function (item) { if (!item.tagSrc) item.above = above; });
 
         // No ".." row: RETURN goes up, as in every other list, and the
         // cursor starts on the first entry (issue #226).

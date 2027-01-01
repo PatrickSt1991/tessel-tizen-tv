@@ -532,7 +532,7 @@
   "tmdb.set": "Impostata",
   "tmdb.notSet": "Non impostata",
   "tmdb.removed": "Chiave TMDB rimossa",
-  "tmdb.badShape": "Non sembra una chiave TMDB: una chiave valida è lunga 32 caratteri ed è composta esclusivamente da lettere e cifre",
+  "tmdb.badShape": "Non salvata: non sembra una chiave TMDB, che è lunga 32 caratteri ed è composta solo da lettere e cifre",
   "tmdb.blocked": "L'accesso alla rete è impostato per bloccare tutte le connessioni, quindi TMDB non è raggiungibile",
   "tmdb.testing": "Prova della chiave su TMDB…",
   "tmdb.works": "La chiave TMDB funziona",

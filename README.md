@@ -23,7 +23,7 @@ A media player for Samsung Tizen TVs. It plays what is on your USB drive, your N
 - **Subtitles:** SRT, VTT, ASS, SAMI and `.txt` files next to the video, and every embedded MP4 / MKV track, with adjustable size, font, colour and position
 - **Music plays on while you browse**, with tags and cover art
 - **Pictures, text files and playlists:** a photo viewer with slideshow, a text viewer, and M3U / PLS lists including IPTV
-- **Film and episode info:** posters and details from JRiver, Kodi, Jellyfin or Emby files next to a video. No library to scan. With your own free TMDB API key (Settings → Browsing), videos without such files are looked up by file name, and a folder on USB or SMB shows the poster of the film or series in it
+- **Film and episode info:** posters and details from JRiver, Kodi, Jellyfin or Emby files next to a video. No library to scan. With your own free TMDB API key (Settings → Browsing), videos without such files are looked up by file name, and a folder on USB or SMB shows the poster of the film or series in it. A film on a DLNA server can take TMDB's picture instead of the server's own, which is often just a frame of the film (Settings → Browsing → Pictures for films on a media server). The TMDB and OpenSubtitles keys can be typed on a phone or PC in the home network instead of with the remote: the TV shows an address and a code, and the key goes straight to the TV
 - **Favorites and Recently Played:** the next episode is one step from the home screen
 - **Cast a link from your phone:** scan a QR code once, paste a link, it plays
 - **INFO:** codec, resolution, HDR type, audio and subtitle tracks of what is playing
