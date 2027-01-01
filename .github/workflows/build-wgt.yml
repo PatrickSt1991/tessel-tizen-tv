@@ -68,12 +68,26 @@ jobs:
           TIZEN="${GITHUB_WORKSPACE}/tizen-studio/tools/ide/bin/tizen"
           DATA_DIR="${GITHUB_WORKSPACE}/tizen-studio-data"
 
-          $TIZEN certificate \
-              -a VLCTV -p ${CERT_PASSWORD} \
-              -c US -s California -ct SanFrancisco \
-              -o VLCTV -n VLCTV-Author \
-              -e dev@example.org \
-              -f vlctvAuthor
+          # `tizen certificate` of Tizen Studio ${TIZEN_STUDIO_VER} fails with the renewed authority too,
+          # and does not say why. The author certificate is made here instead, signed by
+          # that authority with its own key, in the shape the SDK gives one.
+          GEN="${GITHUB_WORKSPACE}/tizen-studio/tools/certificate-generator/certificates/developer"
+          OUT="${DATA_DIR}/keystore/author"
+          mkdir -p "$OUT" "${DATA_DIR}/profile"
+          CA_PASS=$(sed -n 's/^PASSWD_OF_ISSUER_FOR_DEV=//p' "${GEN}/conf.ini" | tr -d '\r')
+          printf '%s\n' "basicConstraints=CA:FALSE" "keyUsage=digitalSignature,keyEncipherment" \
+              "extendedKeyUsage=clientAuth,emailProtection" "subjectKeyIdentifier=hash" > author.ext
+          openssl req -new -newkey rsa:2048 -nodes -keyout author.key -out author.csr \
+              -subj "/C=US/ST=California/L=SanFrancisco/O=VLCTV/CN=VLCTV-Author/emailAddress=dev@example.org"
+          openssl x509 -req -in author.csr -sha256 -days 365 -extfile author.ext \
+              -CA "${GEN}/tizen-developer-ca.cer" -CAkey "${GEN}/tizen-developer-ca-privatekey.pem" \
+              -passin "pass:${CA_PASS}" -set_serial "$(date +%s%3N)" -out author.crt
+          # Triple DES and a SHA-1 MAC: what the Java in Tizen Studio can open.
+          openssl pkcs12 -export -inkey author.key -in author.crt \
+              -certfile "${GEN}/tizen-developer-ca.cer" -name VLCTV \
+              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+              -passout "pass:${CERT_PASSWORD}" -out "${OUT}/vlctvAuthor.p12"
+          rm -f author.key author.csr author.crt author.ext
 
           $TIZEN security-profiles add \
               -n ${PROFILE} \
