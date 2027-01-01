@@ -1,0 +1,47 @@
+name: TEMP package without signing
+on:
+  push:
+    branches: [ci-unsigned-wgt]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install required packages
+        run: sudo apt-get update && sudo apt-get install -y libxml2-utils zip
+
+      # The package is a plain zip and carries no signature. Apps2Samsung and
+      # TV-Store sign a package on the way to the TV with that set's own
+      # certificate, and whoever installs by hand signs it with their own. The
+      # generic Tizen signature this job used to add was replaced in every one of
+      # those cases, and its certificate authority ended on 2027-01-01.
+      - name: Package the WGT
+        run: |
+          set -euo pipefail
+          xmllint --noout tizen-app/config.xml
+          stage="${RUNNER_TEMP}/stage"
+          rm -rf "$stage" && mkdir -p "$stage" release
+          # What git tracks in tizen-app/, and nothing a step before this one left there.
+          ( cd tizen-app && git ls-files -z | xargs -0 cp --parents -t "$stage" )
+          # The service goes in as one function-wrapped file (Tizen 10 runs it in a
+          # shared Node 20).
+          rm -rf "$stage"/service/*
+          node scripts/bundle-service.js "$stage/service/service.js"
+          # The licence (GPL-3.0-or-later) and its notice travel with the package.
+          cp LICENSE NOTICE "$stage"/
+          ( cd "$stage" && zip -r -X -q "${GITHUB_WORKSPACE}/release/tessel.wgt" * )
+          unzip -tq release/tessel.wgt
+          ls -lh release/
+
+      - name: What is in it
+        run: |
+          unzip -Z1 release/tessel.wgt | grep -v '/$' | wc -l
+          unzip -l release/tessel.wgt | grep -E 'service/|config.xml|LICENSE|NOTICE|signature' || true
+          ! unzip -Z1 release/tessel.wgt | grep -q signature
+          unzip -p release/tessel.wgt service/service.js | head -c 300

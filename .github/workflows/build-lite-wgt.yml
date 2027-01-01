@@ -2,7 +2,7 @@ name: Build Tessel Lite WGT
 
 # Tessel Lite (tizen-lite/) is the URL-only player for 2015 to 2017 sets.  It is
 # its own package with its own version, released under lite-v* tags that never
-# take the "Latest" badge from the TV app.  A pull request builds and signs the
+# take the "Latest" badge from the TV app.  A pull request builds the
 # package without releasing it.
 on:
   workflow_dispatch:
@@ -19,11 +19,6 @@ on:
 permissions:
   contents: write
 
-env:
-  TIZEN_STUDIO_VER: 5.5
-  PROFILE:          VLCTV
-  CERT_PASSWORD:    1234
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,120 +27,25 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install required packages
-        run: sudo apt-get update && sudo apt-get install -y expect libxml2-utils
+        run: sudo apt-get update && sudo apt-get install -y libxml2-utils zip
 
-      - name: Download Tizen Studio CLI
+      # The package is a plain zip and carries no signature. Apps2Samsung and
+      # TV-Store sign a package on the way to the TV with that set's own
+      # certificate, and whoever installs by hand signs it with their own. The
+      # generic Tizen signature this job used to add was replaced in every one of
+      # those cases, and its certificate authority ended on 2027-01-01.
+      - name: Package the WGT
         run: |
-          curl -sSLo tizen-installer \
-            "https://download.tizen.org/sdk/Installer/tizen-studio_${TIZEN_STUDIO_VER}/web-cli_Tizen_Studio_${TIZEN_STUDIO_VER}_ubuntu-64.bin"
-
-      - name: Install Tizen Studio
-        run: |
-          chmod +x tizen-installer
-          ./tizen-installer --accept-license "${GITHUB_WORKSPACE}/tizen-studio"
-          rm tizen-installer
-
-      # The Tizen Developers CA that Tizen Studio ${TIZEN_STUDIO_VER} ships ended on 2027-01-01,
-      # and `tizen certificate` fails from that day on. Tizen publishes the renewed
-      # authority (to 2041) in its certificate-generator package: the one its own
-      # package list names is laid over the installed one.
-      - name: Renew the Tizen certificate authorities
-        run: |
-          BASE="https://download.tizen.org/sdk/tizenstudio/official"
-          GEN="${GITHUB_WORKSPACE}/tizen-studio/tools/certificate-generator"
-          curl -fsSL -o pkg_list "${BASE}/pkg_list_ubuntu-64"
-          block=$(awk 'BEGIN { RS = "" } /(^|\n)Package *: *certificate-generator(\n|$)/' pkg_list)
-          path=$(printf '%s\n' "$block" | sed -n 's/^Path *: *//p' | head -1)
-          sha=$(printf '%s\n' "$block" | sed -n 's/^SHA256 *: *//p' | head -1)
-          case "$path" in
-            /binary/certificate-generator_*.zip) ;;
-            *) echo "the package list names no certificate-generator"; exit 1 ;;
-          esac
-          curl -fsSL -o generator.zip "${BASE}${path}"
-          echo "${sha}  generator.zip" | sha256sum -c -
-          unzip -q -o generator.zip 'data/tools/certificate-generator/*' -d generator
-          cp -r generator/data/tools/certificate-generator/. "${GEN}/"
-          rm -rf pkg_list generator.zip generator
-          CA="${GEN}/certificates/developer/tizen-developer-ca.cer"
-          # Still valid a month from now, or the build says so here and not as a bare exit 1.
-          openssl x509 -in "$CA" -noout -subject -enddate -checkend 2592000 \
-            || openssl x509 -inform der -in "$CA" -noout -subject -enddate -checkend 2592000
-
-      - name: Create author certificate + security profile
-        run: |
-          TIZEN="${GITHUB_WORKSPACE}/tizen-studio/tools/ide/bin/tizen"
-          DATA_DIR="${GITHUB_WORKSPACE}/tizen-studio-data"
-
-          # `tizen certificate` of Tizen Studio ${TIZEN_STUDIO_VER} fails with the renewed authority too,
-          # and does not say why. The author certificate is made here instead, signed by
-          # that authority with its own key, in the shape the SDK gives one.
-          GEN="${GITHUB_WORKSPACE}/tizen-studio/tools/certificate-generator/certificates/developer"
-          OUT="${DATA_DIR}/keystore/author"
-          mkdir -p "$OUT" "${DATA_DIR}/profile"
-          CA_PASS=$(sed -n 's/^PASSWD_OF_ISSUER_FOR_DEV=//p' "${GEN}/conf.ini" | tr -d '\r')
-          printf '%s\n' "basicConstraints=CA:FALSE" "keyUsage=digitalSignature,keyEncipherment" \
-              "extendedKeyUsage=clientAuth,emailProtection" "subjectKeyIdentifier=hash" > author.ext
-          openssl req -new -newkey rsa:2048 -nodes -keyout author.key -out author.csr \
-              -subj "/C=US/ST=California/L=SanFrancisco/O=VLCTV/CN=VLCTV-Author/emailAddress=dev@example.org"
-          openssl x509 -req -in author.csr -sha256 -days 365 -extfile author.ext \
-              -CA "${GEN}/tizen-developer-ca.cer" -CAkey "${GEN}/tizen-developer-ca-privatekey.pem" \
-              -passin "pass:${CA_PASS}" -set_serial "$(date +%s%3N)" -out author.crt
-          # Triple DES and a SHA-1 MAC: what the Java in Tizen Studio can open.
-          openssl pkcs12 -export -inkey author.key -in author.crt \
-              -certfile "${GEN}/tizen-developer-ca.cer" -name VLCTV \
-              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
-              -passout "pass:${CERT_PASSWORD}" -out "${OUT}/vlctvAuthor.p12"
-          rm -f author.key author.csr author.crt author.ext
-
-          $TIZEN security-profiles add \
-              -n ${PROFILE} \
-              -a "${DATA_DIR}/keystore/author/vlctvAuthor.p12" \
-              -p ${CERT_PASSWORD}
-
-          $TIZEN cli-config "profiles.path=${DATA_DIR}/profile/profiles.xml"
-
-      - name: Patch profiles.xml with passwords
-        # The CLI leaves passwords blank or pointed at .pwd files that don't
-        # exist on the runner substitute literal passwords so signing works
-        # non-interactively.
-        run: |
-          DATA_DIR="${GITHUB_WORKSPACE}/tizen-studio-data"
-          PROFILES="${DATA_DIR}/profile/profiles.xml"
-
-          sed -i "s|${DATA_DIR}/keystore/author/vlctvAuthor.pwd|${CERT_PASSWORD}|g" "$PROFILES"
-          sed -i "s|${DATA_DIR}/tools/certificate-generator/certificates/distributor/tizen-distributor-signer.pwd|tizenpkcs12passfordsigner|g" "$PROFILES"
-          sed -i 's|password=""|password="tizenpkcs12passfordsigner"|g' "$PROFILES"
-
-      - name: Validate web app source
-        run: |
-          TIZEN="${GITHUB_WORKSPACE}/tizen-studio/tools/ide/bin/tizen"
-          cd tizen-lite
-          # build-web prepares .buildResult/ with the bundle to sign
-          $TIZEN build-web -- "$PWD"
-
-      # The licence (GPL-3.0-or-later) and its notice travel with the package.
-      - name: Licence and notice into the package
-        run: cp LICENSE NOTICE tizen-lite/.buildResult/
-
-      - name: Sign + package WGT (non-interactive via expect)
-        run: |
-          cat > package.exp << 'EOF'
-          #!/usr/bin/expect -f
-          set timeout 300
-          spawn $env(GITHUB_WORKSPACE)/tizen-studio/tools/ide/bin/tizen package -t wgt -s $env(PROFILE) -- $env(GITHUB_WORKSPACE)/tizen-lite/.buildResult
-          expect {
-            "Author password:"        { send "$env(CERT_PASSWORD)\r"; exp_continue }
-            "Save author password"    { send "n\r"; exp_continue }
-            "Distributor1 password:"  { send "tizenpkcs12passfordsigner\r"; exp_continue }
-            "Save distributor1 password" { send "n\r"; exp_continue }
-            eof
-          }
-          EOF
-          chmod +x package.exp
-          ./package.exp
-
-          mkdir -p release
-          mv tizen-lite/.buildResult/*.wgt release/tessel-lite.wgt
+          set -euo pipefail
+          xmllint --noout tizen-lite/config.xml
+          stage="${RUNNER_TEMP}/stage"
+          rm -rf "$stage" && mkdir -p "$stage" release
+          # What git tracks in tizen-lite/, and nothing a step before this one left there.
+          ( cd tizen-lite && git ls-files -z | xargs -0 cp --parents -t "$stage" )
+          # The licence (GPL-3.0-or-later) and its notice travel with the package.
+          cp LICENSE NOTICE "$stage"/
+          ( cd "$stage" && zip -r -X -q "${GITHUB_WORKSPACE}/release/tessel-lite.wgt" * )
+          unzip -tq release/tessel-lite.wgt
           ls -lh release/
 
       - name: Compute version + date tags
@@ -195,7 +95,7 @@ jobs:
 
             ## Install
 
-            The `.wgt` is signed with a generic CI certificate and will not match your TV's DUID. Re-sign it with your own Samsung distributor certificate in Tizen Studio, then:
+            The `.wgt` is not signed, and a TV only installs a signed package. Sign it with your own Samsung distributor certificate in Tizen Studio, then:
 
             ```bash
             sdb connect <tv-ip>
