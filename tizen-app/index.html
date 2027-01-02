@@ -190,8 +190,11 @@
             <div class="meta-facts hidden" id="meta-facts"></div>
             <div class="meta-note hidden" id="meta-note"></div>
             <div class="meta-genres hidden" id="meta-genres"></div>
-            <div class="meta-plot hidden" id="meta-plot"></div>
-            <dl class="meta-people" id="meta-people"></dl>
+            <!-- What does not fit here scrolls by itself (issue #226). -->
+            <div class="meta-more" id="meta-more">
+                <div class="meta-plot hidden" id="meta-plot"></div>
+                <dl class="meta-people" id="meta-people"></dl>
+            </div>
         </aside>
     </div>
 
@@ -604,6 +607,14 @@
             <button class="settings-row" data-action="setting-server-pictures" data-help="settings.desc.serverPictures">
                 <div class="settings-label" data-i18n="settings.serverPictures">Pictures for films on a media server</div>
                 <div class="settings-value" id="setting-server-pictures-value">The server’s</div>
+            </button>
+            <button class="settings-row" data-action="setting-tmdb-scope" data-help="settings.desc.tmdbScope">
+                <div class="settings-label" data-i18n="settings.tmdbScope">Look up at TMDB</div>
+                <div class="settings-value" id="setting-tmdb-scope-value">All folders</div>
+            </button>
+            <button class="settings-row" data-action="setting-tmdb-folders" data-help="settings.desc.tmdbFolders">
+                <div class="settings-label" data-i18n="settings.tmdbFolders">Folders looked up at TMDB</div>
+                <div class="settings-value" id="setting-tmdb-folders-value">None</div>
             </button>
             <button class="settings-row" data-action="setting-recent" data-help="settings.desc.recent">
                 <div class="settings-label" data-i18n="home.recent">Recently Played</div>

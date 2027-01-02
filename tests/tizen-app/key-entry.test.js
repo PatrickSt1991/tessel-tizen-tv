@@ -199,6 +199,10 @@ test('a film played from a media server is kept with where it came from, for its
     assert.ok(/if \(above\) playlist\.forEach\(function \(item\) \{ if \(!item\.tagSrc\) item\.above = above; \}\);/.test(dlna));
     var card = APPJS.slice(APPJS.indexOf('function renderContinue()'), APPJS.indexOf('Icons.decorate(row);'));
     assert.ok(/MediaMeta\.serverFilmArt\(c\.item\.title, c\.item\.above, function \(url\) \{\s*picture\(url \|\| own, url \? own : ''\);/.test(card));
+    // …and with the place it lay at, for Settings → Look up at TMDB (issue #293).
+    assert.ok(/if \(typeof item\.lookup === 'string' && item\.lookup\) entry\.lookup = item\.lookup\.slice\(0, 400\);/.test(push));
+    assert.ok(/height: listed\.height, lookup: listed\.lookup \}\);/.test(APPJS));
+    assert.ok(/\}, c\.item\.lookup\);/.test(card));
     // The row is drawn again when the setting changes.
     assert.ok(/Settings\.get\('serverPictures'\), typeof Tmdb !== 'undefined' && Tmdb\.enabled\(\)/.test(card));
     // A song from a media server is no film to look up, and a film's address often has no ending.

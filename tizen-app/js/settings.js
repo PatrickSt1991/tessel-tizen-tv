@@ -94,6 +94,12 @@ var Settings = (function () {
         // that has no poster or details file is looked up there (tmdb.js,
         // issue #237).  Empty: nothing is asked of TMDB.
         tmdbKey:          '',
+        // Where titles may go to TMDB (issue #293): 'all' folders, or only
+        // the 'chosen' ones in tmdbFolders and what lies below them
+        // ([{ w: where, n: name }], see tmdb.js).  A server also holds
+        // private videos, whose titles are nobody else's business.
+        tmdbScope:        'all',       // 'all' | 'chosen'
+        tmdbFolders:      [],
         // Which picture a film on a media server (DLNA) gets: 'server' the
         // one the server lists with it, TMDB's where it lists none;
         // 'tmdb' TMDB's poster, the server's where TMDB has none.  A

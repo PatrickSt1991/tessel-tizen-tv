@@ -461,6 +461,12 @@ var DLNA = (function () {
         // Kept with a film that is played, so its Continue watching card
         // can be looked up the way its row was.
         if (above) playlist.forEach(function (item) { if (!item.tagSrc) item.above = above; });
+        // Where this folder is, for Settings → Look up at TMDB: the titles
+        // as they were walked, so the same film under "All videos" lies
+        // elsewhere (issue #293).  It goes with a film that is played too.
+        var srvKey = String(server.id || server.control || '');
+        var place = typeof Tmdb !== 'undefined' && Tmdb.where ? Tmdb.where('dlna', srvKey, above) : '';
+        if (place) playlist.forEach(function (item) { if (!item.tagSrc) item.lookup = place; });
 
         // No ".." row: RETURN goes up, as in every other list, and the
         // cursor starts on the first entry (issue #226).
@@ -488,7 +494,12 @@ var DLNA = (function () {
             if (seen && !seen.finished) { li.dataset.unfinished = 'dlna'; li.dataset.name = e.title; }
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
-            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above, e.art), e.title, artAt, e.title);
+            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above, e.art, place), e.title, artAt, e.title);
+            // OK held on a folder chooses it for TMDB.
+            if (e.isDir && place) {
+                li.dataset.lookup = Tmdb.where('dlna', srvKey, (above ? above + '/' : '') + e.title);
+                li.dataset.lookupName = (server.name || 'DLNA') + '/' + (above ? above + '/' : '') + e.title;
+            }
             if (focusTitle && e.title === focusTitle) focus = li;
             li.addEventListener('click', function () {
                 if (e.isDir) { stack.push(folder); render({ id: e.id, title: e.title }); return; }
