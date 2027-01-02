@@ -21,6 +21,12 @@ var UI = (function () {
      * data-focus element: Back out of Settings lands on the Settings tile,
      * not on Recently Played (issue #174). */
     var lastFocus = {};
+    /* Where the cursor last was inside the view on screen.  A question
+     * drawn over the view (Continue / Start over) holds the cursor when
+     * the view is left, and the view then had nothing to remember: it
+     * came back with the cursor where it was the time before (issue
+     * #226). */
+    var viewFocus = null;
 
     /* The remembered element when it can still take the cursor, else null. */
     function usable(el) {
@@ -29,7 +35,8 @@ var UI = (function () {
 
     function showView(id) {
         if (currentView && currentView.hasAttribute && currentView.hasAttribute('data-remember-focus')) {
-            var was = currentView.querySelector('.focused');
+            var was = currentView.querySelector('.focused') ||
+                      (viewFocus && currentView.contains(viewFocus) ? viewFocus : null);
             if (was) lastFocus[currentView.id] = was;
         }
         var views = document.querySelectorAll('.view');
@@ -114,6 +121,7 @@ var UI = (function () {
         // class doesn't leak across overlays.
         clearFocus();
         el.classList.add('focused');
+        if (currentView && currentView.contains && currentView.contains(el)) viewFocus = el;
         for (var w = 0; w < focusWatchers.length; w++) focusWatchers[w](el);
         // Leaving a text field takes the on-screen keyboard down with it.  A
         // list row can't hold DOM focus itself, so without this the field
@@ -170,6 +178,17 @@ var UI = (function () {
             var b = box.getBoundingClientRect(), base = box.scrollTop - b.top - box.clientTop;
             box.scrollTop = nearestScrollTop((head || el).getBoundingClientRect().top + base,
                                              el.getBoundingClientRect().bottom + base,
+                                             box.clientHeight, box.scrollTop);
+            return;
+        }
+        // What a row shows under itself cannot take the cursor (the Ko-fi
+        // picture, the address for the keys), so the list never scrolled
+        // to it: it comes into view with its row (issue #226).
+        var under = el.nextElementSibling;
+        if (box && under && under.classList.contains('support-block') && under.offsetParent !== null) {
+            var bb = box.getBoundingClientRect(), off = box.scrollTop - bb.top - box.clientTop;
+            box.scrollTop = nearestScrollTop(el.getBoundingClientRect().top + off,
+                                             under.getBoundingClientRect().bottom + off,
                                              box.clientHeight, box.scrollTop);
             return;
         }

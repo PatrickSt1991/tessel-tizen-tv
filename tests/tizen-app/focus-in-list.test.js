@@ -111,3 +111,23 @@ test('edgeScrollTop: a row far out of view is centred', function () {
 test('edgeScrollTop: a list that fits does not scroll', function () {
     for (var i = 0; i < 6; i++) assert.equal(edgeFor(i, 6, 0), 0);
 });
+
+/* Issue #226: OK on a Continue watching card asks Continue / Start over.
+ * The question holds the cursor when the player opens, so the home screen
+ * had no cursor of its own to remember and came back on an older one. */
+test('a view left from under a question remembers where its cursor was', function () {
+    var src = require('fs').readFileSync(require('path').join(__dirname, '../../tizen-app/js/ui.js'), 'utf8');
+    assert.match(src, /if \(currentView && currentView\.contains && currentView\.contains\(el\)\) viewFocus = el;/);
+    assert.match(src, /var was = currentView\.querySelector\('\.focused'\) \|\|\n\s*\(viewFocus && currentView\.contains\(viewFocus\) \? viewFocus : null\);/);
+});
+
+/* Issue #226: the Ko-fi picture under the last row of General could not
+ * be scrolled to, nothing in it takes the cursor. */
+test('a block under a row comes into view with the row', function () {
+    var src = require('fs').readFileSync(require('path').join(__dirname, '../../tizen-app/js/ui.js'), 'utf8');
+    assert.match(src, /under\.classList\.contains\('support-block'\) && under\.offsetParent !== null/);
+    // Six rows of 98 px and the block of 250 in a pane 710 high, cursor on the last row.
+    assert.strictEqual(UI.nearestScrollTop(490, 838, 710, 0), 128);
+    // A block taller than the pane keeps its row on screen.
+    assert.strictEqual(UI.nearestScrollTop(490, 1400, 710, 0), 490);
+});

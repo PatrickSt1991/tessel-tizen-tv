@@ -187,7 +187,38 @@ test('the line under the title: genre, year and the count as text, then the badg
 test('a video without subtitles says so in its badge; music has none', function () {
     var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
     var tracks = app.slice(app.indexOf('function updateOsdTracks('), app.indexOf('function updateNextPrevButtons('));
-    assert.match(tracks, /if \(!sub && !clear && !state\.playingIsAudio\) sub = I18n\.t\('osd\.subsOff'\);/);
+    assert.match(tracks, /var off = !sub && !clear && !state\.playingIsAudio && subsOffAt && Date\.now\(\) >= subsOffAt;/);
+    assert.match(tracks, /if \(off\) sub = I18n\.t\('osd\.subsOff'\);/);
+});
+
+test('"Subs off" waits for the first seconds of a file and is in capitals (issue #226)', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var css = fs.readFileSync(path.join(APP, 'css/style.css'), 'utf8');
+    // A new file starts without it; it is armed once the file plays.
+    assert.match(app, /osdInfoKnown = false;\n\s*subsOffAt = 0; clearTimeout\(subsOffTimer\);/);
+    assert.match(app, /osdInfoKnown = true;\n\s*armSubsOff\(\);/);
+    assert.match(app, /s\.classList\.toggle\('osd-caps', !!off\);/);
+    assert.match(css, /\.osd-badge\.osd-caps \{ text-transform: uppercase; \}/);
+});
+
+test('the More panel has the title of a picker and leaves its button unlit (issue #226)', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var css = fs.readFileSync(path.join(APP, 'css/style.css'), 'utf8');
+    assert.strictEqual(app.indexOf('is-open'), -1);
+    assert.strictEqual(css.indexOf('is-open'), -1);
+    var h2 = /\n\.more-menu h2 \{[^}]*\}/.exec(css)[0];
+    assert.ok(!/border-bottom|font-size|color/.test(h2), h2);
+});
+
+test('a drive is shown by its name, without /opt/media/ (issue #226)', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var src = /function shownDrivePath\(path\) \{[\s\S]*?\n    \}/.exec(app)[0];
+    var shown = new Function(src + '; return shownDrivePath;')();
+    assert.strictEqual(shown('/opt/media/USBDriveA1/'), 'USBDriveA1');
+    assert.strictEqual(shown('/opt/media/USBDriveA1'), 'USBDriveA1');
+    assert.strictEqual(shown('/opt/media/USBDriveA1/Series/Show'), 'USBDriveA1/Series/Show');
+    assert.strictEqual(shown('/opt/usr/home/owner/content/Downloads'), '/opt/usr/home/owner/content/Downloads');
+    assert.strictEqual(shown(''), '');
 });
 
 test('the sizes are the ones asked for, with margins and no gap, which Chromium 56 lacks on a flex row', function () {

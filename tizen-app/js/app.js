@@ -873,6 +873,7 @@
                 // 'oninfoupdated' only comes for a file whose container the
                 // app reads itself, which a DLNA MP4 is not (issue #226).
                 osdInfoKnown = true;
+                armSubsOff();
                 updateOsdHdr(false);
 
                 /* Post-standby resume (issue #42): apply the saved position
@@ -1466,7 +1467,7 @@
                 li.innerHTML  =
                     '<span class="icon">' + (isUsb ? '💾' : '📁') + '</span>' +
                     '<span class="name">' + escapeHtml(pretty) + '</span>' +
-                    '<span class="meta">' + escapeHtml(r.fullPath) + '</span>';
+                    '<span class="meta">' + escapeHtml(shownDrivePath(r.fullPath)) + '</span>';
                 li.addEventListener('click', function () {
                     state.browseAtRoot = false;
                     state.browseRoot   = { name: r.name, fullPath: r.fullPath };
@@ -1489,7 +1490,7 @@
         Session.at({ kind: 'usb', path: dir.fullPath, root: state.browseRoot && state.browseRoot.name,
                      rootPath: state.browseRoot && state.browseRoot.fullPath });
         document.getElementById('browse-title').textContent = dir.name || I18n.t('browse.folder');
-        document.getElementById('browse-path').textContent = dir.fullPath;
+        document.getElementById('browse-path').textContent = shownDrivePath(dir.fullPath);
 
         // The rows of the folder (or the drives) this came from go at once:
         // a listing that took long, or never came (issue #237), left them
@@ -2639,6 +2640,7 @@
         facts.classList.toggle('hidden', !named);
         updateOsdCount();
         osdInfoKnown = false;
+        subsOffAt = 0; clearTimeout(subsOffTimer);
         updateOsdHdr(true);
         var isAudio = FileTypes.kind(title || '') === 'audio' ||
                       FileTypes.kind(String(uri).split('?')[0]) === 'audio';
@@ -3082,6 +3084,14 @@
         }
         return out;
     }
+    /* A drive's path as shown: "USBDriveA1/Series", without the folder
+     * the TV mounts every drive under (/opt/media/, issue #226).  Any
+     * other path is shown as it is. */
+    function shownDrivePath(path) {
+        var p = String(path || '');
+        var m = /^\/opt\/media\/(.+?)\/*$/.exec(p);
+        return m ? m[1] : p;
+    }
     function playFromList(origin, playlist, idx, dir, back) {
         // OK on the song that's playing on in the background: back to it,
         // not a restart.
@@ -3223,10 +3233,26 @@
         a.classList.toggle('hidden', !audio);
         // A video says so too when none shows (issue #226): the badge is
         // there before and after, and does not come and go.
-        if (!sub && !clear && !state.playingIsAudio) sub = I18n.t('osd.subsOff');
+        // Not in the first moments of a file: its subtitle is often set a
+        // second or two in, and the badge said "off" until then.
+        var off = !sub && !clear && !state.playingIsAudio && subsOffAt && Date.now() >= subsOffAt;
+        if (off) sub = I18n.t('osd.subsOff');
         // A drawing in place of a word like "SUB", which is no language's.
         s.innerHTML = sub ? Icons.svg('captions') + escapeHtml(sub) : '';
         s.classList.toggle('hidden', !sub);
+        // In capitals, as the language of a subtitle and the audio beside it.
+        s.classList.toggle('osd-caps', !!off);
+    }
+    /* From when a video without a subtitle says "Subs off": 0 until it plays. */
+    var SUBS_OFF_AFTER_MS = 3000;
+    var subsOffAt = 0, subsOffTimer = null;
+    function armSubsOff() {
+        if (subsOffAt) return;             // the same file, playing again after a pause
+        subsOffAt = Date.now() + SUBS_OFF_AFTER_MS;
+        clearTimeout(subsOffTimer);
+        subsOffTimer = setTimeout(function () {
+            if (osdInfoKnown) updateOsdTracks(false);
+        }, SUBS_OFF_AFTER_MS + 50);
     }
     /* Dim the prev/next OSD buttons when there's nothing on that side.
      * Prev stays lit once the file is far enough in to restart. */
@@ -3470,7 +3496,6 @@
         document.getElementById('osd-bottom').classList.toggle('hidden', !visible);
         if (!visible) {
             document.getElementById('more-menu').classList.add('hidden');
-            document.getElementById('btn-more').classList.remove('is-open');
         }
         if (visible) {
             UI.refreshFocusables();
@@ -3787,7 +3812,6 @@
         stopOnlineSubsSearch();
         document.getElementById('track-menu').classList.add('hidden');
         document.getElementById('more-menu').classList.add('hidden');
-        document.getElementById('btn-more').classList.remove('is-open');
         hideSpinner();
         clearInterval(openWatchdog);
 
@@ -4635,6 +4659,9 @@
                 return;
             }
             drawKeysBlock(block, info);
+            // Drawn under its row, and into view with it (issue #226).
+            var row = block.previousElementSibling;
+            if (row && row.classList.contains('focused')) UI.focusOn(row);
             clearInterval(keysTimer);
             keysTimer = setInterval(function () {
                 // Its group folded or Settings left: the page goes with it.
@@ -4918,7 +4945,6 @@
         updateRepeatButton();
         updateShuffleButton();
         menu.classList.remove('hidden');
-        document.getElementById('btn-more').classList.add('is-open');
         UI.refreshFocusables();
         UI.focusOn(menu.querySelector('.more-row'));
     }
@@ -5269,7 +5295,6 @@
         document.getElementById('track-menu').classList.add('hidden');
         document.getElementById('file-info').classList.add('hidden');
         document.getElementById('more-menu').classList.add('hidden');
-        document.getElementById('btn-more').classList.remove('is-open');
         UI.refreshFocusables();
         var back = trackMenuReturnTo; trackMenuReturnTo = null;
         if (wasOpen && back && back.offsetParent !== null && state.view === 'player') UI.focusOn(back);
