@@ -576,3 +576,91 @@ test('the panel says so when TMDB refused the key, and stays quiet for a film th
     var html = fs.readFileSync(path.join(__dirname, '../../tizen-app/index.html'), 'utf8');
     assert.ok(/id="meta-note"/.test(html));
 });
+
+/* ── Issue #293: TMDB is asked only in the folders that were chosen ─── */
+function withScope(chosen, fn) {
+    var asked = [];
+    global.Settings = { get: function (k) { return k === 'showMeta' ? true : k === 'serverPictures' ? 'tmdb' : undefined; } };
+    global.Tmdb = { enabled: function () { return true; },
+                    allows: function (w) { return chosen.indexOf(w) >= 0; },
+                    guess: function (name) { asked.push(name); return { kind: 'movie', title: 'Heat', year: 1995 }; },
+                    wide: function (g, cb) { cb('tmdb/wide'); } };
+    try { return fn(asked); } finally { delete global.Settings; delete global.Tmdb; }
+}
+
+test('a video outside the chosen folders is not looked up, and keeps the server\'s picture', function () {
+    withScope(['films'], function (asked) {
+        var out = MediaMeta.forTitle('Birthday 2019', 'Private', 'http://nas/frame.jpg', 'private');
+        assert.deepStrictEqual(out, { info: null, kind: null, art: 'http://nas/frame.jpg', tmdb: null });
+        assert.strictEqual(MediaMeta.forTitle('Birthday 2019', 'Private', null, 'private'), null);
+        // A place that was not given is not a chosen one.
+        assert.strictEqual(MediaMeta.forTitle('Birthday 2019', 'Private'), null);
+        assert.deepStrictEqual(asked, [], 'its title is not even taken apart');
+        var inside = MediaMeta.forTitle('Heat (1995)', 'Films', 'http://nas/frame.jpg', 'films');
+        assert.ok(inside.tmdb && inside.tmdbFirst);
+    });
+});
+
+test('in a USB or share folder outside the chosen ones only the files next to a video count', function () {
+    withScope(['films'], function (asked) {
+        var names = ['Birthday.mkv', 'Birthday.nfo', 'Birthday-poster.jpg', 'Holiday.mkv'];
+        var out = MediaMeta.forFolder(names, '/Private', 'private');
+        assert.strictEqual(out.of('Birthday.mkv').info, 'Birthday.nfo');
+        assert.strictEqual(out.of('Birthday.mkv').tmdb, undefined);
+        assert.strictEqual(out.of('Holiday.mkv'), null);
+        assert.strictEqual(out.hides('Birthday.nfo'), true);
+        assert.deepStrictEqual(asked, []);
+        assert.ok(MediaMeta.forFolder(names, '/Films', 'films').of('Holiday.mkv').tmdb);
+    });
+});
+
+test('a folder row and a Continue watching card follow the chosen folders too', function () {
+    withScope(['films'], function () {
+        var li = { dataset: {} }, got = [];
+        MediaMeta.tagFolder(li, 'Private', '/Private', 'usb:/Private', function () {}, 'private');
+        assert.strictEqual(li.dataset.folder, undefined);
+        MediaMeta.tagFolder(li, 'Films', '/Films', 'usb:/Films-293', function () {}, 'films');
+        assert.strictEqual(li.dataset.folder, '1');
+        MediaMeta.serverFilmArt('Birthday 2019', 'Private', function (u) { got.push(u); }, 'private');
+        // A film played before 1.69.0 does not say where it lay.
+        MediaMeta.serverFilmArt('Heat (1995)', 'Films', function (u) { got.push(u); });
+        MediaMeta.serverFilmArt('Heat (1995)', 'Films', function (u) { got.push(u); }, 'films');
+        assert.deepStrictEqual(got, ['', '', 'tmdb/wide']);
+    });
+});
+
+/* ── Issue #226: a long plot scrolls by itself ──────────────────────── */
+
+test('the plot and the names are no longer cut off: what does not fit scrolls, waits and starts again', async function () {
+    var was = { wait: MediaMeta.scroll.wait, tick: MediaMeta.scroll.tick, step: MediaMeta.scroll.step };
+    MediaMeta.scroll.wait = 300; MediaMeta.scroll.tick = 2; MediaMeta.scroll.step = 5;
+    function rest(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+    try {
+        var r = await drawRow('tmdb', standIn({ details: function (g, cb) {
+            cb({ title: 'Heat', plot: 'A long plot.', directors: ['Michael Mann'], cast: ['A', 'B', 'C'], source: 'TMDB' });
+        } }));
+        var box = r.els['meta-more'], people = r.els['meta-people'];
+        // Director and cast both stay, whatever room there is.
+        assert.strictEqual(people.children.length, 4);
+        box.scrollTop = 0;
+        box.scrollHeight = 205; box.clientHeight = 200;     // five pixels too many
+        // The panel was painted some 70 ms ago, in drawRow: it waits 230 ms
+        // more, moves, waits 300 ms at the end and goes back to the top.
+        assert.strictEqual(box.scrollTop, 0, 'nothing moves while the cursor has only just come to rest');
+        await rest(400);
+        assert.strictEqual(box.scrollTop, 5, 'it moves to the end and stops there');
+        await rest(300);
+        assert.strictEqual(box.scrollTop, 0, 'then starts again from the top');
+        // Text that fits stays where it is.
+        var fits = await drawRow('tmdb', standIn());
+        fits.els['meta-more'].scrollTop = 0;
+        fits.els['meta-more'].scrollHeight = 200; fits.els['meta-more'].clientHeight = 200;
+        await rest(300);
+        assert.strictEqual(fits.els['meta-more'].scrollTop, 0);
+    } finally { MediaMeta.scroll.wait = was.wait; MediaMeta.scroll.tick = was.tick; MediaMeta.scroll.step = was.step; }
+
+    var html = fs.readFileSync(path.join(__dirname, '../../tizen-app/index.html'), 'utf8');
+    assert.ok(/id="meta-more"[^>]*>\s*<div[^>]*id="meta-plot"[^>]*><\/div>\s*<dl[^>]*id="meta-people"/.test(html));
+    var css = fs.readFileSync(path.join(__dirname, '../../tizen-app/css/style.css'), 'utf8');
+    assert.ok(!/eight lines/.test(css), 'the plot has no height of its own any more');
+});

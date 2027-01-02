@@ -87,13 +87,29 @@ var Tmdb = (function () {
         return { title: titleOf(y.title), year: y.year };
     }
 
+    /* "Saga - (01) Saga - The First Part (2001)": the films of a series,
+     * numbered, with the series' name in front of the number and again
+     * after it.  Searched for with the name twice TMDB finds nothing
+     * (issue #294), so what stands before the number goes when the part
+     * after it starts with the same words.  Only then: "Saga - (01) The
+     * First Part" keeps its name, "The First Part" alone could be any
+     * film.  Without a number in between nothing is taken for a repeat:
+     * "Tora! Tora! Tora!" is a title. */
+    function onceNamed(name) {
+        var m = /^(.*?)[\s._-]*[(\[]\s*\d{1,3}\s*[)\]][\s._-]*(.*)$/.exec(name);
+        if (!m) return name;
+        var before = clean(m[1]).toLowerCase(), after = clean(m[2]).toLowerCase();
+        if (before.length < 2 || after.length <= before.length) return name;
+        return after.slice(0, before.length) === before && after.charAt(before.length) === ' ' ? m[2] : name;
+    }
+
     /* { kind: 'movie' | 'tv', title, year, season, episode } for a video's
      * file name, or null when the name says nothing to search for.  folder
      * is the path of the folder it lies in. */
     function guess(fileName, folder) {
         // "(Action) Heat (1995)": the genre in front is no part of the
         // title (issue #226).  A year there is left for splitYear.
-        var named = stem(fileName).replace(/^\s*\((?!\s*(?:19|20)\d\d\s*\))[^()]*\)\s*(?=\S)/, '');
+        var named = onceNamed(stem(fileName).replace(/^\s*\((?!\s*(?:19|20)\d\d\s*\))[^()]*\)\s*(?=\S)/, ''));
         var s = clean(named), m = null, i;
         for (i = 0; i < EPISODE.length && !m; i++) m = EPISODE[i].exec(s);
         if (m) {
@@ -109,7 +125,23 @@ var Tmdb = (function () {
         // Without a year there is only the wording to go by: a name that is
         // all digits, or a single short word, finds anything.
         if (title.length < 2 || (!parts.year && (/^\d+$/.test(title) || title.length < 3))) return null;
-        return { kind: 'movie', title: title, year: parts.year, season: null, episode: null };
+        var g = { kind: 'movie', title: title, year: parts.year, season: null, episode: null };
+        var once = unrepeated(title);
+        if (once) g.alt = once;
+        return g;
+    }
+    /* "Saga Saga The First Part", with no number between the two: it may
+     * be the series' name twice, or a title ("Tora! Tora! Tora!").  The
+     * name as it stands is searched first, and this one, with the words
+     * it starts with taken off once, only when that finds nothing
+     * (issue #294).  '' when the title does not start with a repeat. */
+    function unrepeated(title) {
+        var words = String(title).split(' '), low = words.map(function (w) { return w.toLowerCase(); });
+        for (var n = Math.floor((words.length - 1) / 2); n >= 1; n--) {
+            if (low.slice(0, n).join(' ') === low.slice(n, 2 * n).join(' ') && words.slice(0, n).join(' ').length >= 3)
+                return words.slice(n).join(' ');
+        }
+        return '';
     }
     function keyOf(g) {
         return g.kind + '|' + g.title.toLowerCase() + '|' + (g.year || '') + '|' + language();
@@ -208,6 +240,68 @@ var Tmdb = (function () {
         if (!key() || typeof Settings === 'undefined' || !Settings.get('showMeta')) return false;
         return typeof NetworkAccess === 'undefined' || NetworkAccess.allows(API);
     }
+    /* ── Where to ask (issue #293) ────────────────────────────────────
+     *
+     * Every title that is looked up goes to TMDB, also that of a private
+     * video.  With Settings → Look up at TMDB on "Only chosen folders"
+     * nothing is asked for a video unless the folder it is listed in is
+     * a chosen one or lies below one.  Chosen, not left out: a folder
+     * that is new or was forgotten is then simply not looked up.
+     *
+     * A folder is named by where it is: its kind ('usb', 'smb', 'webdav',
+     * 'dlna'), its server and its path.  On a media server the path is
+     * the titles of the folders as they were walked, so a video reached
+     * through another view of the server ("All videos") lies elsewhere
+     * and is not looked up unless that view is chosen too. */
+    function where(kind, srv, path) {
+        var p = String(path || '').replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
+        return String(kind || '') + '|' + String(srv || '') + '|' + p;
+    }
+    function covers(chosen, w) {
+        if (w === chosen) return true;
+        // The top of a drive or server has no path: everything there lies below it.
+        var below = chosen.charAt(chosen.length - 1) === '|' ? chosen : chosen + '/';
+        return w.indexOf(below) === 0;
+    }
+    function chosenOnly() {
+        return typeof Settings !== 'undefined' && Settings.get('tmdbScope') === 'chosen';
+    }
+    /* [{ w: where, n: the name it is listed under in the settings }] */
+    function chosenFolders() {
+        var list = typeof Settings !== 'undefined' ? Settings.get('tmdbFolders') : null;
+        return (Array.isArray(list) ? list : []).filter(function (f) { return f && typeof f.w === 'string' && f.w; });
+    }
+    /* The chosen folder a place lies in (or is), or null. */
+    function chosenAbove(w) {
+        if (typeof w !== 'string' || !w) return null;
+        var list = chosenFolders();
+        for (var i = 0; i < list.length; i++) if (covers(list[i].w, w)) return list[i];
+        return null;
+    }
+    /* May a video listed at `w` be looked up?  A place that is not known
+     * counts as not chosen. */
+    function allows(w) { return !chosenOnly() || !!chosenAbove(w); }
+    /* Choose a folder.  The ones below it are covered by it now and go. */
+    function choose(w, name) {
+        if (typeof w !== 'string' || !w || typeof Settings === 'undefined') return false;
+        if (chosenAbove(w)) return false;
+        var list = chosenFolders().filter(function (f) { return !covers(w, f.w); });
+        list.push({ w: w, n: String(name || w).slice(0, 200) });
+        Settings.set('tmdbFolders', list);
+        return true;
+    }
+    /* Take a folder off the list.  What was kept of TMDB's answers goes
+     * too: it does not say which folder a film lay in, so all of it is
+     * dropped, and what is still chosen is asked again when it is listed. */
+    function unchoose(w) {
+        if (typeof Settings === 'undefined') return false;
+        var list = chosenFolders(), left = list.filter(function (f) { return f.w !== w; });
+        if (left.length === list.length) return false;
+        Settings.set('tmdbFolders', left);
+        forget();
+        return true;
+    }
+
     function language() {
         var l = (typeof I18n !== 'undefined' && I18n.current) ? I18n.current() : '';
         return /^[a-z]{2}(-[A-Z]{2})?$/.test(l) ? l : 'en';
@@ -336,8 +430,8 @@ var Tmdb = (function () {
             delete asking[k];
             all.forEach(function (f) { f(hit); });
         }
-        function search(kind, then) {
-            var params = { query: g.title, language: language(), include_adult: 'false' };
+        function search(kind, title, then) {
+            var params = { query: title, language: language(), include_adult: 'false' };
             if (g.year) params[kind === 'tv' ? 'first_air_date_year' : 'year'] = g.year;
             get('/search/' + kind, params, function (err, json) {
                 if (err) {
@@ -347,16 +441,22 @@ var Tmdb = (function () {
                     return;
                 }
                 var r = pickResult(json.results, g);
-                log('search ' + kind + ' "' + g.title + '"' + (g.year ? ' (' + g.year + ')' : '') + ', ' + language() + ': ' +
+                log('search ' + kind + ' "' + title + '"' + (g.year ? ' (' + g.year + ')' : '') + ', ' + language() + ': ' +
                     (json.results || []).length + ' results, ' +
                     (r ? 'took ' + kind + ' ' + r.id + ' "' + (r.title || r.name || '') + '"' : 'none fits'));
                 then(r ? fromSearch(r, kind) : null);
             });
         }
-        search(g.kind, function (hit) {
+        function found(hit) {
             // A series kept as "Show 01.mkv" has no S01E01 to tell it by.
             if (hit || g.kind === 'tv' || g.year) { answer(hit, true); return; }
-            search('tv', function (tv) { answer(tv, true); });
+            search('tv', g.title, function (tv) { answer(tv, true); });
+        }
+        search(g.kind, g.title, function (hit) {
+            // Nothing under a name that starts with the same words twice:
+            // once more with them once (issue #294).
+            if (hit || !g.alt) { found(hit); return; }
+            search(g.kind, g.alt, found);
         });
     }
 
@@ -453,6 +553,13 @@ var Tmdb = (function () {
         keyRefused:   keyRefused,
         plausibleKey: plausibleKey,
         forget:       forget,
+        where:        where,
+        allows:       allows,
+        chosenOnly:   chosenOnly,
+        chosenFolders: chosenFolders,
+        chosenAbove:  chosenAbove,
+        choose:       choose,
+        unchoose:     unchoose,
         // for the Node tests
         pickResult:   pickResult,
         fromSearch:   fromSearch,

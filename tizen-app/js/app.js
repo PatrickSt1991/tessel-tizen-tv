@@ -51,6 +51,8 @@
         // The folders a media server's film lay in: what TMDB is asked
         // for its Continue watching card (MediaMeta.serverFilmArt).
         if (typeof item.above === 'string' && item.above) entry.above = item.above.slice(0, 300);
+        // …and where that was, for Settings → Look up at TMDB (issue #293).
+        if (typeof item.lookup === 'string' && item.lookup) entry.lookup = item.lookup.slice(0, 400);
         if (item.width > 0 && item.height > 0) { entry.width = item.width; entry.height = item.height; }
 
         // The same USB file under the name the drive was mounted by last
@@ -371,7 +373,7 @@
     function recentPlaylist() {
         return getRecent().map(function (item) {
             return { uri: item.uri, title: item.title, subtitles: item.subtitles, tagSrc: item.tagSrc, art: item.art,
-                     width: item.width, height: item.height, from: item.from, above: item.above };
+                     width: item.width, height: item.height, from: item.from, above: item.above, lookup: item.lookup };
         });
     }
 
@@ -461,9 +463,12 @@
     var rowHold = null;             // { row, timer, menu, released }
     function focusedSmbRow() {
         if (!browseShowing()) return null;
-        if (!Settings.get('fileOps')) return null;
         var li = document.querySelector('#browse-list li.focused');
-        return li && li.dataset.smbEntry ? li : null;
+        if (!li) return null;
+        // …or on a folder of any list, with Settings → Look up at TMDB on
+        // "Only chosen folders": choose it, or take it off (issue #293).
+        if (lookupChoice(li)) return li;
+        return Settings.get('fileOps') && li.dataset.smbEntry ? li : null;
     }
     function holdRow(li) {
         if (rowHold && rowHold.menu && document.getElementById('picker').classList.contains('hidden')) {
@@ -491,16 +496,22 @@
     }
     function endRowHold() { Remote.pop(swallowHeldRowOk); rowHold = null; }
     function rowMenu(li) {
-        var d;
-        try { d = JSON.parse(li.dataset.smbEntry); } catch (e) { endRowHold(); return; }
-        openPicker(d.name, [
-            { code: 'open',   name: I18n.t(d.isDir ? 'fileOps.openFolder' : 'fileOps.open') },
-            { code: 'rename', name: I18n.t('fileOps.rename') },
-            { code: 'delete', name: I18n.t('fileOps.delete') },
-            { code: 'cancel', name: I18n.t('common.cancel') }
-        ], 'open', function (val) {
+        var d = null, tmdb = lookupChoice(li);
+        var files = Settings.get('fileOps') && !!li.dataset.smbEntry;
+        if (files) { try { d = JSON.parse(li.dataset.smbEntry); } catch (e) { d = null; } }
+        if (!d && !tmdb) { endRowHold(); return; }
+        var options = [{ code: 'open', name: I18n.t(!d || d.isDir ? 'fileOps.openFolder' : 'fileOps.open') }];
+        if (tmdb) options.push({ code: tmdb.code, name: tmdb.name });
+        if (d) {
+            options.push({ code: 'rename', name: I18n.t('fileOps.rename') });
+            options.push({ code: 'delete', name: I18n.t('fileOps.delete') });
+        }
+        options.push({ code: 'cancel', name: I18n.t('common.cancel') });
+        var nameEl = li.querySelector('.name');
+        openPicker(d ? d.name : (nameEl && nameEl.firstChild ? nameEl.firstChild.textContent : tmdb.label), options, 'open', function (val) {
             endRowHold();
             if (val === 'open') { li.click(); return; }
+            if (tmdb && val === tmdb.code) { takeLookupChoice(tmdb); return; }
             if (val === 'rename') { setTimeout(function () { askRowRename(d); }, 0); return; }
             if (val === 'delete') setTimeout(function () { confirmRowDelete(li, d); }, 0);
         });
@@ -593,6 +604,15 @@
         });
     }
 
+    /* Where the film of a card lay, for Settings → Look up at TMDB
+     * (issue #293).  A card from before 1.69.0 was kept with the folders
+     * above its film only: its server is told by the film's address. */
+    function cardLookup(item) {
+        if (item.lookup) return item.lookup;
+        if (!item.above || typeof DLNA === 'undefined' || !DLNA.serverKeyOf || typeof Tmdb === 'undefined' || !Tmdb.where) return '';
+        var key = DLNA.serverKeyOf(item.uri);
+        return key ? Tmdb.where('dlna', key, item.above) : '';
+    }
     function renderContinue() {
         var wrap = document.getElementById('home-continue-wrap');
         var row  = document.getElementById('home-continue');
@@ -604,7 +624,8 @@
         var sig = JSON.stringify(items.map(function (c) {
             return [c.item.uri, c.item.title, c.item.art || '', c.seen.progress, c.seen.left];
         // …and whose pictures are wanted: the cards follow that setting.
-        }).concat([[Settings.get('serverPictures'), typeof Tmdb !== 'undefined' && Tmdb.enabled()]]));
+        }).concat([[Settings.get('serverPictures'), typeof Tmdb !== 'undefined' && Tmdb.enabled(),
+                    Settings.get('tmdbScope'), Settings.get('tmdbFolders')]]));
         if (sig === continueShown) return;
         continueShown = sig;
         row.innerHTML = '';
@@ -665,7 +686,7 @@
             if (film && typeof MediaMeta !== 'undefined' && MediaMeta.serverFilmArt) {
                 MediaMeta.serverFilmArt(c.item.title, c.item.above, function (url) {
                     picture(url || own, url ? own : '');
-                });
+                }, cardLookup(c.item));
             } else picture(own, '');
             card.dataset.uri = c.item.uri;
             card.dataset.title = c.item.title || '';
@@ -1175,6 +1196,8 @@
             case 'setting-subtitle-ass-hold': openSubAssHoldPicker(); break;
             case 'setting-show-meta':     openShowMetaPicker(); break;
             case 'setting-server-pictures': openServerPicturesPicker(); break;
+            case 'setting-tmdb-scope':    openTmdbScopePicker(); break;
+            case 'setting-tmdb-folders':  openTmdbFoldersPicker(); break;
             case 'setting-list-scroll':   openListScrollPicker(); break;
             case 'setting-time-format':   openTimeFormatPicker(); break;
             case 'setting-show-support':  openShowSupportPicker(); break;
@@ -1468,6 +1491,10 @@
                     '<span class="icon">' + (isUsb ? '💾' : '📁') + '</span>' +
                     '<span class="name">' + escapeHtml(pretty) + '</span>' +
                     '<span class="meta">' + escapeHtml(shownDrivePath(r.fullPath)) + '</span>';
+                // OK held on a drive chooses all of it for TMDB (issue #293).
+                // It is known by the name it is mounted under.
+                li.dataset.lookup = usbLookupAt(r.fullPath);
+                li.dataset.lookupName = pretty;
                 li.addEventListener('click', function () {
                     state.browseAtRoot = false;
                     state.browseRoot   = { name: r.name, fullPath: r.fullPath };
@@ -1520,7 +1547,7 @@
             entries.forEach(function (e) { if (!e.isDir && e.name === artName) art = e.uri; });
             // A video's picture and details file (issue #203) show with the
             // video, not as rows of their own.
-            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), dir.fullPath);
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), dir.fullPath, usbLookupAt(dir.fullPath));
             var byName = {};
             entries.forEach(function (e) { if (!e.isDir) byName[e.name] = e; });
             function locate(name) { var f = byName[name]; return f ? { uri: f.uri, src: f.file } : null; }
@@ -1584,7 +1611,10 @@
                 if (e.isDir) markFavoriteRow(li, usbFavorite(e.file, e.name));
                 else if (e.playable && !media) rows.push({ entry: e, li: li });
                 if (!e.isDir) MediaMeta.tag(li, meta.of(e.name), e.name, locate);
-                else MediaMeta.tagFolder(li, e.name, e.file.fullPath, 'usb:' + e.file.fullPath, function (cb) { Browser.listDir(e.file, cb); });
+                else MediaMeta.tagFolder(li, e.name, e.file.fullPath, 'usb:' + e.file.fullPath, function (cb) { Browser.listDir(e.file, cb); },
+                                         usbLookupAt(e.file.fullPath));
+                // OK held on a folder chooses it for TMDB (issue #293).
+                if (e.isDir) li.dataset.lookup = usbLookupAt(e.file.fullPath);
                 li.addEventListener('click', function () {
                     switch (e.kind) {
                         case 'dir':
@@ -1687,6 +1717,10 @@
     /* What pinning this local folder stores.  The virtual root it is on is
      * kept when known, because `removable_…/Shows` resolves on every
      * firmware where a bare /opt/media/… path may not. */
+    /* Where a folder of a drive is, for Settings → Look up at TMDB (issue #293). */
+    function usbLookupAt(fullPath) {
+        return typeof Tmdb !== 'undefined' && Tmdb.where ? Tmdb.where('usb', '', fullPath) : '';
+    }
     function usbFavorite(file, name) {
         var fav = { kind: 'usb', path: (file && file.fullPath) || '', name: name || (file && file.name) || '' };
         var root = state.browseRoot;
@@ -2790,7 +2824,7 @@
         var listed = state.playlist[state.playlistIndex];
         if (!listed || listed.uri !== uri) listed = {};
         pushRecent({ uri: uri, title: title || uri, subtitles: opts.subtitles, tagSrc: opts.tagSrc, art: folderArtFor(uri),
-                     from: listed.from, above: listed.above, width: listed.width, height: listed.height });
+                     from: listed.from, above: listed.above, width: listed.width, height: listed.height, lookup: listed.lookup });
         scheduleOSDHide();
     }
 
@@ -3419,6 +3453,7 @@
     }
 
     function backToHome() {
+        tmdbChoosing = false;
         if (typeof Debug !== 'undefined') Debug.view('home');
         Session.at({ kind: 'home' });
         resetScrub();
@@ -3926,6 +3961,7 @@
     /* group: the id of a group to open and put the cursor on, with the
      * groups it sits in ('grp-smb' opens Servers first). */
     function openSettings(group) {
+        tmdbChoosing = false;
         UI.showView('view-settings'); state.view = 'settings';
         Session.at({ kind: 'settings' });
         refreshSettingsValues();
@@ -4127,6 +4163,8 @@
         tmdbKeyState();
         osubKeyState();
         document.getElementById('setting-server-pictures-value').textContent = serverPicturesName(Settings.get('serverPictures'));
+        document.getElementById('setting-tmdb-scope-value').textContent    = tmdbScopeName(Settings.get('tmdbScope'));
+        document.getElementById('setting-tmdb-folders-value').textContent  = tmdbFoldersCount();
         document.getElementById('setting-list-scroll-value').textContent   = listScrollName(Settings.get('listScroll'));
         document.getElementById('setting-time-format-value').textContent   = timeFormatName(Settings.get('timeFormat'));
         document.getElementById('setting-network-value').textContent       = networkLevelName(NetworkAccess.level());
@@ -4701,6 +4739,111 @@
             refreshSettingsValues();
             UI.toast(I18n.t('toast.setTo', I18n.t('settings.serverPictures'), serverPicturesName(val)));
         });
+    }
+    /* Where titles may go to TMDB (issue #293): everywhere, or only in the
+     * folders chosen with OK held on them in a list. */
+    function tmdbScopeName(code) {
+        return I18n.t(code === 'chosen' ? 'tmdbScope.chosen' : 'tmdbScope.all');
+    }
+    function tmdbFoldersCount() {
+        var n = Tmdb.chosenFolders().length;
+        return n === 0 ? I18n.t('tmdbScope.none') : n === 1 ? I18n.t('tmdbScope.one') : I18n.t('tmdbScope.many', n);
+    }
+    function openTmdbScopePicker() {
+        pickerSetting = 'tmdbScope';
+        var was = Settings.get('tmdbScope') === 'chosen' ? 'chosen' : 'all';
+        openPicker(I18n.t('settings.tmdbScope'), [
+            { code: 'all',    name: I18n.t('tmdbScope.allOption') },
+            { code: 'chosen', name: I18n.t('tmdbScope.chosenOption') }
+        ], was, function (val) {
+            Settings.set('tmdbScope', val);
+            // What TMDB answered before is not kept for folders that are
+            // no longer looked up.  It does not say where a film lay, so
+            // all of it goes; the chosen folders are asked again.
+            if (val === 'chosen' && was !== 'chosen') Tmdb.forget();
+            refreshSettingsValues();
+            UI.toast(val === 'chosen' && !Tmdb.chosenFolders().length
+                ? I18n.t('tmdbScope.howTo')
+                : I18n.t('toast.setTo', I18n.t('settings.tmdbScope'), tmdbScopeName(val)));
+        });
+    }
+    /* The chosen folders; picking one takes it off the list. */
+    function openTmdbFoldersPicker() {
+        var list = Tmdb.chosenFolders();
+        pickerSetting = 'tmdbFolders';
+        var options = list.map(function (f, i) { return { code: 'del' + i, name: I18n.t('tmdbScope.remove', f.n || f.w) }; });
+        // What can be added here, whole: every server that is known, and
+        // the drives.  A single folder is chosen where it is listed.
+        var whole = tmdbWholePlaces().filter(function (p) { return !Tmdb.chosenAbove(p.w); });
+        whole.forEach(function (p, i) { options.push({ code: 'add' + i, name: I18n.t('tmdbScope.add', p.n) }); });
+        // A single folder: off to the lists, where OK held on it chooses it.
+        options.push({ code: 'drive',  name: I18n.t('tmdbScope.addOnDrive') });
+        options.push({ code: 'server', name: I18n.t('tmdbScope.addOnServer') });
+        options.push({ code: 'close', name: I18n.t('common.cancel') });
+        openPicker(I18n.t('settings.tmdbFolders'), options, 'close', function (val) {
+            var f = /^del\d+$/.test(val) ? list[parseInt(val.slice(3), 10)] : null;
+            var p = /^add\d+$/.test(val) ? whole[parseInt(val.slice(3), 10)] : null;
+            if (f) {
+                Tmdb.unchoose(f.w);
+                UI.toast(I18n.t('tmdbScope.removed', f.n || f.w));
+            } else if (p) {
+                if (Tmdb.choose(p.w, p.n)) UI.toast(I18n.t('tmdbScope.added', p.n));
+            } else if (val === 'drive' || val === 'server') {
+                // Once the picker has closed: it puts the cursor back first.
+                setTimeout(function () { browseToChoose(val); }, 0);
+                return;
+            } else if (!list.length) {
+                UI.toast(I18n.t('tmdbScope.howTo'));
+            }
+            refreshSettingsValues();
+        });
+    }
+    /* From Settings to the drives or the servers, to choose a folder there:
+     * until Home or Settings is back, OK held on a folder offers it for
+     * TMDB, also with "All folders" set. */
+    var tmdbChoosing = false;
+    function browseToChoose(what) {
+        function go() {
+            tmdbChoosing = true;
+            if (what === 'drive') openBrowserAtRoot(); else Servers.openBrowser();
+            UI.toast(I18n.t('tmdbScope.browseHint'));
+        }
+        if (what === 'server' && !NetworkAccess.checkFeature(I18n.t('home.servers'), go)) return;
+        go();
+    }
+    /* [{ w, n }]: the drives as one, and each server of the Servers list. */
+    function tmdbWholePlaces() {
+        // A drive is mounted under another name the next time: all of them.
+        var out = [{ w: Tmdb.where('usb', '', ''), n: I18n.t('tmdbScope.usbAll') }];
+        var servers = typeof Servers !== 'undefined' && Servers.all ? Servers.all() : [];
+        servers.forEach(function (s) {
+            var w = s.kind === 'smb' || s.kind === 'webdav' ? Tmdb.where(s.kind, s.id, '')
+                  : s.kind === 'dlna' && s.server ? Tmdb.where('dlna', String(s.server.id || s.server.control || ''), '')
+                  : s.kind === 'pinned' && s.fav && s.fav.srv ? Tmdb.where('dlna', s.fav.srv, '') : '';
+            if (w && s.name) out.push({ w: w, n: s.name });
+        });
+        return out;
+    }
+    /* OK held on a folder row, with "Only chosen folders": what the menu
+     * offers for it, or null when TMDB is not in use at all. */
+    function lookupChoice(li) {
+        if (!li || !li.dataset.lookup || typeof Tmdb === 'undefined' || !Tmdb.chosenOnly) return null;
+        // …or in any list reached from Settings → Folders looked up at
+        // TMDB → Add a folder, whatever the setting is just now.
+        if (!tmdbChoosing && !(Tmdb.chosenOnly() && Tmdb.enabled())) return null;
+        var w = li.dataset.lookup, above = Tmdb.chosenAbove(w), fav = null;
+        try { fav = JSON.parse(li.dataset.fav || 'null'); } catch (e) {}
+        var name = li.dataset.lookupName || (fav ? favoriteWhere(fav) : '') || w;
+        if (above && above.w === w) return { code: 'tmdb-off', name: I18n.t('tmdbScope.menuOff'), w: w, label: above.n || name };
+        if (above) return { code: 'tmdb-in', name: I18n.t('tmdbScope.menuInside', above.n || above.w), w: w, label: name };
+        return { code: 'tmdb-on', name: I18n.t('tmdbScope.menuOn'), w: w, label: name };
+    }
+    function takeLookupChoice(c) {
+        if (c.code === 'tmdb-on') {
+            if (Tmdb.choose(c.w, c.label)) UI.toast(I18n.t('tmdbScope.added', c.label));
+        } else if (c.code === 'tmdb-off') {
+            if (Tmdb.unchoose(c.w)) UI.toast(I18n.t('tmdbScope.removed', c.label));
+        }
     }
     function openSaveSubsPicker() {
         pickerSetting = 'saveSubtitles';

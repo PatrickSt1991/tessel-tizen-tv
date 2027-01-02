@@ -220,15 +220,22 @@ var MediaMeta = (function () {
     var NONE = { of: function () { return null; }, hides: function () { return false; } };
 
     function enabled() { return typeof Settings !== 'undefined' && !!Settings.get('showMeta'); }
+    /* Is TMDB asked about the videos listed at `where` (Tmdb.where)?  With
+     * Settings → Look up at TMDB on "Only chosen folders" only in those
+     * (issue #293); the files next to a video and a server's own pictures
+     * show everywhere. */
+    function asked(where) {
+        return typeof Tmdb !== 'undefined' && Tmdb.enabled() && (!Tmdb.allows || Tmdb.allows(where));
+    }
 
     /* What a browser needs to know about the folder it is about to list,
      * from all of its file names: of(name) gives a video its files (see
      * pair), hides(name) is true for those files themselves, which the
      * listing then leaves out: they show as the video's picture and
      * details.  With the setting off nothing is matched or hidden. */
-    function forFolder(names, folder) {
+    function forFolder(names, folder, where) {
         if (!enabled()) return NONE;
-        var online = typeof Tmdb !== 'undefined' && Tmdb.enabled();
+        var online = asked(where);
         var pairs = pair(names), hidden = {};
         Object.keys(pairs).forEach(function (v) {
             if (pairs[v].info) hidden[pairs[v].info] = true;
@@ -251,10 +258,11 @@ var MediaMeta = (function () {
      * no files beside it to go by (a DLNA folder, issue #226): what TMDB is
      * asked, or null when nothing is.  folder is the titles of the folders
      * above it, joined by "/"; art the URL of the picture the server lists
-     * with it (albumArtURI), if it does. */
-    function forTitle(title, folder, art) {
+     * with it (albumArtURI), if it does; where the place it is listed at
+     * (Tmdb.where). */
+    function forTitle(title, folder, art, where) {
         if (!enabled()) return null;
-        var online = typeof Tmdb !== 'undefined' && Tmdb.enabled();
+        var online = asked(where);
         // A title has no ending to take off: "Heat.1995.1080p" is all name.
         var g = online ? Tmdb.guess(String(title || '') + '.mkv', folder) : null;
         // The server's own picture of the film comes first and needs no
@@ -275,8 +283,8 @@ var MediaMeta = (function () {
     /* cb(url | ''): TMDB's picture for the Continue watching card of a
      * film from a media server, when TMDB's pictures are the ones wanted
      * and TMDB knows the film; '' leaves the card with the server's. */
-    function serverFilmArt(title, folder, cb) {
-        if (!enabled() || !tmdbFirst() || typeof Tmdb === 'undefined' || !Tmdb.enabled() || !Tmdb.wide) { cb(''); return; }
+    function serverFilmArt(title, folder, cb, where) {
+        if (!enabled() || !tmdbFirst() || !asked(where) || !Tmdb.wide) { cb(''); return; }
         var g = Tmdb.guess(String(title || '') + '.mkv', folder || '');
         if (!g) { cb(''); return; }
         Tmdb.wide(g, cb);
@@ -354,9 +362,10 @@ var MediaMeta = (function () {
     }
 
     /* A folder's row.  key names the folder among all drives and shares;
-     * list(cb) lists it: cb(err, [{ name, isDir }]). */
-    function tagFolder(li, name, path, key, list) {
-        if (!enabled() || typeof Tmdb === 'undefined' || !Tmdb.enabled()) return;
+     * list(cb) lists it: cb(err, [{ name, isDir }]); where is its place
+     * (Tmdb.where). */
+    function tagFolder(li, name, path, key, list, where) {
+        if (!enabled() || !asked(where)) return;
         if (folderKnown[key]) { markFolder(li, name, folderKnown[key]); return; }
         if (folderEmpty[key]) return;
         li.dataset.folder = '1';
@@ -550,12 +559,45 @@ var MediaMeta = (function () {
         }
         people(I18n.t('meta.director'), m.directors);
         people(I18n.t('meta.cast'), m.cast);
-        // The names get what room the plot leaves; a group that doesn't fit
-        // whole is left out rather than cut through.
-        while (dl.lastChild && dl.scrollHeight > dl.clientHeight + 1) {
-            dl.removeChild(dl.lastChild);
-            if (dl.lastChild) dl.removeChild(dl.lastChild);
+        scrollMore();
+    }
+
+    /* The plot and the names below it have the room the picture and the
+     * title leave.  A long plot was cut off after eight lines, in the
+     * middle of a sentence, and the names went with it (issue #226).  The
+     * arrow keys all have their work in a list, so what does not fit
+     * scrolls by itself: once the cursor has rested a few seconds it
+     * moves up slowly, waits at the end, and starts again from the top. */
+    var SCROLL = {
+        wait: 4000,                 // ms at the top, and again at the end
+        tick: 50,                   // ms between two steps
+        step: 1                     // px: 20 a second, a line in a second and a half
+    };
+    var scrollWait = null, scrollTick = null;
+    // A Node test is not kept waiting for a timer; a browser's is a number.
+    function idle(timer) { if (timer && timer.unref) timer.unref(); return timer; }
+    function scrollMore() {
+        var box = $('meta-more');
+        clearTimeout(scrollWait); clearInterval(scrollTick);
+        scrollWait = scrollTick = null;
+        if (!box) return;
+        box.scrollTop = 0;
+        function round() {
+            scrollWait = idle(setTimeout(function () {
+                var end = box.scrollHeight - box.clientHeight;
+                if (!(end > 1)) return;             // it all fits, or the panel is away
+                scrollTick = idle(setInterval(function () {
+                    var at = box.scrollTop + SCROLL.step;
+                    box.scrollTop = at;
+                    // A box that no longer moves is at its end, whatever
+                    // its height was when the round began.
+                    if (at < end && box.scrollTop >= at - 0.5) return;
+                    clearInterval(scrollTick); scrollTick = null;
+                    scrollWait = idle(setTimeout(function () { box.scrollTop = 0; round(); }, SCROLL.wait));
+                }, SCROLL.tick));
+            }, SCROLL.wait));
         }
+        round();
     }
 
     /* The cursor moved.  A row with details has them shown once the cursor
@@ -653,7 +695,9 @@ var MediaMeta = (function () {
         tagFolder: tagFolder,
         guessFolder: guessFolder,
         artUri:    artUri,
-        init:      init
+        init:      init,
+        // for the Node tests
+        scroll:    SCROLL
     };
 })();
 

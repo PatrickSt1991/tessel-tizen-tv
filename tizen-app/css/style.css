@@ -628,21 +628,22 @@ button:focus { outline: none; }
 .browse-meta .meta-genres { color: var(--fg-dim); font-size: var(--fs-min); margin-top: 6px; }
 /* Why there are no details: TMDB turned the key down (issue #226). */
 .browse-meta .meta-note { color: var(--danger); font-size: var(--fs-min); line-height: 32px; margin-top: 10px; }
-/* The plot in full, up to eight lines; the names below it get the room
- * that is left and are cut off there. */
-.browse-meta .meta-plot {
-    max-height: 256px;          /* eight lines */
+/* The plot in full and the names below it, in the room the picture and
+ * the title leave.  What does not fit is scrolled by media-meta.js: it
+ * was cut off, mid-sentence (issue #226). */
+.browse-meta .meta-more {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: hidden;
     margin-top: 16px;
+}
+.browse-meta .meta-plot {
     font-size: var(--fs-min);
     line-height: 32px;
     color: var(--fg-mute);
     white-space: pre-line;
 }
 .browse-meta .meta-people {
-    flex: 0 1 auto;
-    min-height: 0;
-    overflow: hidden;
     margin: 16px 0 0;
     font-size: var(--fs-min);
     line-height: 30px;

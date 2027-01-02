@@ -262,6 +262,11 @@ var DLNA = (function () {
     function markServerRow(li, s) {
         li.dataset.dlnaServer = serverKey(s);
         li.dataset.dlnaName = s.name;
+        // OK held on a server chooses all of it for TMDB (issue #293).
+        if (typeof Tmdb !== 'undefined' && Tmdb.where) {
+            li.dataset.lookup = Tmdb.where('dlna', String(s.id || s.control || ''), '');
+            li.dataset.lookupName = s.name || 'DLNA';
+        }
         if (isHidden(s)) li.dataset.dlnaHidden = '1';
     }
     function foundServers() { return found.filter(function (s) { return !isHidden(s); }); }
@@ -272,6 +277,18 @@ var DLNA = (function () {
     function hostOf(u) {
         var m = /^https?:\/\/([^\/?#]+)/i.exec(String(u || ''));
         return m ? m[1].toLowerCase() : '';
+    }
+    /* The key of the known server that serves `url` (what Tmdb.where takes
+     * for it), or ''.  A Continue watching card from before 1.69.0 was
+     * kept with the folders above its film but not with its server
+     * (issue #293). */
+    function serverKeyOf(url) {
+        var h = hostOf(url), key = '';
+        if (!h) return '';
+        found.forEach(function (s) { if (!key && hostOf(s.control) === h) key = serverKey(s); });
+        if (!key && typeof Favorites !== 'undefined' && Favorites.list)
+            Favorites.list().forEach(function (f) { if (!key && f.kind === 'dlna' && hostOf(f.control) === h) key = String(f.srv || ''); });
+        return key;
     }
     function isServerUrl(url) {
         var h = hostOf(url);
@@ -461,6 +478,12 @@ var DLNA = (function () {
         // Kept with a film that is played, so its Continue watching card
         // can be looked up the way its row was.
         if (above) playlist.forEach(function (item) { if (!item.tagSrc) item.above = above; });
+        // Where this folder is, for Settings → Look up at TMDB: the titles
+        // as they were walked, so the same film under "All videos" lies
+        // elsewhere (issue #293).  It goes with a film that is played too.
+        var srvKey = String(server.id || server.control || '');
+        var place = typeof Tmdb !== 'undefined' && Tmdb.where ? Tmdb.where('dlna', srvKey, above) : '';
+        if (place) playlist.forEach(function (item) { if (!item.tagSrc) item.lookup = place; });
 
         // No ".." row: RETURN goes up, as in every other list, and the
         // cursor starts on the first entry (issue #226).
@@ -488,7 +511,12 @@ var DLNA = (function () {
             if (seen && !seen.finished) { li.dataset.unfinished = 'dlna'; li.dataset.name = e.title; }
             if (k === 'other') li.classList.add('unopenable');
             if (isPlayable(k)) li.dataset.uri = e.url;
-            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above, e.art), e.title, artAt, e.title);
+            if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above, e.art, place), e.title, artAt, e.title);
+            // OK held on a folder chooses it for TMDB.
+            if (e.isDir && place) {
+                li.dataset.lookup = Tmdb.where('dlna', srvKey, (above ? above + '/' : '') + e.title);
+                li.dataset.lookupName = (server.name || 'DLNA') + '/' + (above ? above + '/' : '') + e.title;
+            }
             if (focusTitle && e.title === focusTitle) focus = li;
             li.addEventListener('click', function () {
                 if (e.isDir) { stack.push(folder); render({ id: e.id, title: e.title }); return; }
@@ -547,6 +575,7 @@ var DLNA = (function () {
         found:       foundServers,  // the Servers list shows them too, the hidden ones left out
         markServerRow: markServerRow,
         isServerUrl: isServerUrl,
+        serverKeyOf: serverKeyOf,
         gone:        gone,          // a file the server no longer has
         setHidden:   setHidden,
         detach:      teardownBack,

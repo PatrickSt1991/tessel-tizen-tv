@@ -930,6 +930,10 @@ var SMB = (function () {
     function isSubtitle(name) {
         return /\.(srt|vtt|ass|ssa|smi|sami|txt)$/i.test(name);
     }
+    /* Where a folder is, for Settings → Look up at TMDB (issue #293). */
+    function lookupAt(srv, p) {
+        return typeof Tmdb !== 'undefined' && Tmdb.where ? Tmdb.where('smb', srv, p) : '';
+    }
     function join(dir, name) { return (dir ? dir.replace(/\/+$/, '') : '') + '/' + name; }
 
     /* Where an entry of a playlist that sits in folder `dir` of the share
@@ -1079,7 +1083,7 @@ var SMB = (function () {
             // A video's picture and details file (issue #203) show with the
             // video, not as rows of their own.  Both come straight off the
             // smbproxy, like the pictures below.
-            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), path);
+            var meta = MediaMeta.forFolder(entries.map(function (e) { return e.isDir ? '' : e.name; }), path, lookupAt(current, path));
             var metaSrv = current;
             function locate(name) { var u = streamUrl(join(path, name), metaSrv); return { uri: u, src: u }; }
             var filter = Settings.get('browseFilter'), showHidden = Settings.get('showHidden');
@@ -1161,6 +1165,8 @@ var SMB = (function () {
                     var fav = { kind: 'smb', srv: current, path: join(path, e.name), name: e.name };
                     li.dataset.fav = JSON.stringify(fav);
                     if (typeof Favorites !== 'undefined' && Favorites.find(fav)) li.classList.add('is-fav');
+                    // OK held on it chooses it for TMDB (issue #293).
+                    li.dataset.lookup = lookupAt(current, join(path, e.name));
                 }
                 // OK held on the row offers Rename and Delete (app.js), when
                 // Settings → Manage files on shares is on.
@@ -1176,7 +1182,7 @@ var SMB = (function () {
                     getJson(BASE + '/smb/list?path=' + encodeURIComponent(join(path, e.name)) + srvParam(srv), function (err, res) {
                         cb(err || (res.ok ? null : new Error(res.error || 'list failed')), res && res.entries);
                     });
-                });
+                }, lookupAt(current, join(path, e.name)));
                 li.addEventListener('click', function () {
                     if (e.isDir) {
                         pathStack.push(path);

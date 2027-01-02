@@ -39,7 +39,7 @@ function load(opts) {
     };
     var sandbox = {
         module: { exports: {} },
-        Settings: { get: function (k) { return settings[k]; } },
+        Settings: { get: function (k) { return settings[k]; }, set: function (k, v) { settings[k] = v; } },
         I18n: { current: function () { return opts.language || 'en'; } },
         localStorage: {
             getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
@@ -408,4 +408,137 @@ test('an answer kept by an older version is asked for its wide picture once', as
     await later();
     assert.deepStrictEqual(got, ['https://image.tmdb.org/t/p/w780/heat-wide.jpg', 'https://image.tmdb.org/t/p/w780/heat-wide.jpg']);
     assert.deepStrictEqual(t.calls.map(function (c) { return c.route; }), ['/movie/949']);
+});
+
+/* ── Issue #294: the series' name in the file name twice ────────────── */
+
+test('a numbered film with its series named before and after the number is searched with the name once', function () {
+    assert.deepStrictEqual(plain(Tmdb.guess('Example Saga - (01) Example Saga - The First Part (2001).mkv')),
+        { kind: 'movie', title: 'Example Saga The First Part', year: 2001, season: null, episode: null });
+    assert.strictEqual(Tmdb.guess('Example.Saga.[02].example saga.The.Second.Part.2003.1080p.mkv').title, 'example saga The Second Part');
+    // Named once, the series stays: "The First Part" alone could be any film.
+    assert.strictEqual(Tmdb.guess('Example Saga - (01) The First Part (2001).mkv').title, 'Example Saga The First Part');
+    // Only whole words count as the same name…
+    assert.strictEqual(Tmdb.guess('Star - (01) Stardust (2007).mkv').title, 'Star Stardust');
+    // …and only with a number in between: this is a title.
+    assert.strictEqual(Tmdb.guess('Tora! Tora! Tora! (1970).mkv').title, 'Tora! Tora! Tora!');
+    // The first film, named like its series.
+    assert.strictEqual(Tmdb.guess('Example Saga - (01) Example Saga (2001).mkv').title, 'Example Saga');
+    assert.strictEqual(Tmdb.guess('Example Saga - (01) Example Saga.mkv').title, 'Example Saga Example Saga', 'with nothing after it, it is left alone');
+    // The genre in front still goes first.
+    assert.strictEqual(Tmdb.guess('(Fantasy) Example Saga - (03) Example Saga - The End (2005).mkv').title, 'Example Saga The End');
+});
+
+test('a name that starts with the same words twice is searched as it is, and with them once when that finds nothing', async function () {
+    var g = Tmdb.guess('Example Saga - Example Saga - The First Part (2001).mkv');
+    assert.strictEqual(g.title, 'Example Saga Example Saga The First Part');
+    assert.strictEqual(g.alt, 'Example Saga The First Part');
+    assert.strictEqual(Tmdb.guess('Tora! Tora! Tora! (1970).mkv').alt, 'Tora! Tora!');
+    assert.strictEqual(Tmdb.guess('New York New York (1977).mkv').alt, undefined, 'nothing would be left but the repeat');
+    assert.strictEqual(Tmdb.guess('Heat (1995).mkv').alt, undefined);
+
+    var hit = { results: [{ id: 7, title: 'Example Saga: The First Part', release_date: '2001-05-01', poster_path: '/saga.jpg' }] };
+    var t = load({ routes: { '/search/movie': function (p) { return p.query === 'Example Saga The First Part' ? hit : { results: [] }; } } });
+    var got = [];
+    t.Tmdb.thumb(t.Tmdb.guess('Example Saga - Example Saga - The First Part (2001).mkv'), function (u) { got.push(u); });
+    await new Promise(function (r) { setTimeout(r, 30); });
+    assert.deepStrictEqual(got, ['https://image.tmdb.org/t/p/w185/saga.jpg']);
+    assert.deepStrictEqual(t.calls.map(function (c) { return c.params.query; }),
+        ['Example Saga Example Saga The First Part', 'Example Saga The First Part']);
+
+    // A title that is found as it stands is not asked for twice.
+    var tora = load({ routes: { '/search/movie': function () { return { results: [{ id: 1, title: 'Tora! Tora! Tora!', release_date: '1970-09-23', poster_path: '/t.jpg' }] }; } } });
+    tora.Tmdb.thumb(tora.Tmdb.guess('Tora! Tora! Tora! (1970).mkv'), function () {});
+    await new Promise(function (r) { setTimeout(r, 30); });
+    assert.strictEqual(tora.calls.length, 1);
+});
+
+/* ── Issue #293: only in the folders that were chosen ───────────────── */
+
+test('a place is a kind, a server and a path, however its slashes are written', function () {
+    assert.strictEqual(Tmdb.where('usb', '', '/opt/media/USBDriveA1/Films/'), 'usb||opt/media/USBDriveA1/Films');
+    assert.strictEqual(Tmdb.where('smb', 'nas', '\\Films\\Crime'), 'smb|nas|Films/Crime');
+    assert.strictEqual(Tmdb.where('dlna', 'uuid:1', ''), 'dlna|uuid:1|');
+});
+
+test('with all folders every place is looked up; with chosen ones only those and what lies below', function () {
+    var t = load(), T = t.Tmdb;
+    var films = T.where('dlna', 'srv', 'Folders/Films');
+    assert.strictEqual(T.allows(films), true);
+    assert.strictEqual(T.allows(undefined), true);
+    t.settings.tmdbScope = 'chosen';
+    assert.strictEqual(T.allows(films), false, 'nothing is chosen yet');
+    assert.strictEqual(T.allows(undefined), false, 'a place that is not known is not a chosen one');
+    assert.strictEqual(T.choose(films, 'NAS/Folders/Films'), true);
+    assert.strictEqual(T.allows(films), true);
+    assert.strictEqual(T.allows(T.where('dlna', 'srv', 'Folders/Films/Crime')), true);
+    assert.strictEqual(T.allows(T.where('dlna', 'srv', 'Folders/Films 2')), false, 'a name that merely starts the same');
+    assert.strictEqual(T.allows(T.where('dlna', 'srv', 'Folders/Private')), false);
+    assert.strictEqual(T.allows(T.where('dlna', 'srv', 'All videos')), false, 'another view of the same server');
+    assert.strictEqual(T.allows(T.where('dlna', 'other', 'Folders/Films')), false, 'another server');
+    assert.strictEqual(T.allows(T.where('smb', 'srv', 'Folders/Films')), false);
+    assert.deepStrictEqual(plain(T.chosenFolders()), [{ w: films, n: 'NAS/Folders/Films' }]);
+});
+
+test('a folder above chosen ones takes their place; the top of a server covers all of it', function () {
+    var t = load({ settings: { tmdbScope: 'chosen' } }), T = t.Tmdb;
+    T.choose(T.where('smb', 'nas', '/Films/Crime'), 'Crime');
+    T.choose(T.where('smb', 'nas', '/Series'), 'Series');
+    assert.strictEqual(T.choose(T.where('smb', 'nas', '/Films/Crime/Heat'), 'Heat'), false, 'it is covered already');
+    assert.strictEqual(T.choose(T.where('smb', 'nas', '/Films'), 'Films'), true);
+    assert.deepStrictEqual(plain(T.chosenFolders().map(function (f) { return f.n; })), ['Series', 'Films']);
+    assert.strictEqual(T.chosenAbove(T.where('smb', 'nas', '/Films/Crime')).n, 'Films');
+    T.choose(T.where('smb', 'nas', ''), 'nas');
+    assert.deepStrictEqual(plain(T.chosenFolders().map(function (f) { return f.n; })), ['nas']);
+    assert.strictEqual(T.allows(T.where('smb', 'nas', '/Anything/At/All')), true);
+    // All drives as one, as Settings adds them: a drive is mounted under
+    // another name the next time.
+    assert.strictEqual(T.allows(T.where('usb', '', '/opt/media/USBDriveB1/Films')), false);
+    T.choose(T.where('usb', '', ''), 'USB');
+    assert.strictEqual(T.allows(T.where('usb', '', '/opt/media/USBDriveB1/Films')), true);
+    assert.strictEqual(T.allows(T.where('usb', '', 'removable_sda1/Films')), true);
+    assert.strictEqual(T.allows(T.where('webdav', 'nas', '/Films')), false);
+});
+
+test('taking a folder off the list also drops the answers that were kept', async function () {
+    var t = load({ settings: { tmdbScope: 'chosen' },
+                   routes: { '/search/movie': function () { return { results: [{ id: 949, title: 'Heat', release_date: '1995-12-15', poster_path: '/heat.jpg' }] }; } } });
+    var T = t.Tmdb, w = T.where('usb', '', '/opt/media/USBDriveA1/Films');
+    T.choose(w, 'USB/Films');
+    var got = [];
+    T.thumb(T.guess('Heat (1995).mkv'), function (u) { got.push(u); });
+    await new Promise(function (r) { setTimeout(r, 20); });
+    assert.strictEqual(got.length, 1);
+    assert.strictEqual(T.unchoose(w), true);
+    assert.strictEqual(T.chosenFolders().length, 0);
+    assert.strictEqual(T.unchoose(w), false);
+    // Asked again, not answered from what was kept.
+    T.thumb(T.guess('Heat (1995).mkv'), function (u) { got.push(u); });
+    await new Promise(function (r) { setTimeout(r, 20); });
+    assert.strictEqual(t.calls.length, 2);
+});
+
+test('a folder can be added from Settings: whole, or by going to it and holding OK there', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var picker = app.slice(app.indexOf('function openTmdbFoldersPicker()'), app.indexOf('function tmdbWholePlaces()'));
+    assert.ok(/code: 'drive',  name: I18n\.t\('tmdbScope\.addOnDrive'\)/.test(picker) && /code: 'server', name: I18n\.t\('tmdbScope\.addOnServer'\)/.test(picker));
+    assert.ok(/if \(what === 'drive'\) openBrowserAtRoot\(\); else Servers\.openBrowser\(\);/.test(picker));
+    // On the way there OK held on a folder offers it, also with "All folders" set; Home and Settings end that.
+    assert.ok(/if \(!tmdbChoosing && !\(Tmdb\.chosenOnly\(\) && Tmdb\.enabled\(\)\)\) return null;/.test(app));
+    assert.ok(/function backToHome\(\) \{\s*tmdbChoosing = false;/.test(app) && /function openSettings\(group\) \{\s*tmdbChoosing = false;/.test(app));
+    // A drive in the list of drives, and a server in the list of servers, can be chosen whole.
+    assert.ok(/li\.dataset\.lookup = usbLookupAt\(r\.fullPath\);/.test(app));
+    var servers = fs.readFileSync(path.join(APP, 'js/servers.js'), 'utf8');
+    assert.ok(/li\.dataset\.lookup = Tmdb\.where\(s\.kind, s\.id, ''\);/.test(servers));
+});
+
+test('the settings have the two rows, with their texts in English and German', function () {
+    var html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
+    assert.ok(/data-action="setting-tmdb-scope"/.test(html) && /data-action="setting-tmdb-folders"/.test(html));
+    ['en', 'de-DE'].forEach(function (l) {
+        var texts = JSON.parse(fs.readFileSync(path.join(APP, 'i18n/' + l + '.json'), 'utf8'));
+        ['settings.tmdbScope', 'settings.desc.tmdbScope', 'settings.tmdbFolders', 'settings.desc.tmdbFolders',
+         'tmdbScope.all', 'tmdbScope.chosen', 'tmdbScope.menuOn', 'tmdbScope.menuOff', 'tmdbScope.menuInside', 'tmdbScope.howTo']
+            .forEach(function (k) { assert.ok(texts[k], l + ' ' + k); });
+    });
 });
