@@ -1491,6 +1491,10 @@
                     '<span class="icon">' + (isUsb ? '💾' : '📁') + '</span>' +
                     '<span class="name">' + escapeHtml(pretty) + '</span>' +
                     '<span class="meta">' + escapeHtml(shownDrivePath(r.fullPath)) + '</span>';
+                // OK held on a drive chooses all of it for TMDB (issue #293).
+                // It is known by the name it is mounted under.
+                li.dataset.lookup = usbLookupAt(r.fullPath);
+                li.dataset.lookupName = pretty;
                 li.addEventListener('click', function () {
                     state.browseAtRoot = false;
                     state.browseRoot   = { name: r.name, fullPath: r.fullPath };
@@ -3449,6 +3453,7 @@
     }
 
     function backToHome() {
+        tmdbChoosing = false;
         if (typeof Debug !== 'undefined') Debug.view('home');
         Session.at({ kind: 'home' });
         resetScrub();
@@ -3956,6 +3961,7 @@
     /* group: the id of a group to open and put the cursor on, with the
      * groups it sits in ('grp-smb' opens Servers first). */
     function openSettings(group) {
+        tmdbChoosing = false;
         UI.showView('view-settings'); state.view = 'settings';
         Session.at({ kind: 'settings' });
         refreshSettingsValues();
@@ -4770,6 +4776,9 @@
         // the drives.  A single folder is chosen where it is listed.
         var whole = tmdbWholePlaces().filter(function (p) { return !Tmdb.chosenAbove(p.w); });
         whole.forEach(function (p, i) { options.push({ code: 'add' + i, name: I18n.t('tmdbScope.add', p.n) }); });
+        // A single folder: off to the lists, where OK held on it chooses it.
+        options.push({ code: 'drive',  name: I18n.t('tmdbScope.addOnDrive') });
+        options.push({ code: 'server', name: I18n.t('tmdbScope.addOnServer') });
         options.push({ code: 'close', name: I18n.t('common.cancel') });
         openPicker(I18n.t('settings.tmdbFolders'), options, 'close', function (val) {
             var f = /^del\d+$/.test(val) ? list[parseInt(val.slice(3), 10)] : null;
@@ -4779,11 +4788,28 @@
                 UI.toast(I18n.t('tmdbScope.removed', f.n || f.w));
             } else if (p) {
                 if (Tmdb.choose(p.w, p.n)) UI.toast(I18n.t('tmdbScope.added', p.n));
+            } else if (val === 'drive' || val === 'server') {
+                // Once the picker has closed: it puts the cursor back first.
+                setTimeout(function () { browseToChoose(val); }, 0);
+                return;
             } else if (!list.length) {
                 UI.toast(I18n.t('tmdbScope.howTo'));
             }
             refreshSettingsValues();
         });
+    }
+    /* From Settings to the drives or the servers, to choose a folder there:
+     * until Home or Settings is back, OK held on a folder offers it for
+     * TMDB, also with "All folders" set. */
+    var tmdbChoosing = false;
+    function browseToChoose(what) {
+        function go() {
+            tmdbChoosing = true;
+            if (what === 'drive') openBrowserAtRoot(); else Servers.openBrowser();
+            UI.toast(I18n.t('tmdbScope.browseHint'));
+        }
+        if (what === 'server' && !NetworkAccess.checkFeature(I18n.t('home.servers'), go)) return;
+        go();
     }
     /* [{ w, n }]: the drives as one, and each server of the Servers list. */
     function tmdbWholePlaces() {
@@ -4801,7 +4827,10 @@
     /* OK held on a folder row, with "Only chosen folders": what the menu
      * offers for it, or null when TMDB is not in use at all. */
     function lookupChoice(li) {
-        if (!li || !li.dataset.lookup || typeof Tmdb === 'undefined' || !Tmdb.chosenOnly || !Tmdb.chosenOnly() || !Tmdb.enabled()) return null;
+        if (!li || !li.dataset.lookup || typeof Tmdb === 'undefined' || !Tmdb.chosenOnly) return null;
+        // …or in any list reached from Settings → Folders looked up at
+        // TMDB → Add a folder, whatever the setting is just now.
+        if (!tmdbChoosing && !(Tmdb.chosenOnly() && Tmdb.enabled())) return null;
         var w = li.dataset.lookup, above = Tmdb.chosenAbove(w), fav = null;
         try { fav = JSON.parse(li.dataset.fav || 'null'); } catch (e) {}
         var name = li.dataset.lookupName || (fav ? favoriteWhere(fav) : '') || w;

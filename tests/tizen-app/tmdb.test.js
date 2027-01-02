@@ -518,6 +518,20 @@ test('taking a folder off the list also drops the answers that were kept', async
     assert.strictEqual(t.calls.length, 2);
 });
 
+test('a folder can be added from Settings: whole, or by going to it and holding OK there', function () {
+    var app = fs.readFileSync(path.join(APP, 'js/app.js'), 'utf8');
+    var picker = app.slice(app.indexOf('function openTmdbFoldersPicker()'), app.indexOf('function tmdbWholePlaces()'));
+    assert.ok(/code: 'drive',  name: I18n\.t\('tmdbScope\.addOnDrive'\)/.test(picker) && /code: 'server', name: I18n\.t\('tmdbScope\.addOnServer'\)/.test(picker));
+    assert.ok(/if \(what === 'drive'\) openBrowserAtRoot\(\); else Servers\.openBrowser\(\);/.test(picker));
+    // On the way there OK held on a folder offers it, also with "All folders" set; Home and Settings end that.
+    assert.ok(/if \(!tmdbChoosing && !\(Tmdb\.chosenOnly\(\) && Tmdb\.enabled\(\)\)\) return null;/.test(app));
+    assert.ok(/function backToHome\(\) \{\s*tmdbChoosing = false;/.test(app) && /function openSettings\(group\) \{\s*tmdbChoosing = false;/.test(app));
+    // A drive in the list of drives, and a server in the list of servers, can be chosen whole.
+    assert.ok(/li\.dataset\.lookup = usbLookupAt\(r\.fullPath\);/.test(app));
+    var servers = fs.readFileSync(path.join(APP, 'js/servers.js'), 'utf8');
+    assert.ok(/li\.dataset\.lookup = Tmdb\.where\(s\.kind, s\.id, ''\);/.test(servers));
+});
+
 test('the settings have the two rows, with their texts in English and German', function () {
     var html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
     assert.ok(/data-action="setting-tmdb-scope"/.test(html) && /data-action="setting-tmdb-folders"/.test(html));
