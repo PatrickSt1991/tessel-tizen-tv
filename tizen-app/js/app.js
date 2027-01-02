@@ -52,7 +52,7 @@
         // for its Continue watching card (MediaMeta.serverFilmArt).
         if (typeof item.above === 'string' && item.above) entry.above = item.above.slice(0, 300);
         // …and where that was, for Settings → Look up at TMDB (issue #293).
-        if (typeof item.lookup === 'string' && item.lookup) entry.lookup = item.lookup.slice(0, 400);
+        if (typeof item.lookup === 'string' && item.lookup) entry.lookup = item.lookup.slice(0, 2000);
         if (item.width > 0 && item.height > 0) { entry.width = item.width; entry.height = item.height; }
 
         // The same USB file under the name the drive was mounted by last
@@ -4831,7 +4831,8 @@
         // …or in any list reached from Settings → Folders looked up at
         // TMDB → Add a folder, whatever the setting is just now.
         if (!tmdbChoosing && !(Tmdb.chosenOnly() && Tmdb.enabled())) return null;
-        var w = li.dataset.lookup, above = Tmdb.chosenAbove(w), fav = null;
+        // A folder on a media server has several names, its own first.
+        var all = li.dataset.lookup, w = all.split('\n')[0], above = Tmdb.chosenAbove(all), fav = null;
         try { fav = JSON.parse(li.dataset.fav || 'null'); } catch (e) {}
         var name = li.dataset.lookupName || (fav ? favoriteWhere(fav) : '') || w;
         if (above && above.w === w) return { code: 'tmdb-off', name: I18n.t('tmdbScope.menuOff'), w: w, label: above.n || name };

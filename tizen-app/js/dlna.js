@@ -152,9 +152,36 @@ var DLNA = (function () {
         return li;
     }
     /* What pinning a server (no id) or one of its folders stores. */
-    function favOf(s, id, title) {
-        return { kind: 'dlna', srv: String(s.id || s.control), srvName: s.name, control: s.control,
-                 path: id || '0', name: id && id !== '0' ? title : s.name };
+    /* up: the ids of the folders above it, the topmost first (walkIds). */
+    function favOf(s, id, title, up) {
+        var fav = { kind: 'dlna', srv: String(s.id || s.control), srvName: s.name, control: s.control,
+                    path: id || '0', name: id && id !== '0' ? title : s.name };
+        // None above it is worth saying too: it lies at the top.
+        if (up && fav.path !== '0') fav.up = up.slice();
+        return fav;
+    }
+    /* The ids of the folders down to the one that is shown, the topmost
+     * first.  A pinned folder brings the ones above it along (fav.up), so
+     * a folder has the same ids above it whichever way it was reached
+     * (issue #293). */
+    var topUp = [];          // the ids above the pinned folder that was opened
+    var topKnown = false;    // …and whether that folder knew them
+    function walkIds() {
+        var out = topUp.slice();
+        stack.concat(folder ? [folder] : []).forEach(function (f) {
+            if (f && f.id && f.id !== '0' && out.indexOf(f.id) < 0) out.push(f.id);
+        });
+        return out;
+    }
+    /* Whether the walk starts at the top of the server, so that walkIds is
+     * everything above the folder. */
+    function walkedFromTop() {
+        var first = stack.concat(folder ? [folder] : [])[0];
+        return topKnown || !!(first && first.id === '0');
+    }
+    /* A folder of this server as Settings → Look up at TMDB knows it. */
+    function idPlace(id) {
+        return Tmdb.where('dlna', String(server.id || server.control || ''), '#' + encodeURIComponent(id));
     }
     function message(icon, text) {
         list().innerHTML = '';
@@ -188,6 +215,8 @@ var DLNA = (function () {
         picked = true;
         setupBack();
         server = { id: fav.srv, name: fav.srvName || fav.name, control: fav.control };
+        topKnown = Array.isArray(fav.up);
+        topUp = (topKnown ? fav.up : []).filter(function (i) { return typeof i === 'string' && i && i !== '0'; });
         opened = above;
         stack = (Array.isArray(above) ? above : []).filter(function (f) { return f && typeof f.id === 'string' && f.id; })
                     .map(function (f) { return { id: f.id, title: String(f.title || '') }; });
@@ -399,6 +428,7 @@ var DLNA = (function () {
     /* ── browsing ──────────────────────────────────────────────────────── */
     function openServer(s) {
         server = s;
+        topUp = []; topKnown = false;
         stack = [];
         render({ id: '0', title: s.name });
     }
@@ -413,7 +443,8 @@ var DLNA = (function () {
     function render(f, focusTitle, onFail, again) {
         folder = f;
         if (typeof Session !== 'undefined') {
-            var place = favOf(server, f.id, f.title);
+            // The ids above it go along only when they are all of them.
+            var place = favOf(server, f.id, f.title, walkedFromTop() ? walkIds().filter(function (i) { return i !== f.id; }) : null);
             place.above = stack.slice();
             Session.at(place);
         }
@@ -478,11 +509,19 @@ var DLNA = (function () {
         // Kept with a film that is played, so its Continue watching card
         // can be looked up the way its row was.
         if (above) playlist.forEach(function (item) { if (!item.tagSrc) item.above = above; });
-        // Where this folder is, for Settings → Look up at TMDB: the titles
-        // as they were walked, so the same film under "All videos" lies
-        // elsewhere (issue #293).  It goes with a film that is played too.
+        // Where this folder is, for Settings → Look up at TMDB: its id on
+        // the server and the id of every folder above it, one to a line,
+        // so the same film under "All videos" lies elsewhere and a folder
+        // opened through a favourite is the folder it is from the top
+        // (issue #293).  The titles as they were walked from the top come
+        // last: 1.69.0 chose by those.  It goes with a film that is played
+        // too.
         var srvKey = String(server.id || server.control || '');
-        var place = typeof Tmdb !== 'undefined' && Tmdb.where ? Tmdb.where('dlna', srvKey, above) : '';
+        var ids = walkIds(), fromTop = walkedFromTop();
+        var walk = stack.concat([folder]);
+        var byTitle = walk[0] && walk[0].id === '0';       // the titles are the whole way down
+        var place = typeof Tmdb !== 'undefined' && Tmdb.where
+            ? ids.map(idPlace).concat(byTitle ? [Tmdb.where('dlna', srvKey, above)] : []).join('\n') : '';
         if (place) playlist.forEach(function (item) { if (!item.tagSrc) item.lookup = place; });
 
         // No ".." row: RETURN goes up, as in every other list, and the
@@ -502,7 +541,10 @@ var DLNA = (function () {
                 }
             }
             var seen = hist && isPlayable(k) ? hist.state(e.url) : null;
-            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title) : null, seen, extras);
+            var li = row(FileTypes.icon(k), e.title, meta, e.isDir ? favOf(server, e.id, e.title, fromTop ? ids : null) : null, seen, extras);
+            // A folder pinned before 1.69.1 does not know what lies above
+            // it: it does now, seen in a walk from the top.
+            if (e.isDir && fromTop && typeof Favorites !== 'undefined' && Favorites.ancestry) Favorites.ancestry(srvKey, e.id, ids);
             li.dataset.dir = e.isDir ? '1' : '0';
             // ← forgets what was watched; app.js reads what to forget off
             // the row.
@@ -514,7 +556,8 @@ var DLNA = (function () {
             if (lookUp && k === 'video') MediaMeta.tag(li, lookUp(e.title, above, e.art, place), e.title, artAt, e.title);
             // OK held on a folder chooses it for TMDB.
             if (e.isDir && place) {
-                li.dataset.lookup = Tmdb.where('dlna', srvKey, (above ? above + '/' : '') + e.title);
+                // Its own id first: that is what is chosen.
+                li.dataset.lookup = idPlace(e.id) + '\n' + place;
                 li.dataset.lookupName = (server.name || 'DLNA') + '/' + (above ? above + '/' : '') + e.title;
             }
             if (focusTitle && e.title === focusTitle) focus = li;
