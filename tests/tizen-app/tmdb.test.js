@@ -491,6 +491,13 @@ test('a folder above chosen ones takes their place; the top of a server covers a
     T.choose(T.where('smb', 'nas', ''), 'nas');
     assert.deepStrictEqual(plain(T.chosenFolders().map(function (f) { return f.n; })), ['nas']);
     assert.strictEqual(T.allows(T.where('smb', 'nas', '/Anything/At/All')), true);
+    // All drives as one, as Settings adds them: a drive is mounted under
+    // another name the next time.
+    assert.strictEqual(T.allows(T.where('usb', '', '/opt/media/USBDriveB1/Films')), false);
+    T.choose(T.where('usb', '', ''), 'USB');
+    assert.strictEqual(T.allows(T.where('usb', '', '/opt/media/USBDriveB1/Films')), true);
+    assert.strictEqual(T.allows(T.where('usb', '', 'removable_sda1/Films')), true);
+    assert.strictEqual(T.allows(T.where('webdav', 'nas', '/Films')), false);
 });
 
 test('taking a folder off the list also drops the answers that were kept', async function () {

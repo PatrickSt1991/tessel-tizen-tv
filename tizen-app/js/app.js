@@ -604,6 +604,15 @@
         });
     }
 
+    /* Where the film of a card lay, for Settings → Look up at TMDB
+     * (issue #293).  A card from before 1.69.0 was kept with the folders
+     * above its film only: its server is told by the film's address. */
+    function cardLookup(item) {
+        if (item.lookup) return item.lookup;
+        if (!item.above || typeof DLNA === 'undefined' || !DLNA.serverKeyOf || typeof Tmdb === 'undefined' || !Tmdb.where) return '';
+        var key = DLNA.serverKeyOf(item.uri);
+        return key ? Tmdb.where('dlna', key, item.above) : '';
+    }
     function renderContinue() {
         var wrap = document.getElementById('home-continue-wrap');
         var row  = document.getElementById('home-continue');
@@ -677,7 +686,7 @@
             if (film && typeof MediaMeta !== 'undefined' && MediaMeta.serverFilmArt) {
                 MediaMeta.serverFilmArt(c.item.title, c.item.above, function (url) {
                     picture(url || own, url ? own : '');
-                }, c.item.lookup);
+                }, cardLookup(c.item));
             } else picture(own, '');
             card.dataset.uri = c.item.uri;
             card.dataset.title = c.item.title || '';
@@ -4755,17 +4764,39 @@
     /* The chosen folders; picking one takes it off the list. */
     function openTmdbFoldersPicker() {
         var list = Tmdb.chosenFolders();
-        if (!list.length) { UI.toast(I18n.t('tmdbScope.howTo')); return; }
         pickerSetting = 'tmdbFolders';
-        var options = list.map(function (f, i) { return { code: String(i), name: I18n.t('tmdbScope.remove', f.n || f.w) }; });
+        var options = list.map(function (f, i) { return { code: 'del' + i, name: I18n.t('tmdbScope.remove', f.n || f.w) }; });
+        // What can be added here, whole: every server that is known, and
+        // the drives.  A single folder is chosen where it is listed.
+        var whole = tmdbWholePlaces().filter(function (p) { return !Tmdb.chosenAbove(p.w); });
+        whole.forEach(function (p, i) { options.push({ code: 'add' + i, name: I18n.t('tmdbScope.add', p.n) }); });
         options.push({ code: 'close', name: I18n.t('common.cancel') });
         openPicker(I18n.t('settings.tmdbFolders'), options, 'close', function (val) {
-            var f = list[parseInt(val, 10)];
-            if (!f) return;
-            Tmdb.unchoose(f.w);
+            var f = /^del\d+$/.test(val) ? list[parseInt(val.slice(3), 10)] : null;
+            var p = /^add\d+$/.test(val) ? whole[parseInt(val.slice(3), 10)] : null;
+            if (f) {
+                Tmdb.unchoose(f.w);
+                UI.toast(I18n.t('tmdbScope.removed', f.n || f.w));
+            } else if (p) {
+                if (Tmdb.choose(p.w, p.n)) UI.toast(I18n.t('tmdbScope.added', p.n));
+            } else if (!list.length) {
+                UI.toast(I18n.t('tmdbScope.howTo'));
+            }
             refreshSettingsValues();
-            UI.toast(I18n.t('tmdbScope.removed', f.n || f.w));
         });
+    }
+    /* [{ w, n }]: the drives as one, and each server of the Servers list. */
+    function tmdbWholePlaces() {
+        // A drive is mounted under another name the next time: all of them.
+        var out = [{ w: Tmdb.where('usb', '', ''), n: I18n.t('tmdbScope.usbAll') }];
+        var servers = typeof Servers !== 'undefined' && Servers.all ? Servers.all() : [];
+        servers.forEach(function (s) {
+            var w = s.kind === 'smb' || s.kind === 'webdav' ? Tmdb.where(s.kind, s.id, '')
+                  : s.kind === 'dlna' && s.server ? Tmdb.where('dlna', String(s.server.id || s.server.control || ''), '')
+                  : s.kind === 'pinned' && s.fav && s.fav.srv ? Tmdb.where('dlna', s.fav.srv, '') : '';
+            if (w && s.name) out.push({ w: w, n: s.name });
+        });
+        return out;
     }
     /* OK held on a folder row, with "Only chosen folders": what the menu
      * offers for it, or null when TMDB is not in use at all. */

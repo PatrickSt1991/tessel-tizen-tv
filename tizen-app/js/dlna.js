@@ -278,6 +278,18 @@ var DLNA = (function () {
         var m = /^https?:\/\/([^\/?#]+)/i.exec(String(u || ''));
         return m ? m[1].toLowerCase() : '';
     }
+    /* The key of the known server that serves `url` (what Tmdb.where takes
+     * for it), or ''.  A Continue watching card from before 1.69.0 was
+     * kept with the folders above its film but not with its server
+     * (issue #293). */
+    function serverKeyOf(url) {
+        var h = hostOf(url), key = '';
+        if (!h) return '';
+        found.forEach(function (s) { if (!key && hostOf(s.control) === h) key = serverKey(s); });
+        if (!key && typeof Favorites !== 'undefined' && Favorites.list)
+            Favorites.list().forEach(function (f) { if (!key && f.kind === 'dlna' && hostOf(f.control) === h) key = String(f.srv || ''); });
+        return key;
+    }
     function isServerUrl(url) {
         var h = hostOf(url);
         if (!h) return false;
@@ -563,6 +575,7 @@ var DLNA = (function () {
         found:       foundServers,  // the Servers list shows them too, the hidden ones left out
         markServerRow: markServerRow,
         isServerUrl: isServerUrl,
+        serverKeyOf: serverKeyOf,
         gone:        gone,          // a file the server no longer has
         setHidden:   setHidden,
         detach:      teardownBack,
