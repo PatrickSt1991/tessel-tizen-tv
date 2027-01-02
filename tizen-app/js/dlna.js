@@ -262,6 +262,11 @@ var DLNA = (function () {
     function markServerRow(li, s) {
         li.dataset.dlnaServer = serverKey(s);
         li.dataset.dlnaName = s.name;
+        // OK held on a server chooses all of it for TMDB (issue #293).
+        if (typeof Tmdb !== 'undefined' && Tmdb.where) {
+            li.dataset.lookup = Tmdb.where('dlna', String(s.id || s.control || ''), '');
+            li.dataset.lookupName = s.name || 'DLNA';
+        }
         if (isHidden(s)) li.dataset.dlnaHidden = '1';
     }
     function foundServers() { return found.filter(function (s) { return !isHidden(s); }); }

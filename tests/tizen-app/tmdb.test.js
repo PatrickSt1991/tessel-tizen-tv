@@ -429,6 +429,30 @@ test('a numbered film with its series named before and after the number is searc
     assert.strictEqual(Tmdb.guess('(Fantasy) Example Saga - (03) Example Saga - The End (2005).mkv').title, 'Example Saga The End');
 });
 
+test('a name that starts with the same words twice is searched as it is, and with them once when that finds nothing', async function () {
+    var g = Tmdb.guess('Example Saga - Example Saga - The First Part (2001).mkv');
+    assert.strictEqual(g.title, 'Example Saga Example Saga The First Part');
+    assert.strictEqual(g.alt, 'Example Saga The First Part');
+    assert.strictEqual(Tmdb.guess('Tora! Tora! Tora! (1970).mkv').alt, 'Tora! Tora!');
+    assert.strictEqual(Tmdb.guess('New York New York (1977).mkv').alt, undefined, 'nothing would be left but the repeat');
+    assert.strictEqual(Tmdb.guess('Heat (1995).mkv').alt, undefined);
+
+    var hit = { results: [{ id: 7, title: 'Example Saga: The First Part', release_date: '2001-05-01', poster_path: '/saga.jpg' }] };
+    var t = load({ routes: { '/search/movie': function (p) { return p.query === 'Example Saga The First Part' ? hit : { results: [] }; } } });
+    var got = [];
+    t.Tmdb.thumb(t.Tmdb.guess('Example Saga - Example Saga - The First Part (2001).mkv'), function (u) { got.push(u); });
+    await new Promise(function (r) { setTimeout(r, 30); });
+    assert.deepStrictEqual(got, ['https://image.tmdb.org/t/p/w185/saga.jpg']);
+    assert.deepStrictEqual(t.calls.map(function (c) { return c.params.query; }),
+        ['Example Saga Example Saga The First Part', 'Example Saga The First Part']);
+
+    // A title that is found as it stands is not asked for twice.
+    var tora = load({ routes: { '/search/movie': function () { return { results: [{ id: 1, title: 'Tora! Tora! Tora!', release_date: '1970-09-23', poster_path: '/t.jpg' }] }; } } });
+    tora.Tmdb.thumb(tora.Tmdb.guess('Tora! Tora! Tora! (1970).mkv'), function () {});
+    await new Promise(function (r) { setTimeout(r, 30); });
+    assert.strictEqual(tora.calls.length, 1);
+});
+
 /* ── Issue #293: only in the folders that were chosen ───────────────── */
 
 test('a place is a kind, a server and a path, however its slashes are written', function () {

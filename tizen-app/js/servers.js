@@ -97,6 +97,11 @@ var Servers = (function () {
             var li = row('📁', s.name, KIND_LABEL[s.kind], typeof Favorites !== 'undefined' ? s.fav : null);
             li.dataset.dir = '1';
             if (s.kind === 'dlna' && DLNA.markServerRow) DLNA.markServerRow(li, s.server);
+            // OK held on a share's server chooses all of it for TMDB (issue #293).
+            if ((s.kind === 'smb' || s.kind === 'webdav') && typeof Tmdb !== 'undefined' && Tmdb.where) {
+                li.dataset.lookup = Tmdb.where(s.kind, s.id, '');
+                li.dataset.lookupName = s.name;
+            }
             li.addEventListener('click', function () { open(s); });
             list.appendChild(li);
             if (s.key === last) focus = li;

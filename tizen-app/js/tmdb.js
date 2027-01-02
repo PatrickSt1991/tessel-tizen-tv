@@ -125,7 +125,23 @@ var Tmdb = (function () {
         // Without a year there is only the wording to go by: a name that is
         // all digits, or a single short word, finds anything.
         if (title.length < 2 || (!parts.year && (/^\d+$/.test(title) || title.length < 3))) return null;
-        return { kind: 'movie', title: title, year: parts.year, season: null, episode: null };
+        var g = { kind: 'movie', title: title, year: parts.year, season: null, episode: null };
+        var once = unrepeated(title);
+        if (once) g.alt = once;
+        return g;
+    }
+    /* "Saga Saga The First Part", with no number between the two: it may
+     * be the series' name twice, or a title ("Tora! Tora! Tora!").  The
+     * name as it stands is searched first, and this one, with the words
+     * it starts with taken off once, only when that finds nothing
+     * (issue #294).  '' when the title does not start with a repeat. */
+    function unrepeated(title) {
+        var words = String(title).split(' '), low = words.map(function (w) { return w.toLowerCase(); });
+        for (var n = Math.floor((words.length - 1) / 2); n >= 1; n--) {
+            if (low.slice(0, n).join(' ') === low.slice(n, 2 * n).join(' ') && words.slice(0, n).join(' ').length >= 3)
+                return words.slice(n).join(' ');
+        }
+        return '';
     }
     function keyOf(g) {
         return g.kind + '|' + g.title.toLowerCase() + '|' + (g.year || '') + '|' + language();
@@ -414,8 +430,8 @@ var Tmdb = (function () {
             delete asking[k];
             all.forEach(function (f) { f(hit); });
         }
-        function search(kind, then) {
-            var params = { query: g.title, language: language(), include_adult: 'false' };
+        function search(kind, title, then) {
+            var params = { query: title, language: language(), include_adult: 'false' };
             if (g.year) params[kind === 'tv' ? 'first_air_date_year' : 'year'] = g.year;
             get('/search/' + kind, params, function (err, json) {
                 if (err) {
@@ -425,16 +441,22 @@ var Tmdb = (function () {
                     return;
                 }
                 var r = pickResult(json.results, g);
-                log('search ' + kind + ' "' + g.title + '"' + (g.year ? ' (' + g.year + ')' : '') + ', ' + language() + ': ' +
+                log('search ' + kind + ' "' + title + '"' + (g.year ? ' (' + g.year + ')' : '') + ', ' + language() + ': ' +
                     (json.results || []).length + ' results, ' +
                     (r ? 'took ' + kind + ' ' + r.id + ' "' + (r.title || r.name || '') + '"' : 'none fits'));
                 then(r ? fromSearch(r, kind) : null);
             });
         }
-        search(g.kind, function (hit) {
+        function found(hit) {
             // A series kept as "Show 01.mkv" has no S01E01 to tell it by.
             if (hit || g.kind === 'tv' || g.year) { answer(hit, true); return; }
-            search('tv', function (tv) { answer(tv, true); });
+            search('tv', g.title, function (tv) { answer(tv, true); });
+        }
+        search(g.kind, g.title, function (hit) {
+            // Nothing under a name that starts with the same words twice:
+            // once more with them once (issue #294).
+            if (hit || !g.alt) { found(hit); return; }
+            search(g.kind, g.alt, found);
         });
     }
 
