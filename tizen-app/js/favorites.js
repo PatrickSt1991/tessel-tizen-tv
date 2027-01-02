@@ -8,7 +8,7 @@
  *   { id, kind: 'smb', name, srv, path }          a folder on a share
  *   { id, kind: 'webdav', name, srv, path }       a folder on a WebDAV server (#145)
  *   { id, kind: 'usb', name, path, root, rootPath } a folder on local storage
- *   { id, kind: 'dlna', name, srv, srvName, control, path }
+ *   { id, kind: 'dlna', name, srv, srvName, control, path, up }
  *                                                 a DLNA media server, or a folder on one (#219)
  * and lives in localStorage under vlctv_favorites_v1, which Settings → Backup
  * carries along with the settings.
@@ -29,7 +29,11 @@
  * its folders are read from, and `path` the folder's id on the server
  * ('0' for the server itself).  The address changes when the server gets
  * another IP: relocate() stores the new one once a search has found the
- * server again.
+ * server again.  `up` is the ids of the folders above it, the topmost
+ * first, as they were walked when it was pinned: a folder opened from
+ * here is then known to lie in them, for Settings → Look up at TMDB
+ * (issue #293).  An entry pinned before 1.69.1 gets it once the folder is
+ * seen again in a walk from the top of its server (ancestry).
  *
  * ES5 on purpose, like the rest of the app. */
 
@@ -51,6 +55,12 @@ var Favorites = (function () {
         if (!a || !b || a.kind !== b.kind) return false;
         if (onServer(a.kind) || a.kind === 'dlna') return String(a.srv || '') === String(b.srv || '') && a.path === b.path;
         return driveKey(a.path) === driveKey(b.path);
+    }
+
+    /* Folder ids as they are kept: strings, not endlessly many. */
+    function ids(list) {
+        return (Array.isArray(list) ? list : []).filter(function (i) { return typeof i === 'string' && i && i !== '0'; })
+            .map(function (i) { return i.slice(0, 200); }).slice(0, 24);
     }
 
     function create(storage) {
@@ -105,6 +115,8 @@ var Favorites = (function () {
                 item.srv     = String(folder.srv || '');
                 item.srvName = String(folder.srvName || '');
                 item.control = String(folder.control);
+                // Also when there are none: the folder lies at the top.
+                if (Array.isArray(folder.up)) item.up = ids(folder.up);
             } else {
                 if (folder.root)     item.root     = String(folder.root);
                 if (folder.rootPath) item.rootPath = String(folder.rootPath);
@@ -148,6 +160,20 @@ var Favorites = (function () {
             return items[i];
         }
 
+        /* The folders above a pinned DLNA folder, as a walk from the top of
+         * its server found them.  Returns true when the entry changed. */
+        function ancestry(srv, path, up) {
+            var items = list(), want = ids(up), changed = false;
+            items.forEach(function (f) {
+                if (f.kind !== 'dlna' || String(f.srv || '') !== String(srv || '') || f.path !== path) return;
+                if (Array.isArray(f.up) && JSON.stringify(ids(f.up)) === JSON.stringify(want)) return;
+                f.up = want;
+                changed = true;
+            });
+            if (changed) write(items);
+            return changed;
+        }
+
         /* A DLNA server found at another address: every entry on it goes
          * along.  Returns how many were updated. */
         function relocate(srv, control) {
@@ -162,7 +188,7 @@ var Favorites = (function () {
         }
 
         return { KEY: KEY, list: list, get: get, find: find, add: add, remove: remove, move: move, repath: repath,
-                 relocate: relocate, same: same };
+                 relocate: relocate, ancestry: ancestry, same: same };
     }
 
     var api = create(typeof localStorage !== 'undefined' ? localStorage : null);

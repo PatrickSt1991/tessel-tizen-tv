@@ -500,6 +500,47 @@ test('a folder above chosen ones takes their place; the top of a server covers a
     assert.strictEqual(T.allows(T.where('webdav', 'nas', '/Films')), false);
 });
 
+test('a folder on a media server is the same folder from the top and through a favourite', function () {
+    var t = load({ settings: { tmdbScope: 'chosen' } }), T = t.Tmdb;
+    function id(i) { return T.where('dlna', 'srv', '#' + encodeURIComponent(i)); }
+    // Chosen from the top of the server: OK held on the row of "Films".
+    T.choose(id('F^1/2'), 'NAS/Folders/Films');
+    // Listed from the top: the ids walked, then the titles.
+    assert.strictEqual(T.allows([id('ROOT'), id('F^1/2'), T.where('dlna', 'srv', 'Folders/Films')].join('\n')), true);
+    // Opened as a favourite: it starts at the folder itself.
+    assert.strictEqual(T.allows(id('F^1/2')), true);
+    // A favourite below it, which knows what lies above it, and a folder below that.
+    assert.strictEqual(T.allows([id('ROOT'), id('F^1/2'), id('CRIME'), id('HEAT')].join('\n')), true);
+    // The same film under another view of the server, and a folder beside it.
+    assert.strictEqual(T.allows([id('ALL'), T.where('dlna', 'srv', 'All videos')].join('\n')), false);
+    assert.strictEqual(T.allows([id('ROOT'), id('PRIVATE'), T.where('dlna', 'srv', 'Folders/Private')].join('\n')), false);
+    assert.strictEqual(T.allows(id('F^1/2') .replace('|srv|', '|other|')), false, 'another server');
+    // The row of the chosen folder knows itself, and one below it its parent.
+    assert.strictEqual(T.chosenAbove([id('F^1/2'), id('ROOT')].join('\n')).w, id('F^1/2'));
+    assert.strictEqual(T.chosenAbove([id('CRIME'), id('ROOT'), id('F^1/2')].join('\n')).n, 'NAS/Folders/Films');
+
+    var Favorites = require('../../tizen-app/js/favorites.js');
+    var kept = {};
+    var favs = Favorites.create({ getItem: function (k) { return kept[k] || null; }, setItem: function (k, v) { kept[k] = v; } });
+    var base = { kind: 'dlna', srv: 'srv', srvName: 'NAS', control: 'http://nas:8895/control' };
+    function fav(path, name, up) { var f = { path: path, name: name }; Object.keys(base).forEach(function (k) { f[k] = base[k]; }); if (up) f.up = up; return f; }
+    // Pinned with what lies above it; pinning it again does not change it.
+    assert.deepStrictEqual(favs.add(fav('CRIME', 'Crime', ['ROOT', 'F^1/2'])).up, ['ROOT', 'F^1/2']);
+    // One pinned by an older version has none, and learns them when it is seen from the top.
+    var old = favs.add(fav('OLD', 'Old'));
+    assert.strictEqual(old.up, undefined);
+    assert.strictEqual(favs.ancestry('srv', 'OLD', ['ROOT', 'F^1/2']), true);
+    assert.strictEqual(favs.ancestry('srv', 'OLD', ['ROOT', 'F^1/2']), false, 'written once');
+    assert.deepStrictEqual(favs.get(old.id).up, ['ROOT', 'F^1/2']);
+    assert.strictEqual(favs.ancestry('other', 'OLD', ['X']), false);
+    // A folder at the top has none above it, and says so.
+    assert.deepStrictEqual(favs.add(fav('TOP', 'Top', [])).up, []);
+
+    var dlna = fs.readFileSync(path.join(APP, 'js/dlna.js'), 'utf8');
+    assert.ok(/li\.dataset\.lookup = idPlace\(e\.id\) \+ '\\n' \+ place;/.test(dlna), 'a row is chosen by its id');
+    assert.ok(/topKnown = Array\.isArray\(fav\.up\);/.test(dlna) && /Favorites\.ancestry\(srvKey, e\.id, ids\)/.test(dlna));
+});
+
 test('taking a folder off the list also drops the answers that were kept', async function () {
     var t = load({ settings: { tmdbScope: 'chosen' },
                    routes: { '/search/movie': function () { return { results: [{ id: 949, title: 'Heat', release_date: '1995-12-15', poster_path: '/heat.jpg' }] }; } } });

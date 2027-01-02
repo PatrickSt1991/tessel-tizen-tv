@@ -107,7 +107,8 @@ test('a pinned server opens from its saved address, without searching the networ
     assert.deepStrictEqual(t.rows(), ['📁 Music ♥', '📁 Movies ♥']);
     assert.deepStrictEqual([t.row(0).classes, t.row(1).classes], [[], ['is-fav']], 'the pinned folder shows its mark');
     assert.deepStrictEqual(JSON.parse(t.row(0).dataset.fav),
-        { kind: 'dlna', srv: 'uuid:serviio', srvName: 'Serviio', control: OLD, path: 'R1', name: 'Music' });
+        // up: the folders above it, none at the top of the server (issue #293).
+        { kind: 'dlna', srv: 'uuid:serviio', srvName: 'Serviio', control: OLD, path: 'R1', name: 'Music', up: [] });
     assert.strictEqual(t.path(), 'Serviio');
     // Back from its top goes where the caller said, not to a search.
     assert.strictEqual(t.back(), true);

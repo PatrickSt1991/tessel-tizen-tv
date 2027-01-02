@@ -200,7 +200,7 @@ test('a film played from a media server is kept with where it came from, for its
     var card = APPJS.slice(APPJS.indexOf('function renderContinue()'), APPJS.indexOf('Icons.decorate(row);'));
     assert.ok(/MediaMeta\.serverFilmArt\(c\.item\.title, c\.item\.above, function \(url\) \{\s*picture\(url \|\| own, url \? own : ''\);/.test(card));
     // …and with the place it lay at, for Settings → Look up at TMDB (issue #293).
-    assert.ok(/if \(typeof item\.lookup === 'string' && item\.lookup\) entry\.lookup = item\.lookup\.slice\(0, 400\);/.test(push));
+    assert.ok(/if \(typeof item\.lookup === 'string' && item\.lookup\) entry\.lookup = item\.lookup\.slice\(0, 2000\);/.test(push));
     assert.ok(/height: listed\.height, lookup: listed\.lookup \}\);/.test(APPJS));
     assert.ok(/\}, cardLookup\(c\.item\)\);/.test(card));
     // A card from before 1.69.0 has the folders but not the server: the film's address tells it.

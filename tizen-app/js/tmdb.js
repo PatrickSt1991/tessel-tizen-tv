@@ -271,11 +271,17 @@ var Tmdb = (function () {
         var list = typeof Settings !== 'undefined' ? Settings.get('tmdbFolders') : null;
         return (Array.isArray(list) ? list : []).filter(function (f) { return f && typeof f.w === 'string' && f.w; });
     }
-    /* The chosen folder a place lies in (or is), or null. */
+    /* The chosen folder a place lies in (or is), or null.  A place may
+     * have several names, one to a line: a folder on a media server is
+     * named by its id there and by the id of every folder above it, so it
+     * is the same folder whether it was walked to from the top of the
+     * server or opened through a favourite. */
     function chosenAbove(w) {
         if (typeof w !== 'string' || !w) return null;
-        var list = chosenFolders();
-        for (var i = 0; i < list.length; i++) if (covers(list[i].w, w)) return list[i];
+        var list = chosenFolders(), names = w.split('\n');
+        for (var i = 0; i < list.length; i++)
+            for (var j = 0; j < names.length; j++)
+                if (names[j] && covers(list[i].w, names[j])) return list[i];
         return null;
     }
     /* May a video listed at `w` be looked up?  A place that is not known
